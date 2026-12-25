@@ -38,6 +38,26 @@ public static class TouchSettingKeys
     public const string LargeControls = "Touch_LargeControls";
 
     /// <summary>
+    /// Whether the keyboard opens by itself when a text field is tapped.
+    /// </summary>
+    public const string KeyboardAutomatic = "Touch_KeyboardAutomatic";
+
+    /// <summary>
+    /// Whether the keyboard button is also shown in the game, and not only next to the prices.
+    /// </summary>
+    public const string KeyboardInGame = "Touch_KeyboardInGame";
+
+    /// <summary>
+    /// Where the user dragged the keyboard to, from 0 (left) to 1 (right) of the space it can move in. Empty until then.
+    /// </summary>
+    public const string KeyboardX = "Touch_KeyboardX";
+
+    /// <summary>
+    /// Where the user dragged the keyboard to, from 0 (top) to 1 (bottom) of the space it can move in. Empty until then.
+    /// </summary>
+    public const string KeyboardY = "Touch_KeyboardY";
+
+    /// <summary>
     /// Gets the default values.
     /// </summary>
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
@@ -48,5 +68,9 @@ public static class TouchSettingKeys
         [ButtonX] = "0.6",
         [ButtonY] = "0.03",
         [LargeControls] = true,
+        [KeyboardAutomatic] = true,
+        [KeyboardInGame] = true,
+        [KeyboardX] = string.Empty,
+        [KeyboardY] = string.Empty,
     };
 }

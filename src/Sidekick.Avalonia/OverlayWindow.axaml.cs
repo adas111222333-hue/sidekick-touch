@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia.Controls;
 using Sidekick.Avalonia.Controls;
+using Sidekick.Avalonia.Touch;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 
@@ -20,7 +21,7 @@ public partial class OverlayWindow : BaseWindow
     /// </summary>
     private bool isPinnedAboveGame;
 
-    public OverlayWindow():base(HEIGHT, WIDTH, "OverlayWindow")
+    public OverlayWindow():base(TouchSize?.Height ?? HEIGHT, TouchSize?.Width ?? WIDTH, "OverlayWindow")
     {
         InitializeComponent();
         Deactivated += OverlayWindow_Deactivated;
@@ -31,6 +32,12 @@ public partial class OverlayWindow : BaseWindow
         inputProvider.OnMouseDown += InputProvider_OnMouseDown;
         overlayProvider = ServiceProvider.GetRequiredService<IOverlayProvider>();
     }
+
+    /// <summary>
+    /// The bigger controls for fingers need more space.
+    /// </summary>
+    private static (int Width, int Height)? TouchSize =>
+        App.RequiredServerAppHost.Application.Services.GetRequiredService<ISettingsService>().GetBool(TouchSettingKeys.LargeControls) ? (1000, 690) : null;
 
     /// <summary>
     /// Price checks need the overlay to open fast, so it is only released after a long break.
@@ -144,7 +151,7 @@ public partial class OverlayWindow : BaseWindow
     {
         Dispatcher.Post(() =>
         {
-            if (!IsVisible)
+            if (!IsVisible || ServiceProvider.GetRequiredService<TouchKeyboard>().WasJustTouched)
             {
                 return;
             }

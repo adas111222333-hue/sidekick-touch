@@ -83,13 +83,63 @@ const onPointerUp = (event) => {
     momentum = requestAnimationFrame(glide);
 };
 
+/*
+ * The on-screen keyboard only opens for fingers. The mouse events that follow a touch look like those of a mouse, so the
+ * touch before them tells them apart. There is no click when a field removes its placeholder during the tap.
+ */
+let dotNetRef = null;
+let touchedAt = -Infinity;
+
+const findField = (element) => {
+    const field = element?.closest?.("input, textarea, [contenteditable='true']");
+    if (!field || field.disabled || field.readOnly) return null;
+    if (field.tagName === "INPUT" && !["text", "number", "search", "url", "email", "tel", "password"].includes(field.type)) return null;
+    return field;
+};
+
+const selectAll = (field) => {
+    if (field.select) field.select();
+    else getSelection().selectAllChildren(field);
+};
+
+const notify = (method, ...args) => dotNetRef?.invokeMethodAsync(method, ...args).catch(() => {});
+
+const onMouseUp = (event) => {
+    if (event.timeStamp - touchedAt > 1000) return;
+
+    const field = findField(event.target);
+    if (!field) return;
+
+    field.scrollIntoView({ block: "nearest" });
+    const box = field.getBoundingClientRect();
+    const isNumeric = field.type === "number" || field.inputMode === "decimal" || field.inputMode === "numeric";
+
+    // The next digit replaces the number, which is easier than hitting the right side of it. WebKit still places the caret
+    // after this event.
+    if (isNumeric) setTimeout(() => selectAll(field));
+
+    // A filter has two values next to each other. The number pad goes next to both.
+    const line = (isNumeric && field.closest(".range") ? field.closest(".group") : null) ?? field;
+    const right = line.getBoundingClientRect().right;
+    notify("OnFieldTapped", isNumeric, box.left / innerWidth, box.top / innerHeight, right / innerWidth, box.bottom / innerHeight);
+};
+
+const onFocusOut = (event) => {
+    // Going from one field to the next keeps the keyboard open.
+    if (findField(event.target) && !findField(event.relatedTarget)) notify("OnFieldLeft");
+};
+
+window.addEventListener("touchstart", (event) => touchedAt = event.timeStamp, { capture: true, passive: true });
+window.addEventListener("mouseup", onMouseUp, { capture: true });
+window.addEventListener("focusout", onFocusOut, { capture: true });
 window.addEventListener("pointerdown", onPointerDown, { capture: true });
 window.addEventListener("pointermove", onPointerMove, { capture: true });
 window.addEventListener("pointerup", onPointerUp, { capture: true });
 
 export default {
-    update(value) {
+    update(value, ref) {
         enabled = value;
+        dotNetRef = ref ?? null;
         document.documentElement.classList.toggle("sidekick-touch", value);
     },
 };

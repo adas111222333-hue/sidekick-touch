@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Sidekick.Avalonia.Controls;
 using Sidekick.Common.Cache;
 using Sidekick.Common.Extensions;
 using Sidekick.Common.Platform;
@@ -55,10 +56,12 @@ public sealed class TouchController : IDisposable
     private readonly IScopedCacheProvider scopedCacheProvider;
     private readonly ISettingsService settingsService;
     private readonly IApplicationService applicationService;
+    private readonly TouchKeyboard keyboard;
     private readonly ILogger<TouchController> logger;
 
     private DispatcherTimer? timer;
     private TouchButtonWindow? button;
+    private TouchButtonWindow? keyboardButton;
     private TouchSheetWindow? sheet;
     private TouchHintWindow? hint;
     private TouchCurtain? curtain;
@@ -75,6 +78,7 @@ public sealed class TouchController : IDisposable
     private long pickingSince;
 
     private bool isEnabled;
+    private bool isKeyboardInGame;
     private double size = 64;
     private double opacity = 0.8;
     private double fractionX = 0.6;
@@ -88,6 +92,7 @@ public sealed class TouchController : IDisposable
         IScopedCacheProvider scopedCacheProvider,
         ISettingsService settingsService,
         IApplicationService applicationService,
+        TouchKeyboard keyboard,
         ILogger<TouchController> logger)
     {
         platform = serviceProvider.GetService<ITouchPlatform>();
@@ -97,6 +102,7 @@ public sealed class TouchController : IDisposable
         this.scopedCacheProvider = scopedCacheProvider;
         this.settingsService = settingsService;
         this.applicationService = applicationService;
+        this.keyboard = keyboard;
         this.logger = logger;
     }
 
@@ -148,6 +154,12 @@ public sealed class TouchController : IDisposable
                 }
 
                 curtain?.Hide();
+                HideKeyboardButton();
+                if (!isPlaying)
+                {
+                    keyboard.Close();
+                }
+
                 return;
             }
 
@@ -164,6 +176,8 @@ public sealed class TouchController : IDisposable
                     button.Raise();
                 }
             }
+
+            RefreshKeyboardButton(screen, button);
         }
         catch (Exception e)
         {
@@ -220,6 +234,13 @@ public sealed class TouchController : IDisposable
             window.Dragging += OnDragging;
             window.Dropped += OnDropped;
             button = window;
+
+            keyboardButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Keyboard };
+            keyboardButton.ButtonTapped += () => _ = keyboard.ToggleAsync();
+
+            // It hangs on to the main button, so it can't be dragged away on its own.
+            keyboardButton.Dropped += _ => Refresh();
+            keyboard.Changed += Refresh;
             logger.LogInformation("[Touch] The touch button is ready. Virtual input: {HasVirtualInput}.", touchPlatform.HasVirtualInput);
         }
         catch (Exception e)
@@ -275,6 +296,7 @@ public sealed class TouchController : IDisposable
             return;
         }
 
+        keyboard.Close();
         state = TouchButtonState.Picking;
         pickingSince = Stopwatch.GetTimestamp();
         isPreparing = true;
@@ -306,7 +328,7 @@ public sealed class TouchController : IDisposable
 
             sheet.ShowPicking(area, "Tap the item to price check", IsHintAtBottom);
             sheet.Raise();
-            button.Raise();
+            RaiseControls();
             pickingSince = Stopwatch.GetTimestamp();
         }
         finally
@@ -438,6 +460,7 @@ public sealed class TouchController : IDisposable
 
     private void CloseOverlay()
     {
+        keyboard.Close();
         curtain?.Hide();
         viewLocator.Close(SidekickViewType.Overlay);
         Refresh();
@@ -469,6 +492,7 @@ public sealed class TouchController : IDisposable
         {
             overlayClosedAt = Stopwatch.GetTimestamp();
             isOverlayFromTouch = false;
+            keyboard.Close();
         }
         else if (isOverlayFromTouch && !IsOverlayVisible && Stopwatch.GetElapsedTime(touchCheckAt) > TimeSpan.FromSeconds(5))
         {
@@ -491,16 +515,16 @@ public sealed class TouchController : IDisposable
             return;
         }
 
-        if (curtain.Show(GetArea(screen), GetOverlayArea(window)))
+        if (curtain.Show(GetArea(screen), GetWindowArea(window)))
         {
-            button?.Raise();
+            RaiseControls();
         }
     }
 
     /// <summary>
-    /// The place of the window with the prices, with a few pixels more, so its edges stay reachable to resize it.
+    /// The place of a window, with a few pixels more, so its edges stay reachable to resize it.
     /// </summary>
-    private static TouchArea GetOverlayArea(OverlayWindow window)
+    private static TouchArea GetWindowArea(BaseWindow window)
     {
         var margin = (int)(10 * window.DesktopScaling);
         var frame = window.FrameSize ?? window.ClientSize;
@@ -512,18 +536,21 @@ public sealed class TouchController : IDisposable
     }
 
     /// <summary>
-    /// Moves the button next to the prices while it would cover them. When there is no space on either side, it goes to the
+    /// Moves the button next to the window of Sidekick while it would cover it. When there is no space on either side, it goes to the
     /// corner of the screen that covers the least.
     /// </summary>
     private TouchArea StepAside(TouchArea screen, TouchArea place, double scaling)
     {
-        if (overlay is not { IsVisible: true } window)
+        BaseWindow? window = IsOverlayVisible ? overlay : Desktop?.Windows.OfType<StandardWindow>().LastOrDefault(candidate => candidate is { IsVisible: true, IsActive: true });
+        if (window == null)
         {
             return place;
         }
 
-        var prices = GetOverlayArea(window);
-        if (place.X >= prices.Right || place.Right <= prices.X || place.Y >= prices.Bottom || place.Bottom <= prices.Y)
+        // Together with the keyboard button below it.
+        var prices = GetWindowArea(window);
+        var height = place.Height * 2;
+        if (place.X >= prices.Right || place.Right <= prices.X || place.Y >= prices.Bottom || place.Y + height <= prices.Y)
         {
             return place;
         }
@@ -540,6 +567,66 @@ public sealed class TouchController : IDisposable
 
         var isCloserToLeft = place.X - left <= right - place.X;
         return place with { X = hasLeft && (isCloserToLeft || !hasRight) ? left : right };
+    }
+
+    private void RaiseControls()
+    {
+        button?.Raise();
+        keyboardButton?.Raise();
+        keyboard.Raise();
+    }
+
+    #endregion
+
+    #region Keyboard button
+
+    /// <summary>
+    /// Shows the keyboard button below the main one, or above it at the bottom of the screen. Not while an item is picked,
+    /// since that is one thing less to hit by accident.
+    /// </summary>
+    private void RefreshKeyboardButton(Screen screen, TouchButtonWindow main)
+    {
+        if (keyboardButton == null)
+        {
+            return;
+        }
+
+        var isInSidekick = IsOverlayVisible || processProvider.IsSidekickInFocus;
+        if (state != TouchButtonState.Ready || main.IsTouched || (!isKeyboardInGame && !isInSidekick && !keyboard.IsOpen))
+        {
+            HideKeyboardButton();
+            return;
+        }
+
+        keyboardButton.State = keyboard.IsOpen ? TouchButtonState.KeyboardOpen : TouchButtonState.Keyboard;
+        keyboardButton.IdleOpacity = opacity;
+        if (keyboardButton.IsTouched)
+        {
+            return;
+        }
+
+        var area = GetArea(screen);
+        var pixels = main.Area.Width * 4 / 5;
+        var gap = (int)(10 * screen.Scaling);
+        var below = main.Area.Bottom + gap;
+        var wasVisible = keyboardButton.IsVisible;
+        keyboardButton.ShowAt(new TouchArea(
+            main.Area.X + (main.Area.Width - pixels) / 2,
+            below + pixels <= area.Bottom ? below : main.Area.Y - gap - pixels,
+            pixels,
+            pixels));
+        if (!wasVisible)
+        {
+            keyboardButton.Raise();
+        }
+    }
+
+    private void HideKeyboardButton()
+    {
+        if (keyboardButton is { IsVisible: true, IsTouched: false })
+        {
+            keyboardButton.Hide();
+        }
     }
 
     #endregion
@@ -650,6 +737,11 @@ public sealed class TouchController : IDisposable
             try
             {
                 await LoadSettingsAsync();
+                if (keys.Contains(TouchSettingKeys.KeyboardX))
+                {
+                    keyboard.ReloadPlace();
+                }
+
                 if (isEnabled)
                 {
                     platform?.Prepare();
@@ -667,6 +759,7 @@ public sealed class TouchController : IDisposable
     private async Task LoadSettingsAsync()
     {
         isEnabled = await settingsService.GetBoolAsync(TouchSettingKeys.ButtonEnabled);
+        isKeyboardInGame = await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardInGame);
         size = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonSize, 64), 32, 160);
         opacity = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonOpacity, 0.8), 0.15, 1);
         fractionX = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonX, 0.6), 0, 1);

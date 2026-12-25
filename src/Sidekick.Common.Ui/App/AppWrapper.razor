@@ -1,5 +1,7 @@
 @using Sidekick.Common.Settings
+@using Microsoft.Extensions.DependencyInjection
 @using Sidekick.Common.Ui.Sections
+@using Sidekick.Common.Ui.Touch
 
 <ErrorFullScreenBoundary>
     <div
@@ -12,6 +14,8 @@
 
 @inject SafeJsRuntime JsRuntime
 @inject ISettingsService SettingsService
+@inject IServiceProvider ServiceProvider
+@inject CurrentView CurrentView
 @implements IAsyncDisposable
 
 @code {
@@ -49,10 +53,22 @@
         }
     }
 
+    private DotNetObjectReference<AppWrapper>? Reference { get; set; }
+
+    private ITouchKeyboard? TouchKeyboard => ServiceProvider.GetService<ITouchKeyboard>();
+
     private async Task UpdateTouchMode()
     {
-        await JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.update", await SettingsService.GetBoolAsync(TouchSettingKeys.LargeControls));
+        Reference ??= DotNetObjectReference.Create(this);
+        await JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.update", await SettingsService.GetBoolAsync(TouchSettingKeys.LargeControls), Reference);
     }
+
+    [JSInvokable]
+    public void OnFieldTapped(bool isNumeric, double left, double top, double right, double bottom)
+        => TouchKeyboard?.OnFieldTapped(new TouchField(isNumeric, left, top, right, bottom), CurrentView.CurrentViewType);
+
+    [JSInvokable]
+    public void OnFieldLeft() => TouchKeyboard?.OnFieldLeft();
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -73,6 +89,7 @@
             await ZoomHandler.DisposeAsync();
         }
 
+        Reference?.Dispose();
         SettingsService.OnSettingsChanged -= SettingsServiceOnOnSettingsChanged;
     }
 

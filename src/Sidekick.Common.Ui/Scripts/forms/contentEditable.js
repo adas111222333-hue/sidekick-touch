@@ -38,6 +38,12 @@
         const element = document.getElementById(elementId);
         element.innerHTML = value;
         if (value === '' || value === null) {
+            // While typing, the placeholder would become part of the value. It comes back once the element is left.
+            if (element === document.activeElement) {
+                element.innerHTML = '';
+                return;
+            }
+
             element.innerHTML = element.dataset.placeholder;
             element.classList.add('text-xs');
         } else {

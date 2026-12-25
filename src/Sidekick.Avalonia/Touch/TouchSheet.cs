@@ -38,9 +38,14 @@ public class TouchSheet : Control
     public Point? Finger { get; set; }
 
     /// <summary>
-    /// Gets or sets where the dragged button would land.
+    /// Gets or sets where the dragged button or keyboard would land.
     /// </summary>
     public Rect? DropTarget { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the dragged thing is round, like the button.
+    /// </summary>
+    public bool IsDropTargetRound { get; set; } = true;
 
     /// <inheritdoc/>
     public override void Render(DrawingContext context)
@@ -52,7 +57,8 @@ public class TouchSheet : Control
 
         if (DropTarget is { } target)
         {
-            context.DrawEllipse(DropFill, new Pen(Brushes.White, 2), target.Center, target.Width / 2 - 2, target.Height / 2 - 2);
+            var radius = IsDropTargetRound ? target.Width / 2 : 14;
+            context.DrawRectangle(DropFill, new Pen(Brushes.White, 2), target.Deflate(2), radius, radius);
         }
 
         if (Finger is { } finger)

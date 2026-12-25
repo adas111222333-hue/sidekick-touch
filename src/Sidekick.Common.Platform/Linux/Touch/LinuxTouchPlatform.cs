@@ -98,6 +98,15 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
     }
 
     /// <inheritdoc/>
+    public void FocusContent(nint handle, string? handleDescriptor)
+    {
+        if (handleDescriptor == "XID")
+        {
+            x11.FocusEmbeddedWindow(handle);
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task MovePointerAsync(int x, int y, TouchArea desktop)
     {
         // The last step ends on the target, and the one before next to it: a game that already had the pointer at this very
@@ -179,6 +188,32 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
         }
 
         return true;
+    }
+
+    /// <inheritdoc/>
+    public void SetKey(ushort keyCode, bool isDown)
+    {
+        Prepare();
+        if (keyboard is { } device)
+        {
+            device.Key(keyCode, isDown);
+            return;
+        }
+
+        if (!FallbackKeys.TryGet(keyCode, out var key))
+        {
+            return;
+        }
+
+        fallback ??= EventSimulator.Create("Sidekick Touch");
+        if (isDown)
+        {
+            fallback.SimulateKeyPress(key);
+        }
+        else
+        {
+            fallback.SimulateKeyRelease(key);
+        }
     }
 
     /// <inheritdoc/>

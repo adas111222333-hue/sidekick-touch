@@ -304,6 +304,85 @@ public sealed class X11Connection(ILogger<X11Connection> logger) : IDisposable
     }
 
     /// <summary>
+    /// When a window has the focus, hands it on to the window embedded in it, like a web view. X11 sends the keys of a
+    /// focused window to the window under the pointer inside of it, so without this, they only reach the web view while the
+    /// pointer is over it.
+    /// </summary>
+    public void FocusEmbeddedWindow(nint window)
+    {
+        lock (sync)
+        {
+            if (display == 0 || window == 0)
+            {
+                return;
+            }
+
+            Xlib.XGetInputFocus(display, out var focus, out _);
+            if (focus != window)
+            {
+                return;
+            }
+
+            var embedded = FindEmbeddedWindow(window, depth: 0);
+            if (embedded != 0)
+            {
+                Xlib.XSetInputFocus(display, embedded, Xlib.RevertToParent, 0);
+                Xlib.XSync(display, false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Finds the first window below another that was made to be a window of its own, which is the only kind with a class.
+    /// </summary>
+    private nint FindEmbeddedWindow(nint window, int depth)
+    {
+        if (depth > 3 || Xlib.XQueryTree(display, window, out _, out _, out var list, out var count) == 0 || list == 0)
+        {
+            return 0;
+        }
+
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var child = Marshal.ReadIntPtr(list, i * IntPtr.Size);
+                if (HasClass(child))
+                {
+                    return child;
+                }
+
+                var embedded = FindEmbeddedWindow(child, depth + 1);
+                if (embedded != 0)
+                {
+                    return embedded;
+                }
+            }
+
+            return 0;
+        }
+        finally
+        {
+            Xlib.XFree(list);
+        }
+    }
+
+    private bool HasClass(nint window)
+    {
+        if (Xlib.XGetClassHint(display, window, out var hint) == 0)
+        {
+            return false;
+        }
+
+        foreach (var text in new[] { hint.ResName, hint.ResClass }.Where(text => text != 0))
+        {
+            Xlib.XFree(text);
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Gets the modifiers (Shift, Ctrl, Alt, Meta) held right now, as X11 modifier masks. XQueryPointer returns the core
     /// modifier state without needing XKB. Without a display it returns 0, so nothing is left out of simulated keys.
     /// </summary>

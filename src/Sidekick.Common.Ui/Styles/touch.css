@@ -1,10 +1,13 @@
 /*
- * Bigger controls for fingers, turned on by the class that Scripts/app/touchMode.js sets. Kept apart from the other
- * styles, so updates from the original Sidekick don't conflict with it. About 40 pixels is the smallest comfortable size.
+ * A layout for fingers, turned on by the class that Scripts/app/touchMode.js sets. Kept apart from the other styles, and
+ * built on the classes the pages already have, so updates from the original Sidekick don't conflict with it.
+ *
+ * Everything that can be tapped is at least 44 pixels high. What is used in every price check is bigger.
  */
 .sidekick-touch {
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
+    --touch-target: 2.75rem;
 }
 
 .sidekick-touch body {
@@ -18,28 +21,188 @@
     user-select: text;
 }
 
+/* Lists scroll with a finger. A scrollbar would only cover what is at the right edge, like the values of the filters. */
 .sidekick-touch * {
-    scrollbar-width: auto;
+    scrollbar-width: none;
 }
 
-.sidekick-touch button,
-.sidekick-touch [role='button'],
-.sidekick-touch select {
-    min-height: 2.5rem;
-    min-width: 2.5rem;
+.sidekick-touch ::-webkit-scrollbar {
+    display: none;
+}
+
+/* --- Controls ------------------------------------------------------------------------------------------------------- */
+
+.sidekick-touch :is(button, [role='button'], select) {
+    min-height: var(--touch-target);
+    min-width: var(--touch-target);
+}
+
+.sidekick-touch button:active {
+    filter: brightness(1.35);
 }
 
 .sidekick-touch input:not([type='checkbox'], [type='radio'], [type='range']) {
-    min-height: 2.5rem;
+    min-height: 3rem;
+    font-size: 1.125rem;
 }
 
-/* The box itself grows a little, and the label around it becomes a full size target. */
 .sidekick-touch input:is([type='checkbox'], [type='radio']) {
-    width: 1.5rem;
-    height: 1.5rem;
-    flex-shrink: 0;
+    width: 1.75rem;
+    height: 1.75rem;
+    min-width: 1.75rem;
+    min-height: 1.75rem;
 }
 
+/* The whole line turns the checkbox on and off, not only the box. */
 .sidekick-touch label:has(input:is([type='checkbox'], [type='radio'])) {
-    min-height: 2.5rem;
+    min-height: var(--touch-target);
+    gap: 0.625rem;
+}
+
+/* --- Menus ---------------------------------------------------------------------------------------------------------- */
+
+/* The bar at the top of the price window. */
+.sidekick-touch .flex-wrap.gap-x-2 > button.font-caps {
+    min-height: 3.25rem;
+    padding-inline: 1.125rem;
+    gap: 0.5rem;
+}
+
+.sidekick-touch .flex-wrap.gap-x-2 > button.font-caps .text-sm {
+    font-size: 1.125rem;
+    line-height: 1.25;
+}
+
+.sidekick-touch .flex-wrap.gap-x-2 > button.font-caps > span {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+/* The menu at the side of the main window. */
+.sidekick-touch .relative.overflow-hidden.w-20 {
+    width: 6.5rem;
+}
+
+.sidekick-touch .w-20 button.flex-col.font-caps {
+    min-height: 5rem;
+    margin-bottom: 0.375rem;
+}
+
+.sidekick-touch .w-20 button.flex-col.font-caps > span {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.sidekick-touch .w-20 button.flex-col.font-caps .text-sm {
+    font-size: 1rem;
+}
+
+/* The menu of the settings. */
+.sidekick-touch .w-60 button.block.text-left {
+    min-height: 3.25rem;
+    font-size: 1.125rem;
+}
+
+/* The tabs, like Trade and Wiki. */
+.sidekick-touch ul.border-b > li > button {
+    min-height: 3rem;
+    padding-inline: 1.125rem;
+    margin-right: 0;
+}
+
+/* --- Price check ---------------------------------------------------------------------------------------------------- */
+
+/* The filters. Wide enough for a stat and its two values, and without the corner to resize them, which is too small. */
+.sidekick-touch .min-w-80.max-w-140 {
+    min-width: 26rem;
+    resize: none;
+}
+
+/* One filter. Without more height than needed, so the stats come into view without scrolling. */
+.sidekick-touch .group.relative.min-h-6 {
+    min-height: var(--touch-target);
+    padding-block: 0;
+    padding-inline: 0.75rem;
+    column-gap: 0.625rem;
+}
+
+/* The headers that fold a part of the filters away. */
+.sidekick-touch .group.relative.min-h-6:has(> .cursor-pointer.min-h-5) {
+    margin: 0.1875rem 0.5rem;
+    border-radius: 0.5rem;
+    background-color: var(--color-stone-900);
+}
+
+.sidekick-touch .group.relative.min-h-6 > .cursor-pointer.min-h-5 {
+    min-height: var(--touch-target);
+}
+
+.sidekick-touch .group.relative.min-h-6 > .cursor-pointer.min-h-5 > span:is(:first-child, :last-child) {
+    width: 1.125rem;
+    height: 1.125rem;
+}
+
+/* The settings of a header, at its right end. */
+.sidekick-touch .group.relative.min-h-6 > .absolute.right-0\.5 {
+    top: 0;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+}
+
+/* The lowest and highest value of a filter. */
+.sidekick-touch .range [contenteditable] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 3.75rem;
+    min-height: var(--touch-target);
+    padding-inline: 0.375rem;
+    font-size: 1.125rem;
+    color: var(--color-violet-200);
+}
+
+.sidekick-touch .range [contenteditable].text-xs {
+    font-size: 1rem;
+    color: var(--color-violet-400);
+}
+
+.sidekick-touch .range [contenteditable]:focus {
+    background-color: var(--color-violet-900);
+}
+
+/* Search, with the help and reset buttons on its sides. */
+.sidekick-touch .flex-col.h-full > .items-center.text-center.pb-2 {
+    padding: 0.5rem 0.75rem 0.75rem;
+    gap: 0.75rem;
+}
+
+.sidekick-touch .flex-col.h-full > .items-center.text-center.pb-2 button {
+    min-height: 3.5rem;
+    min-width: 3.5rem;
+}
+
+.sidekick-touch .flex-col.h-full > .items-center.text-center.pb-2 button.flex-1 {
+    font-size: 1.25rem;
+}
+
+.sidekick-touch .flex-col.h-full > .items-center.text-center.pb-2 button:not(.flex-1) {
+    background-color: var(--color-stone-800);
+}
+
+.sidekick-touch .flex-col.h-full > .items-center.text-center.pb-2 button:not(.flex-1) span {
+    width: 1.625rem;
+    height: 1.625rem;
+}
+
+/* The shortcuts that show up next to the values. */
+.sidekick-touch .absolute.bg-black .flex-nowrap.gap-1 > div,
+.sidekick-touch .absolute.bg-black .flex-nowrap.gap-1 > button {
+    background-color: var(--color-stone-800);
+    border-radius: 0.5rem;
+}
+
+/* The headers have a box of their own, so they need no line above them. */
+.sidekick-touch .separator:has(+ .group\/filter-settings) {
+    display: none;
 }

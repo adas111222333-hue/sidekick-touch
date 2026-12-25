@@ -41,10 +41,11 @@ public class TouchSheetWindow : FloatingWindow
     }
 
     /// <summary>
-    /// Shows where the dragged button would land.
+    /// Shows where the dragged button or keyboard would land.
     /// </summary>
-    public void ShowDropTarget(TouchArea screen, TouchArea target)
+    public void ShowDropTarget(TouchArea screen, TouchArea target, bool isRound = true)
     {
+        sheet.IsDropTargetRound = isRound;
         isPicking = false;
         ShowAt(screen);
         sheet.Hint = null;

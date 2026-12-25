@@ -11,13 +11,18 @@
 3. Tap the button, then tap an item. Slide your finger to aim, the spot where you let go counts.
 4. Tap next to the prices, or on the red button, to close them.
 
-**Drag** the button to move it. **Hold** it for its settings (size, visibility).
+**Drag** the button to move it. **Hold** it for its settings (size, visibility, keyboard).
+
+### Keyboard
+
+- Tap a number, like the minimum of a stat, and a number pad opens next to it. Other text fields open a full keyboard with a number row.
+- The small button below the purple one opens the keyboard at any time. It types in the game too, like in the stash search.
+- Drag the bar at its top to move it. Tap Shift or Ctrl once for the next key, or Shift twice to lock it.
 
 ## Good to know
 
 - It works in Desktop Mode. Gaming Mode shows overlays in a different way, so the button won't appear there.
 - If you play with a controller, tapping the button moves the mouse, which switches the game to mouse controls. Pick the item after the screen has changed. Touch the controller to switch back.
-- To type in a price or filter, open the Steam keyboard (Legion L + X).
 - It keeps its own settings, but copies those of the original Sidekick on the first start. Don't run both at the same time.
 - Sidekick Touch updates itself from this page. Once a day it also picks up new versions of the original Sidekick.
 

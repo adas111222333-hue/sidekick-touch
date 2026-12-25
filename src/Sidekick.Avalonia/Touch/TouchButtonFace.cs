@@ -13,6 +13,7 @@ public class TouchButtonFace : Control
     private static readonly IBrush PickingBrush = SolidColorBrush.Parse("#D97706");
     private static readonly IBrush CheckingBrush = SolidColorBrush.Parse("#57534E");
     private static readonly IBrush CloseBrush = SolidColorBrush.Parse("#B91C1C");
+    private static readonly IBrush KeyboardBrush = SolidColorBrush.Parse("#292524");
     private static readonly IBrush RingBrush = SolidColorBrush.Parse("#E7E5E4");
 
     // Icons on a 24 by 24 grid.
@@ -20,6 +21,8 @@ public class TouchButtonFace : Control
     private static readonly Geometry TagHoleIcon = Geometry.Parse("M6.2,7.5 A1.3,1.3 0 1 0 8.8,7.5 A1.3,1.3 0 1 0 6.2,7.5 Z");
     private static readonly Geometry CrossIcon = Geometry.Parse("M18,6 L6,18 M6,6 L18,18");
     private static readonly Geometry DotsIcon = Geometry.Parse("M5,12 L5.01,12 M12,12 L12.01,12 M19,12 L19.01,12");
+
+    private static readonly Geometry KeyboardIcon = Geometry.Parse("M4,5 H20 A2,2 0 0 1 22,7 V17 A2,2 0 0 1 20,19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z M6,9 L6.01,9 M10,9 L10.01,9 M14,9 L14.01,9 M18,9 L18.01,9 M8,12.2 L8.01,12.2 M12,12.2 L12.01,12.2 M16,12.2 L16.01,12.2 M8,15.5 H16");
 
     private TouchButtonState state;
 
@@ -72,6 +75,8 @@ public class TouchButtonFace : Control
             TouchButtonState.Picking => (PickingBrush, CrossIcon),
             TouchButtonState.Checking => (CheckingBrush, DotsIcon),
             TouchButtonState.Close => (CloseBrush, CrossIcon),
+            TouchButtonState.Keyboard => (KeyboardBrush, KeyboardIcon),
+            TouchButtonState.KeyboardOpen => (ReadyBrush, KeyboardIcon),
             _ => (ReadyBrush, TagIcon),
         };
 
@@ -81,7 +86,7 @@ public class TouchButtonFace : Control
         var transform = Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X, center.Y);
         using (context.PushTransform(transform))
         {
-            var pen = new Pen(Brushes.White, State == TouchButtonState.Ready ? 2 : 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var pen = new Pen(Brushes.White, State is TouchButtonState.Ready or TouchButtonState.Keyboard or TouchButtonState.KeyboardOpen ? 2 : 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
             context.DrawGeometry(null, pen, icon);
             if (State == TouchButtonState.Ready)
             {

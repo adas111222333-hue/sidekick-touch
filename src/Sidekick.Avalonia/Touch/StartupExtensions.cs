@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Common.Settings;
+using Sidekick.Common.Ui.Touch;
 
 namespace Sidekick.Avalonia.Touch;
 
@@ -13,6 +14,8 @@ public static class StartupExtensions
     /// </summary>
     public static IServiceCollection AddSidekickTouch(this IServiceCollection services)
     {
+        services.TryAddSingleton<TouchKeyboard>();
+        services.TryAddSingleton<ITouchKeyboard>(serviceProvider => serviceProvider.GetRequiredService<TouchKeyboard>());
         services.TryAddSingleton<TouchController>();
         foreach (var (key, value) in TouchSettingKeys.Defaults)
         {

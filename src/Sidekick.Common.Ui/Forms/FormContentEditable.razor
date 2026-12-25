@@ -3,6 +3,7 @@
 <div id="@ElementId"
      class="p-0.5 border min-w-6 text-center rounded-md whitespace-pre-wrap duration-200 @UiClasses.FocusClasses transition-colors @Class"
      contenteditable="true"
+     inputmode="@(DoubleValueChanged.HasDelegate ? "decimal" : null)"
      data-placeholder="@Placeholder">@Value</div>
 
 @inject SafeJsRuntime JsRuntime
@@ -47,14 +48,7 @@
         }
         else if (DoubleValue != null)
         {
-            if (DoubleValue % 1 == 0)
-            {
-                Value = DoubleValue.Value.ToString(CultureInfo.InvariantCulture);
-            }
-            else
-            {
-                Value = DoubleValue.Value.ToString("0.00", CultureInfo.InvariantCulture);
-            }
+            Value = Format(DoubleValue.Value);
         }
         else
         {
@@ -100,7 +94,8 @@
         {
             if (!double.TryParse(value, CultureInfo.InvariantCulture, out var doubleValue)) return;
 
-            Value = doubleValue.ToString(CultureInfo.InvariantCulture);
+            // The same text as when the value comes back as a parameter, which would otherwise replace what is being typed.
+            Value = Format(doubleValue);
             await DoubleValueChanged.InvokeAsync(doubleValue);
         }
         else
@@ -109,6 +104,8 @@
             await StringValueChanged.InvokeAsync(value);
         }
     }
+
+    private static string Format(double value) => value.ToString(value % 1 == 0 ? null : "0.00", CultureInfo.InvariantCulture);
 
     private async Task UpdateEditable()
     {

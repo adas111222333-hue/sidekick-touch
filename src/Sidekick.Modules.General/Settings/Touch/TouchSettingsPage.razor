@@ -51,8 +51,19 @@
                 }
             </FormFieldset>
 
+            @if (Platform != null)
+            {
+                <FormFieldset Legend="Keyboard">
+                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.KeyboardAutomatic" Label="Open it when I tap a text field"/>
+                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.KeyboardInGame" Label="Show the keyboard button in the game too"/>
+                    <div class="text-sm dark:text-zinc-300">
+                        Drag the bar at the top to move the keyboard. It also types in Path of Exile, like in the stash search.
+                    </div>
+                </FormFieldset>
+            }
+
             <FormFieldset Legend="Pages">
-                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.LargeControls" Label="Bigger buttons, fields and scrollbars"/>
+                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.LargeControls" Label="Bigger buttons and fields"/>
             </FormFieldset>
 
             <div class="flex justify-center mb-1">

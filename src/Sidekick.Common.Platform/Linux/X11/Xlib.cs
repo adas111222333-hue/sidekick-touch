@@ -86,6 +86,20 @@ internal static class Xlib
     [DllImport(LibX11)]
     public static extern int XChangeWindowAttributes(nint display, nint window, nuint valueMask, ref XSetWindowAttributes attributes);
 
+    /// <summary>
+    /// Gives the focus back to the parent window when the focused window goes away, for <see cref="XSetInputFocus"/>.
+    /// </summary>
+    public const int RevertToParent = 2;
+
+    [DllImport(LibX11)]
+    public static extern int XGetInputFocus(nint display, out nint focus, out int revertTo);
+
+    [DllImport(LibX11)]
+    public static extern int XSetInputFocus(nint display, nint window, int revertTo, nint time);
+
+    [DllImport(LibX11)]
+    public static extern int XQueryTree(nint display, nint window, out nint root, out nint parent, out nint children, out uint childCount);
+
     [DllImport(LibX11)]
     public static extern int XRaiseWindow(nint display, nint window);
 

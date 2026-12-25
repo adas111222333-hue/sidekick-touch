@@ -54,6 +54,20 @@ public interface ITouchPlatform
     bool TryPressKeys(string stroke);
 
     /// <summary>
+    /// Presses or releases one key, for the on-screen keyboard. It goes to the window that has the focus.
+    /// </summary>
+    /// <param name="keyCode">The key, as a Linux key code (linux/input-event-codes.h).</param>
+    /// <param name="isDown">Whether the key goes down or up.</param>
+    void SetKey(ushort keyCode, bool isDown);
+
+    /// <summary>
+    /// Makes sure that keys reach the page in a window that has the focus, and not only the window around it.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">The native handle descriptor as Avalonia reports it.</param>
+    void FocusContent(nint handle, string? handleDescriptor);
+
+    /// <summary>
     /// Gets a value indicating whether a copy started from the touch button is using the virtual keyboard right now.
     /// </summary>
     bool IsTouchCopyActive { get; }

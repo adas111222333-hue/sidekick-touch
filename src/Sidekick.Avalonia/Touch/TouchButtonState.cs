@@ -24,4 +24,14 @@ public enum TouchButtonState
     /// The prices are shown. A tap closes them.
     /// </summary>
     Close,
+
+    /// <summary>
+    /// The small button next to the main one. A tap opens the keyboard.
+    /// </summary>
+    Keyboard,
+
+    /// <summary>
+    /// The small button while the keyboard is open. A tap closes it.
+    /// </summary>
+    KeyboardOpen,
 }

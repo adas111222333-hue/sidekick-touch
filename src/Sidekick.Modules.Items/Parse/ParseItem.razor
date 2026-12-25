@@ -5,6 +5,7 @@
 @using Sidekick.Common.Extensions
 @using Sidekick.Common.Settings
 @using Sidekick.Common.Ui.Settings
+@using Sidekick.Common.Ui.Touch
 
 <LayoutMenu>
     <ChildContent>
@@ -13,6 +14,7 @@
             @if (Configuration.Value.ApplicationType.SupportsKeybinds())
             {
                 <div class="mx-auto text-center">
+                    <TouchTip/>
                     <TextBase>
                         <TextWithKeybinds Format="@Resources.Price_Check_Tip" Keybind="@KeyOpenPriceCheck"/>
                     </TextBase>
