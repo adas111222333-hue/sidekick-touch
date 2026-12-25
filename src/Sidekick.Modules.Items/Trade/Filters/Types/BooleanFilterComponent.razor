@@ -1,0 +1,19 @@
+@using Sidekick.Game.Parser.Filters.Types
+<FilterWrapper Filter="@Filter">
+    <div class="grow">
+        <FormCheckbox @bind-Value="Filter.Checked">
+            <ItemPropertyText Label="@Filter.Text"
+                              Hint="@Filter.Hint"
+                              Value="@(Filter.Checked ? "true" : "false")"
+                              ContentType="@Filter.GetLineContentType()"
+                              OnlyShowLabel="true"/>
+        </FormCheckbox>
+    </div>
+</FilterWrapper>
+
+@code {
+
+    [Parameter]
+    public required TradeFilter Filter { get; set; }
+
+}

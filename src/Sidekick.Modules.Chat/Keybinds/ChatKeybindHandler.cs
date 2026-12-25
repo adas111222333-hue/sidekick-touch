@@ -1,0 +1,93 @@
+using Microsoft.Extensions.Logging;
+using Sidekick.Common.Platform;
+using Sidekick.Common.Settings;
+using Sidekick.Common.Settings.Input;
+using Sidekick.Modules.Chat.Settings;
+
+namespace Sidekick.Modules.Chat.Keybinds;
+
+public class ChatKeybindHandler(
+    ISettingsService settingsService,
+    IClipboardProvider clipboard,
+    IInputProvider input,
+    ILogger<ChatKeybindHandler> logger,
+    IProcessProvider processProvider,
+    IGameLogProvider gameLogProvider) : KeybindHandler(settingsService, SettingKeys.ChatCommands)
+{
+    private readonly ISettingsService settingsService = settingsService;
+
+    private const string TokenLast = "@last";
+
+    protected override async Task<List<string?>> GetKeybinds()
+    {
+        var chatCommands = await settingsService.GetObjectAsync<List<ChatSetting>>(SettingKeys.ChatCommands);
+        return chatCommands?.Select(x => x.Key).ToList() ?? [];
+    }
+
+    public override bool IsValid(string keybind) => processProvider.IsPathOfExileInFocus
+                                                    && Keybinds.Any(x => x == keybind);
+
+    public override async Task Execute(string keybind)
+    {
+        var chatCommands = await settingsService.GetObjectAsync<List<ChatSetting>>(SettingKeys.ChatCommands);
+        var chatCommand = chatCommands?.FirstOrDefault(x => x.Key == keybind);
+        if (chatCommand == null)
+        {
+            return;
+        }
+
+        var command = chatCommand.Command;
+        string? clipboardValue = null;
+        var retainClipboard = await settingsService.GetBoolAsync(SettingKeys.RetainClipboard);
+        if (retainClipboard)
+        {
+            clipboardValue = await clipboard.GetText();
+        }
+
+        if (command?.Contains(TokenLast) ?? false)
+        {
+            var characterName = gameLogProvider.GetLatestWhisper();
+            if (string.IsNullOrEmpty(characterName))
+            {
+                logger.LogWarning(@"No last whisper was found in the log file.");
+                return;
+            }
+
+            if (command.StartsWith(TokenLast))
+            {
+                command = command.Insert(0, "@");
+            }
+
+            command = command.Replace(TokenLast, characterName);
+        }
+
+        await clipboard.SetText(command);
+
+        // Make sure Alt is not pressed. Alt+Enter in-game will toggle fullscreen mode.
+        input.ReleaseAltModifier();
+
+        if (chatCommand.Submit)
+        {
+            await input.PressKey(
+            "Enter",
+            "Ctrl+A",
+            "Backspace",
+            "Ctrl+V",
+            "Enter",
+            "Enter",
+            "Up",
+            "Up",
+            "Esc");
+        }
+        else
+        {
+            await input.PressKey("Enter", "Ctrl+A", "Ctrl+V");
+        }
+
+        if (retainClipboard)
+        {
+            await Task.Delay(100);
+            await clipboard.SetText(clipboardValue);
+        }
+    }
+}

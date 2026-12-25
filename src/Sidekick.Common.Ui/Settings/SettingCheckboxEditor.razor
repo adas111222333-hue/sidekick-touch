@@ -1,0 +1,94 @@
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Localization
+
+<div class="flex align-center">
+    <FormCheckbox Value="@Enabled"
+                  ValueChanged="@ValueChanged">
+        @if (ChildContent is not null)
+        {
+            @ChildContent
+        }
+        else
+        {
+            @Label
+        }
+    </FormCheckbox>
+
+    <div class="flex ml-1 gap-1 align-center">
+        @if (Tooltip is not null)
+        {
+            <Tooltip Text="@Tooltip" />
+        }
+
+        @if (HasResetButton && ShowResetButton)
+        {
+            <ButtonIcon OnClick="Reset"
+                        Svg="@Lucide.RotateCcw"
+                        Tooltip="@Resources.Reset" />
+        }
+    </div>
+</div>
+
+@inject ISettingsService SettingsService
+@inject IStringLocalizer<UiResources> Resources
+@implements IDisposable
+
+@code {
+
+    [Parameter]
+    public required string Label { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public required string SettingKey { get; set; }
+
+    [Parameter]
+    public string? Tooltip { get; set; }
+
+    [Parameter]
+    public bool HasResetButton { get; set; } = true;
+
+    private bool Enabled { get; set; }
+
+    private bool ShowResetButton { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Enabled = await SettingsService.GetBoolAsync(SettingKey);
+        ShowResetButton = await SettingsService.IsSettingModifiedAsync(SettingKey);
+
+        SettingsService.OnSettingsChanged += OnSettingsChanged;
+
+        await base.OnInitializedAsync();
+    }
+
+    private async Task ValueChanged(bool value)
+    {
+        Enabled = value;
+
+        await SettingsService.SetAsync(SettingKey, value);
+    }
+
+    private async void OnSettingsChanged(string[] keys)
+    {
+        if (!keys.Contains(SettingKey)) return;
+
+        Enabled = await SettingsService.GetBoolAsync(SettingKey);
+        ShowResetButton = await SettingsService.IsSettingModifiedAsync(SettingKey);
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Reset()
+    {
+        await SettingsService.DeleteSettingAsync(SettingKey);
+    }
+
+    public void Dispose()
+    {
+        SettingsService.OnSettingsChanged -= OnSettingsChanged;
+    }
+
+}

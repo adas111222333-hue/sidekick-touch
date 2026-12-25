@@ -1,0 +1,20 @@
+@using Sidekick.Modules.Updater.Localization
+
+<LayoutSimple>
+    <ChildContent>
+        <AppContainer>
+            <Heading3 Class="mb-2 text-center">@Resources.Checking_For_Updates</Heading3>
+            <ProgressBar Indeterminate="true"/>
+        </AppContainer>
+    </ChildContent>
+
+    <BottomContent>
+        <div class="px-3 py-2 flex justify-center gap-2">
+            <ExitButton/>
+            <OpenWebsiteButton/>
+            <SkipButton/>
+        </div>
+    </BottomContent>
+</LayoutSimple>
+
+@inject IStringLocalizer<UpdateResources> Resources

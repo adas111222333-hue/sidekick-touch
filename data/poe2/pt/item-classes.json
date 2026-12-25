@@ -1,0 +1,448 @@
+[
+  {
+    "id": "LifeFlask",
+    "type": "lifeFlask",
+    "name": "Frascos de Vida"
+  },
+  {
+    "id": "ManaFlask",
+    "type": "manaFlask",
+    "name": "Frascos de Mana"
+  },
+  {
+    "id": "Currency",
+    "name": "Moeda"
+  },
+  {
+    "id": "Amulet",
+    "type": "amulet",
+    "name": "Amuletos"
+  },
+  {
+    "id": "Ring",
+    "type": "ring",
+    "name": "An\u00E9is"
+  },
+  {
+    "id": "Claw",
+    "type": "claw",
+    "name": "Garras"
+  },
+  {
+    "id": "Dagger",
+    "type": "dagger",
+    "name": "Adagas"
+  },
+  {
+    "id": "Wand",
+    "type": "wand",
+    "name": "Varinhas"
+  },
+  {
+    "id": "One Hand Sword",
+    "type": "oneHandSword",
+    "name": "Espadas de Uma M\u00E3o"
+  },
+  {
+    "id": "One Hand Axe",
+    "type": "oneHandAxe",
+    "name": "Machados de Uma M\u00E3o"
+  },
+  {
+    "id": "One Hand Mace",
+    "type": "oneHandMace",
+    "name": "Ma\u00E7as de Uma M\u00E3o"
+  },
+  {
+    "id": "Bow",
+    "type": "bow",
+    "name": "Arcos"
+  },
+  {
+    "id": "Staff",
+    "type": "staff",
+    "name": "Cajados"
+  },
+  {
+    "id": "Two Hand Sword",
+    "type": "twoHandSword",
+    "name": "Espadas de Duas M\u00E3os"
+  },
+  {
+    "id": "Two Hand Axe",
+    "type": "twoHandAxe",
+    "name": "Machados de Duas M\u00E3os"
+  },
+  {
+    "id": "Two Hand Mace",
+    "type": "twoHandMace",
+    "name": "Ma\u00E7as de Duas M\u00E3os"
+  },
+  {
+    "id": "Active Skill Gem",
+    "type": "activeSkillGem",
+    "name": "Gemas de Habilidade"
+  },
+  {
+    "id": "Support Skill Gem",
+    "type": "supportSkillGem",
+    "name": "Gemas de Refor\u00E7o"
+  },
+  {
+    "id": "Quiver",
+    "type": "quiver",
+    "name": "Aljavas"
+  },
+  {
+    "id": "Belt",
+    "type": "belt",
+    "name": "Cintos"
+  },
+  {
+    "id": "Gloves",
+    "type": "gloves",
+    "name": "Luvas"
+  },
+  {
+    "id": "Boots",
+    "type": "boots",
+    "name": "Botas"
+  },
+  {
+    "id": "Body Armour",
+    "type": "bodyArmour",
+    "name": "Peitorais"
+  },
+  {
+    "id": "Helmet",
+    "type": "helmet",
+    "name": "Elmos"
+  },
+  {
+    "id": "Shield",
+    "type": "shield",
+    "name": "Escudos"
+  },
+  {
+    "id": "SmallRelic",
+    "type": "sanctumRelic",
+    "name": "Rel\u00EDquias Pequenas"
+  },
+  {
+    "id": "MediumRelic",
+    "type": "sanctumRelic",
+    "name": "Rel\u00EDquias M\u00E9dias"
+  },
+  {
+    "id": "LargeRelic",
+    "type": "sanctumRelic",
+    "name": "Rel\u00EDquias Grandes"
+  },
+  {
+    "id": "StackableCurrency",
+    "name": "Moedas Empilh\u00E1veis"
+  },
+  {
+    "id": "Sceptre",
+    "type": "sceptre",
+    "name": "Cetros"
+  },
+  {
+    "id": "UtilityFlask",
+    "type": "charms",
+    "name": "Patu\u00E1s"
+  },
+  {
+    "id": "Map",
+    "type": "map",
+    "name": "Pedras-guia"
+  },
+  {
+    "id": "Unarmed",
+    "name": ""
+  },
+  {
+    "id": "FishingRod",
+    "type": "fishingRod",
+    "name": "Varas de Pescar"
+  },
+  {
+    "id": "MapFragment",
+    "type": "mapFragments",
+    "name": "Fragmentos de Mapas"
+  },
+  {
+    "id": "AtlasCurrency",
+    "name": "Fragmentos de Mapas"
+  },
+  {
+    "id": "HideoutDoodad",
+    "name": "Decora\u00E7\u00F5es de Ref\u00FAgio"
+  },
+  {
+    "id": "Microtransaction",
+    "name": "Microtransa\u00E7\u00F5es"
+  },
+  {
+    "id": "Jewel",
+    "type": "jewel",
+    "name": "Joias"
+  },
+  {
+    "id": "DivinationCard",
+    "name": "Cartas de Adivinha\u00E7\u00E3o"
+  },
+  {
+    "id": "MiscMapItem",
+    "name": "Itens de Mapa Variados"
+  },
+  {
+    "id": "Leaguestone",
+    "name": "Pedras da Liga"
+  },
+  {
+    "id": "PantheonSoul",
+    "name": "Almas do Pante\u00E3o"
+  },
+  {
+    "id": "UniqueFragment",
+    "name": "Pe\u00E7as"
+  },
+  {
+    "id": "AbyssJewel",
+    "name": "Joias Abissais"
+  },
+  {
+    "id": "IncursionItem",
+    "name": "Itens da Incurs\u00E3o"
+  },
+  {
+    "id": "DelveSocketableCurrency",
+    "name": "Moedas de Encaixe da Escava\u00E7\u00E3o"
+  },
+  {
+    "id": "Incubator",
+    "name": "Incubadoras"
+  },
+  {
+    "id": "UniqueShard",
+    "name": "Fragmentos"
+  },
+  {
+    "id": "UniqueShardBase",
+    "name": "Cora\u00E7\u00F5es de Fragmento"
+  },
+  {
+    "id": "Warstaff",
+    "type": "warstaff",
+    "name": "Bast\u00F5es"
+  },
+  {
+    "id": "DelveStackableSocketableCurrency",
+    "name": "Moedas Acumul\u00E1veis e Encaix\u00E1veis da Escava\u00E7\u00E3o"
+  },
+  {
+    "id": "AtlasUpgradeItem",
+    "name": "Itens de Atualiza\u00E7\u00E3o do Atlas"
+  },
+  {
+    "id": "HiddenItem",
+    "name": "Itens Escondidos"
+  },
+  {
+    "id": "HeistContract",
+    "name": "Contratos"
+  },
+  {
+    "id": "HeistEquipmentWeapon",
+    "name": "Equipamento de Assalto"
+  },
+  {
+    "id": "HeistEquipmentTool",
+    "name": "Ferramentas de Assalto"
+  },
+  {
+    "id": "HeistEquipmentUtility",
+    "name": "Capas de Assalto"
+  },
+  {
+    "id": "HeistEquipmentReward",
+    "name": "Broches de Assalto"
+  },
+  {
+    "id": "HeistBlueprint",
+    "name": "Plantas"
+  },
+  {
+    "id": "Trinket",
+    "name": "Bugigangas"
+  },
+  {
+    "id": "HeistObjective",
+    "name": "Alvos do Assalto"
+  },
+  {
+    "id": "ExpeditionLogbook",
+    "type": "expeditionLogbook",
+    "name": "Di\u00E1rios da Expedi\u00E7\u00E3o"
+  },
+  {
+    "id": "Expedition2Logbooks",
+    "name": "Di\u00E1rio da Expedi\u00E7\u00E3o"
+  },
+  {
+    "id": "IncubatorStackable",
+    "name": "Incubadoras"
+  },
+  {
+    "id": "ArchnemesisMod",
+    "name": "Modificadores de Arquin\u00EAmesis"
+  },
+  {
+    "id": "Meta Skill Gem",
+    "name": ""
+  },
+  {
+    "id": "Spear",
+    "type": "spear",
+    "name": "Lan\u00E7as"
+  },
+  {
+    "id": "Crossbow",
+    "type": "crossbow",
+    "name": "Bestas"
+  },
+  {
+    "id": "Focus",
+    "type": "focus",
+    "name": "Focos"
+  },
+  {
+    "id": "InstanceLocalItem",
+    "name": "Itens Locais da Inst\u00E2ncia"
+  },
+  {
+    "id": "SentinelDrone",
+    "name": "Sentinelas"
+  },
+  {
+    "id": "MemoryLine",
+    "name": "Mem\u00F3rias"
+  },
+  {
+    "id": "Flail",
+    "type": "flail",
+    "name": "Manguais"
+  },
+  {
+    "id": "Relic",
+    "type": "sanctumRelic",
+    "name": "Rel\u00EDquias"
+  },
+  {
+    "id": "SanctumSpecialRelic",
+    "type": "sanctumRelic",
+    "name": "Rel\u00EDquias Santificadas"
+  },
+  {
+    "id": "Breachstone",
+    "name": "Pedras de Fenda"
+  },
+  {
+    "id": "GiftBox",
+    "name": ""
+  },
+  {
+    "id": "VaultKey",
+    "name": "Chaves do Cofre"
+  },
+  {
+    "id": "ItemisedSanctum",
+    "name": "Moedas da Prova\u00E7\u00E3o"
+  },
+  {
+    "id": "Buckler",
+    "type": "buckler",
+    "name": "Broqu\u00E9is"
+  },
+  {
+    "id": "Thrown One Hand Axe",
+    "name": ""
+  },
+  {
+    "id": "Thrown Two Hand Axe",
+    "name": ""
+  },
+  {
+    "id": "ConventionTreasure",
+    "name": ""
+  },
+  {
+    "id": "TrapTool",
+    "type": "trap",
+    "name": "Armadilhas"
+  },
+  {
+    "id": "SkillGemToken",
+    "name": "Moeda"
+  },
+  {
+    "id": "Nothing",
+    "name": ""
+  },
+  {
+    "id": "UltimatumKey",
+    "name": "Ultimato Inscrito"
+  },
+  {
+    "id": "Thrown Shield",
+    "name": ""
+  },
+  {
+    "id": "SoulCore",
+    "name": "Aprimoramento"
+  },
+  {
+    "id": "TowerAugmentation",
+    "type": "tablet",
+    "name": "T\u00E1bua"
+  },
+  {
+    "id": "Omen",
+    "name": "Press\u00E1gio"
+  },
+  {
+    "id": "Talisman",
+    "type": "talisman",
+    "name": "Talism\u00E3s"
+  },
+  {
+    "id": "UncutSkillGemStackable",
+    "name": "Gemas de Habilidade Brutas"
+  },
+  {
+    "id": "UncutSupportGemStackable",
+    "name": "Gemas de Refor\u00E7o Brutas"
+  },
+  {
+    "id": "UncutReservationGemStackable",
+    "name": "Gemas Espirituais Brutas"
+  },
+  {
+    "id": "IncursionArm",
+    "name": "Bra\u00E7o Transcendental"
+  },
+  {
+    "id": "IncursionLeg",
+    "name": "Perna Transcendental"
+  },
+  {
+    "id": "BrequelFruit",
+    "type": "wombgift",
+    "name": "D\u00E1divas do Ventre"
+  },
+  {
+    "id": "PinnacleKeyStackable",
+    "name": "Chaves Supremas"
+  }
+]

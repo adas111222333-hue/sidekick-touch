@@ -1,0 +1,92 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+
+namespace Sidekick.Avalonia.Touch;
+
+/// <summary>
+/// Draws the round touch button.
+/// </summary>
+public class TouchButtonFace : Control
+{
+    private static readonly IBrush ReadyBrush = SolidColorBrush.Parse("#6D28D9");
+    private static readonly IBrush PickingBrush = SolidColorBrush.Parse("#D97706");
+    private static readonly IBrush CheckingBrush = SolidColorBrush.Parse("#57534E");
+    private static readonly IBrush CloseBrush = SolidColorBrush.Parse("#B91C1C");
+    private static readonly IBrush RingBrush = SolidColorBrush.Parse("#E7E5E4");
+
+    // Icons on a 24 by 24 grid.
+    private static readonly Geometry TagIcon = Geometry.Parse("M12.6,2.6 A2,2 0 0 0 11.2,2 H4 A2,2 0 0 0 2,4 V11.2 A2,2 0 0 0 2.6,12.6 L11.3,21.3 A2.4,2.4 0 0 0 14.7,21.3 L21.3,14.7 A2.4,2.4 0 0 0 21.3,11.3 Z");
+    private static readonly Geometry TagHoleIcon = Geometry.Parse("M6.2,7.5 A1.3,1.3 0 1 0 8.8,7.5 A1.3,1.3 0 1 0 6.2,7.5 Z");
+    private static readonly Geometry CrossIcon = Geometry.Parse("M18,6 L6,18 M6,6 L18,18");
+    private static readonly Geometry DotsIcon = Geometry.Parse("M5,12 L5.01,12 M12,12 L12.01,12 M19,12 L19.01,12");
+
+    private TouchButtonState state;
+
+    private bool isPressed;
+
+    /// <summary>
+    /// Gets or sets what the button shows.
+    /// </summary>
+    public TouchButtonState State
+    {
+        get => state;
+        set
+        {
+            state = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a finger is on the button.
+    /// </summary>
+    public bool IsPressed
+    {
+        get => isPressed;
+        set
+        {
+            isPressed = value;
+            InvalidateVisual();
+        }
+    }
+
+    /// <inheritdoc/>
+    public override void Render(DrawingContext context)
+    {
+        var size = Math.Min(Bounds.Width, Bounds.Height);
+        if (size <= 0)
+        {
+            return;
+        }
+
+        var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
+        var radius = size / 2 - 2;
+        if (IsPressed)
+        {
+            radius *= 0.92;
+        }
+
+        var (brush, icon) = State switch
+        {
+            TouchButtonState.Picking => (PickingBrush, CrossIcon),
+            TouchButtonState.Checking => (CheckingBrush, DotsIcon),
+            TouchButtonState.Close => (CloseBrush, CrossIcon),
+            _ => (ReadyBrush, TagIcon),
+        };
+
+        context.DrawEllipse(brush, new Pen(RingBrush, Math.Max(1.5, size / 32)), center, radius, radius);
+
+        var scale = radius * 1.05 / 24;
+        var transform = Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X, center.Y);
+        using (context.PushTransform(transform))
+        {
+            var pen = new Pen(Brushes.White, State == TouchButtonState.Ready ? 2 : 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            context.DrawGeometry(null, pen, icon);
+            if (State == TouchButtonState.Ready)
+            {
+                context.DrawGeometry(Brushes.White, null, TagHoleIcon);
+            }
+        }
+    }
+}

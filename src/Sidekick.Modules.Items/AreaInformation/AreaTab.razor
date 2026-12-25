@@ -1,0 +1,18 @@
+﻿@using Sidekick.Modules.Items.AreaInformation.Localization
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Common.Ui.Tabs
+
+@if (Item.ItemClass != null && Item.ItemClass.IsArea())
+{
+    <TabItem Id="area"
+             Text="@Resources.Tab"/>
+}
+
+@inject IStringLocalizer<AreaResources> Resources
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+}

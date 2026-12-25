@@ -1,0 +1,50 @@
+@using Microsoft.Extensions.Localization
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Settings.Localization
+@using Sidekick.Common.Ui.Forms
+@using Sidekick.Modules.General.Localization
+
+<FormSelect Label="@Resources.Language_UI"
+            Value="@Language"
+            ValueChanged="LanguageChanged"
+            Options="Options"/>
+
+@inject IUiLanguageProvider UiLanguageProvider
+@inject ISettingsService SettingsService
+@inject NavigationManager NavigationManager
+@inject IStringLocalizer<GeneralResources> Resources
+
+@code {
+
+    private string? Language { get; set; }
+
+    private List<SelectOption> Options { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Language = await SettingsService.GetStringAsync(SettingKeys.LanguageUi);
+        var languages = UiLanguageProvider.GetList();
+        Options = languages
+                  .Select(
+                      x => new SelectOption()
+                      {
+                          Value = x.TwoLetterISOLanguageName,
+                          Label = $"{x.DisplayName} ({x.TwoLetterISOLanguageName})",
+                      })
+                  .ToList();
+
+        await base.OnInitializedAsync();
+    }
+
+    private async Task LanguageChanged(string? value)
+    {
+        Language = value;
+        await SettingsService.SetAsync(SettingKeys.LanguageUi, value);
+        await UiLanguageProvider.Initialize();
+        NavigationManager.NavigateTo("/empty");
+        NavigationManager.NavigateTo("/settings/application");
+    }
+
+}
+
+

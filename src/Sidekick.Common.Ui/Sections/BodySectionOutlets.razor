@@ -1,0 +1,57 @@
+﻿<div class="font-sans text-base absolute inset-0 pointer-events-none overflow-hidden *:pointer-events-auto zoom-(--sidekick-zoom)">
+    @foreach (var name in bodySectionNames)
+    {
+        if (string.IsNullOrEmpty(name)) continue;
+
+        <SectionOutlet @key="@name"
+                       SectionName="@name"/>
+    }
+</div>
+
+@inject SectionService SectionService
+@using Microsoft.AspNetCore.Components.Sections
+@implements IDisposable
+
+@code {
+// Keep a local list for rendering
+    private List<string> bodySectionNames = new();
+
+    protected override void OnInitialized()
+    {
+        SectionService.OnChanged += Changed;
+
+        // Take the initial snapshot
+        UpdateLocalSnapshot();
+
+        base.OnInitialized();
+    }
+
+    private void Changed()
+    {
+        InvokeAsync(() =>
+        {
+            UpdateLocalSnapshot();
+            StateHasChanged();
+        });
+    }
+
+    private void UpdateLocalSnapshot()
+    {
+        // Using a try/catch or lock here prevents the render tree from crashing
+        // if a race condition happens during the event handler.
+        try
+        {
+            bodySectionNames = SectionService.BodySectionNames.ToList();
+        }
+        catch (ArgumentException)
+        {
+            // If it mutates mid-copy, fallback gracefully or retry
+            // The next OnChanged event will fix it up anyway
+        }
+    }
+
+    public void Dispose()
+    {
+        SectionService.OnChanged -= Changed;
+    }
+}

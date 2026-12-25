@@ -1,0 +1,17 @@
+@using Sidekick.Common
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Ui.Localization
+
+<ButtonSecondary OnClick="OpenWebsite">@UiResources.Open_Website</ButtonSecondary>
+
+@inject IStringLocalizer<UiResources> UiResources
+@inject IBrowserProvider BrowserProvider
+
+@code {
+
+    public void OpenWebsite()
+    {
+        BrowserProvider.OpenUri(new Uri($"{SidekickTouch.RepositoryUrl}/releases/latest"));
+    }
+
+}

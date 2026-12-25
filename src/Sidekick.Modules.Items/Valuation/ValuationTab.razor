@@ -1,0 +1,38 @@
+﻿@using Sidekick.Common
+@using Sidekick.Modules.Items.Valuation.Localization
+@using Sidekick.Game
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Game.Providers.Languages
+@using Sidekick.Common.Ui.Tabs
+
+@if (SupportsValuation)
+{
+    <TabItem Id="valuation"
+             Text="@Resources.Valuation"/>
+}
+
+@inject IStringLocalizer<ValuationResources> Resources
+@inject ICurrentGameLanguage CurrentGameLanguage
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    private bool SupportsValuation
+    {
+        get
+        {
+            if (Item.Definition.NinjaExchangeItems?.Any() ?? false) return false;
+            if (Item.Definition.NinjaStashItems?.Any() ?? false) return true;
+            if (Item.Definition.ScoutItems?.Any(x => x.IsCurrency) ?? false) return true;
+            if (Item.Definition.ScoutItems != null && Item.Definition.ScoutItems.Any(x => !x.IsCurrency)) return true;
+
+            if (!SidekickFlags.PoePricesEnabled) return false;
+
+            return Item.Game == GameType.Poe1
+                   && Item.Properties.Rarity == Rarity.Rare
+                   && CurrentGameLanguage.IsEnglish();
+        }
+    }
+}

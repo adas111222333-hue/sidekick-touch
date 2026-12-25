@@ -1,0 +1,34 @@
+﻿@using Sidekick.Common.Platform
+@using Sidekick.Common.Ui.Localization
+
+<div class="flex flex-nowrap justify-between">
+    @if (DetailsUrl != null)
+    {
+        <ButtonLink OnClick="OpenWebsite">
+            <TextCaption>@UiResources.Open_Website</TextCaption>
+        </ButtonLink>
+    }
+
+    <div class="flex items-center flex-nowrap gap-1">
+        <TextCaption>@UiResources.Last_Updated:</TextCaption>
+        <TextCaption>@LastUpdated.ToString("g")</TextCaption>
+    </div>
+</div>
+
+@inject IBrowserProvider BrowserProvider
+@inject IStringLocalizer<UiResources> UiResources
+
+@code {
+
+    [Parameter]
+    public required DateTimeOffset LastUpdated { get; set; }
+
+    [Parameter]
+    public Uri? DetailsUrl { get; set; }
+
+    private void OpenWebsite()
+    {
+        if (DetailsUrl != null) BrowserProvider.OpenUri(DetailsUrl);
+    }
+
+}

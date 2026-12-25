@@ -1,0 +1,34 @@
+@using Sidekick.Game.Parser.Filters.Types
+@using Sidekick.Modules.Items.Trade.Localization
+
+<FilterWrapper Filter="@Filter">
+    <div class="grow">
+        <FormTriStateCheckbox @bind-Value="Filter.Checked">
+            <div class="flex items-center gap-1">
+                <ItemPropertyText Label="@Filter.Text"
+                                  Hint="@Filter.Hint"
+                                  Value="@Value"
+                                  ContentType="@Filter.GetLineContentType()"/>
+            </div>
+        </FormTriStateCheckbox>
+    </div>
+</FilterWrapper>
+
+@inject IStringLocalizer<TradeResources> Resources
+
+@code {
+
+    [Parameter]
+    public required TriStatePropertyFilter Filter { get; set; }
+
+    private string Value
+    {
+        get
+        {
+            if (Filter.Checked == null) return @Resources.Any;
+            if (Filter.Checked == true) return @Resources.Yes;
+            return @Resources.No;
+        }
+    }
+
+}

@@ -1,0 +1,172 @@
+@using System.Text.Json
+@using Sidekick.Game
+@using Sidekick.Game.Parser.Filters.AutoSelect
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Game.Parser.Stats
+@using Sidekick.Game.Providers
+
+@if (Condition.Comparison is AutoSelectComparisonType.True or AutoSelectComparisonType.False)
+{
+    return;
+}
+
+@if (Condition.Comparison is AutoSelectComparisonType.IsContainedIn or AutoSelectComparisonType.IsNotContainedIn)
+{
+    <div class="grid grid-cols-3 gap-y-0.5 gap-x-3 w-full">
+        @foreach (var option in GetOptions())
+        {
+            <FormCheckbox Value="IsChecked(option)"
+                          ValueChanged="(value) => ToggleCheck(option, value)"
+                          Readonly="Readonly">
+                <span class="line-clamp-1">@option.Label</span>
+            </FormCheckbox>
+        }
+    </div>
+    return;
+}
+
+<FormInputInline Value="@Condition.Value"
+                 ValueChanged="Changed"
+                 Readonly="Readonly"/>
+
+@inject GameTextProvider GameTextProvider
+@inject IStringLocalizer<StatCategoryResources> StatCategoryResources
+@inject ItemClassProvider ItemClassProvider
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    [Parameter]
+    public required AutoSelectCondition Condition { get; set; }
+
+    [Parameter]
+    public bool Readonly { get; set; }
+
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    public void Update()
+    {
+        StateHasChanged();
+    }
+
+    private async Task Changed(string? value)
+    {
+        Condition.Value = value;
+        await OnChanged.InvokeAsync();
+    }
+
+    private bool IsChecked(SelectOption option) => Condition.Value?.Contains($"\"{option.Value ?? "null"}\"") ?? false;
+
+    private List<string> GetValues()
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(Condition.Value ?? "[]", AutoSelectPreferences.JsonSerializerOptions) ?? [];
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private async Task ToggleCheck(SelectOption option, bool isChecked)
+    {
+        var value = GetValues();
+
+        if (isChecked)
+        {
+            value.Add(option.Value ?? "null");
+        }
+        else
+        {
+            value.Remove(option.Value ?? "null");
+        }
+
+        Condition.Value = JsonSerializer.Serialize(value, AutoSelectPreferences.JsonSerializerOptions);
+        await OnChanged.InvokeAsync();
+    }
+
+    private List<SelectOption> GetOptions()
+    {
+        if (Condition.Type == AutoSelectConditionType.Rarity)
+        {
+            return
+            [
+                CreateRarity(Rarity.Normal),
+                CreateRarity(Rarity.Magic),
+                CreateRarity(Rarity.Rare),
+                CreateRarity(Rarity.Unique),
+                CreateRarity(Rarity.Currency),
+            ];
+
+            SelectOption CreateRarity(Rarity rarity)
+            {
+                return new SelectOption()
+                {
+                    Label = rarity switch
+                    {
+                        Rarity.Currency => GameTextProvider.Texts.ItemPropertyRarityCurrency,
+                        Rarity.DivinationCard => GameTextProvider.Texts.ItemPropertyRarityDivinationCard,
+                        Rarity.Gem => GameTextProvider.Texts.ItemPropertyRarityGem,
+                        Rarity.Normal => GameTextProvider.Texts.ItemPropertyRarityNormal,
+                        Rarity.Magic => GameTextProvider.Texts.ItemPropertyRarityMagic,
+                        Rarity.Rare => GameTextProvider.Texts.ItemPropertyRarityRare,
+                        Rarity.Unique => GameTextProvider.Texts.ItemPropertyRarityUnique,
+                        _ => rarity.ToString(),
+                    },
+                    Value = rarity.ToString(),
+                };
+            }
+        }
+
+        if (Condition.Type == AutoSelectConditionType.ItemClass)
+        {
+            return AutoSelectItemClassOptions.Get(Item.Game, ItemClassProvider.Definitions, GetValues())
+                .Select(x => new SelectOption()
+                {
+                    Label = x.Label,
+                    Value = x.Type.ToString(),
+                })
+                .ToList();
+        }
+
+        if (Condition.Type == AutoSelectConditionType.StatCategory)
+        {
+            var results = new List<SelectOption>()
+            {
+                CreateStatCategory(StatCategory.Implicit, StatCategoryResources.Implicit),
+                CreateStatCategory(StatCategory.Explicit, StatCategoryResources.Explicit),
+                CreateStatCategory(StatCategory.Fractured, StatCategoryResources.Fractured),
+            };
+
+            if (Item.Game == GameType.Poe2)
+            {
+                results.Add(CreateStatCategory(StatCategory.Desecrated, StatCategoryResources.Desecrated));
+                results.Add(CreateStatCategory(StatCategory.Rune, StatCategoryResources.Rune));
+                results.Add(CreateStatCategory(StatCategory.Skill, StatCategoryResources.Skill));
+            }
+
+            if (Item.Game == GameType.Poe1)
+            {
+                results.Add(CreateStatCategory(StatCategory.Crafted, StatCategoryResources.Crafted));
+                results.Add(CreateStatCategory(StatCategory.Mutated, StatCategoryResources.Mutated));
+            }
+
+            return results;
+
+            SelectOption CreateStatCategory(StatCategory statCategory, string label)
+            {
+                return new SelectOption()
+                {
+                    Label = label,
+                    Value = statCategory.ToString(),
+                };
+            }
+        }
+
+        return [];
+    }
+}

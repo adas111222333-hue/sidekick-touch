@@ -1,0 +1,51 @@
+@using Sidekick.Common.Settings
+@using Sidekick.Game.Parser.Filters.Types
+@using Sidekick.Game.Parser.Stats
+
+<FilterWrapper Class="font-caps" Filter="@Filter">
+    <ItemStatText Class="text-left text-nowrap"
+                  Category="StatCategory.GrayText">@Filter.Text:
+    </ItemStatText>
+
+    <div class="grow">
+        <FormSelectInline Options="Options"
+                          Value="@Filter.Value"
+                          ValueChanged="@Changed"/>
+    </div>
+
+    <div class="leading-none flex items-center justify-end w-5">
+        @if (Filter.Value != Filter.DefaultValue)
+        {
+            <ButtonIcon OnClick="@ClearSetting"
+                        Svg="@Lucide.RotateCcw"
+                        Size="UiIconSize.Small"/>
+        }
+    </div>
+</FilterWrapper>
+
+@inject ISettingsService SettingsService
+
+@code {
+
+    [Parameter]
+    public required OptionFilter Filter { get; set; }
+
+    private List<SelectOption> Options => Filter.Options.Select(x => new SelectOption()
+    {
+        Label = x.Text ?? string.Empty,
+        Value = x.Value ?? string.Empty,
+    }).ToList();
+
+    private async Task Changed(string? value)
+    {
+        Filter.Value = value;
+        await Filter.OnChanged(SettingsService);
+    }
+
+    private async Task ClearSetting()
+    {
+        Filter.Value = Filter.DefaultValue;
+        await Filter.OnChanged(SettingsService);
+    }
+
+}

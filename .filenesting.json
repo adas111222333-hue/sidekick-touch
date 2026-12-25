@@ -1,0 +1,29 @@
+{
+  "help": "https://go.microsoft.com/fwlink/?linkid=866610",
+
+  "dependentFileProviders": {
+    "add": {
+      "extensionToExtension": {
+        "add": {
+          ".resx": [
+            ".razor"
+          ],
+          ".fr.resx": [
+            ".razor"
+          ],
+          ".ko.resx": [
+            ".razor"
+          ]
+        }
+      },
+      "fileSuffixToExtension": {
+        "add": {
+          "Model.cs": [
+            ".razor"
+          ]
+        }
+      },
+      "pathSegment": {}
+    }
+  }
+}

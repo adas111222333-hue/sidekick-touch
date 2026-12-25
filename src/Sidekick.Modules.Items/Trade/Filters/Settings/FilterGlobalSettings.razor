@@ -1,0 +1,72 @@
+@using Sidekick.Common.Ui.Localization
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Settings
+@using Sidekick.Game.Parser.Filters.AutoSelect
+@using Sidekick.Modules.Items.Trade.Localization
+@implements IDisposable
+
+<div class="flex flex-col items-stretch gap-2 mb-4">
+    <DefaultNormalizeByEditor/>
+    <SettingCheckboxEditor SettingKey="@AutoSelectPreferences.DefaultFillMinSettingKey"
+                           Label="@Resources.PriceCheck_FillDefault_Min"/>
+    <SettingCheckboxEditor SettingKey="@AutoSelectPreferences.DefaultFillMaxSettingKey"
+                           Label="@Resources.PriceCheck_FillDefault_Max"/>
+    <DefaultSelectCategoriesEditor/>
+</div>
+
+<div class="text-center">
+    <ButtonSecondary Disabled="!AreSettingsModified"
+                     OnClick="RestoreDefaults">@UiResources.Restore_Defaults</ButtonSecondary>
+</div>
+
+@inject IStringLocalizer<UiResources> UiResources
+@inject IStringLocalizer<TradeResources> Resources
+@inject ISettingsService SettingsService
+
+@code {
+
+    private bool AreSettingsModified { get; set; }
+
+    private string[] SettingKeysUsed { get; } =
+    {
+        AutoSelectPreferences.DefaultNormalizeBySettingKey,
+        AutoSelectPreferences.DefaultFillMinSettingKey,
+        AutoSelectPreferences.DefaultFillMaxSettingKey,
+        AutoSelectPreferences.DefaultSelectCategoriesSettingKey,
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        SettingsService.OnSettingsChanged += CheckIfSettingsAreModified;
+
+        CheckIfSettingsAreModified(SettingKeysUsed);
+
+        await base.OnInitializedAsync();
+    }
+
+    private async void CheckIfSettingsAreModified(string[] keys)
+    {
+        if (!keys.Any(key => SettingKeysUsed.Contains(key)))
+        {
+            return;
+        }
+
+        AreSettingsModified = await SettingsService.IsSettingModifiedAsync(SettingKeysUsed);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async void RestoreDefaults()
+    {
+        await SettingsService.DeleteSettingAsync(SettingKeysUsed);
+
+        AreSettingsModified = false;
+
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        SettingsService.OnSettingsChanged -= CheckIfSettingsAreModified;
+    }
+
+}

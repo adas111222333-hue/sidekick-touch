@@ -1,0 +1,14 @@
+using Sidekick.Apis.Poe.Trade.Results;
+using Sidekick.Game;
+using Sidekick.Game.Parser.Filters.Types;
+using Sidekick.Game.Parser.Items;
+namespace Sidekick.Apis.Poe.Trade;
+
+public interface IItemTradeService
+{
+    Task<TradeSearchResult> Search(Item item, List<TradeFilter>? filters = null);
+
+    Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids);
+
+    Task<Uri> GetTradeUri(GameType game, string queryId);
+}

@@ -1,0 +1,191 @@
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Game
+
+<div class="relative py-0 px-1.75 @BackgroundClass @(Game == GameType.Poe1 ? "" : "poe2")">
+    <div class="absolute inset-y-0 flex items-center left-0.5">
+        <ItemInfluencesComponent Influences="Influences"
+                                 Side="@(SingleLine ? null : ItemInfluencesComponent.SymbolSide.Left)"/>
+    </div>
+    @if (SingleLine)
+    {
+        <div class="text-lg text-center font-caps @NameClass @LabelClass">
+            @if (!string.IsNullOrEmpty(Name))
+            {
+                @Name
+            }
+            @if (!string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Type))
+            {
+                @:,
+            }
+            @if (!string.IsNullOrEmpty(Type))
+            {
+                @Type
+            }
+        </div>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(Name))
+        {
+            <div class="text-lg text-center font-caps @NameClass @LabelClass">@Name</div>
+        }
+
+        @if (!string.IsNullOrEmpty(Type))
+        {
+            <div class="text-lg text-center font-caps @TypeClass @LabelClass">@Type</div>
+        }
+
+        <div class="absolute inset-y-0 flex items-center right-0.5">
+            <ItemInfluencesComponent Influences="Influences"
+                                     Side="ItemInfluencesComponent.SymbolSide.Right"/>
+        </div>
+    }
+</div>
+
+@code {
+
+    [Parameter]
+    public GameType Game { get; set; }
+
+    [Parameter]
+    public Rarity Rarity { get; set; }
+
+    [Parameter]
+    public string? Name { get; set; }
+
+    [Parameter]
+    public string? Type { get; set; }
+
+    [Parameter]
+    public bool IsRelic { get; set; }
+
+    [Parameter]
+    public Influences? Influences { get; set; }
+
+    [Parameter]
+    public bool SingleLine { get; set; }
+
+    private bool Double
+    {
+        get
+        {
+            if (SingleLine)
+            {
+                return false;
+            }
+
+            switch (Rarity)
+            {
+                case Rarity.Currency: return false;
+                case Rarity.Magic: return false;
+                case Rarity.Gem: return false;
+                case Rarity.Rare: return !string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Type);
+                case Rarity.Unique: return !string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Type);
+                case Rarity.Runeforged: return !string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Type);
+                case Rarity.Runemastered: return !string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Type);
+                case Rarity.Relic: return !string.IsNullOrEmpty(Name) && !string.IsNullOrEmpty(Type);
+
+                case Rarity.Foil:
+                case Rarity.Foil_1:
+                case Rarity.Foil_2:
+                case Rarity.Foil_3:
+                case Rarity.Foil_4:
+                case Rarity.Foil_5:
+                case Rarity.Foil_6:
+                case Rarity.Foil_7:
+                case Rarity.Foil_8:
+                case Rarity.Foil_9:
+                case Rarity.Foil_10:
+                case Rarity.Foil_11:
+                case Rarity.Foil_12:
+                    return true;
+
+                default: return false;
+            }
+        }
+    }
+
+    private string BackgroundClass
+    {
+        get
+        {
+            if (IsRelic)
+            {
+                if (!Double) return "item-header-relic";
+                return "item-header-double-relic";
+            }
+
+            switch (Rarity)
+            {
+                case Rarity.Currency: return "item-header-currency";
+                case Rarity.Magic: return "item-header-magic";
+                case Rarity.Gem: return "item-header-gem";
+                case Rarity.Foil_1: return "item-header-double-foil item-header-foil-1";
+                case Rarity.Foil_2: return "item-header-double-foil item-header-foil-2";
+                case Rarity.Foil_3: return "item-header-double-foil item-header-foil-3";
+                case Rarity.Foil_4: return "item-header-double-foil item-header-foil-4";
+                case Rarity.Foil_5: return "item-header-double-foil item-header-foil-5";
+                case Rarity.Foil_6: return "item-header-double-foil item-header-foil-6";
+                case Rarity.Foil_7: return "item-header-double-foil item-header-foil-7";
+                case Rarity.Foil_8: return "item-header-double-foil item-header-foil-8";
+                case Rarity.Foil_9: return "item-header-double-foil item-header-foil-9";
+                case Rarity.Foil_10: return "item-header-double-foil item-header-foil-10";
+                case Rarity.Foil_11: return "item-header-double-foil item-header-foil-11";
+                case Rarity.Foil_12: return "item-header-double-foil item-header-foil-12";
+
+                case Rarity.Rare:
+                    if (!Double) return "item-header-rare";
+                    return "item-header-double-rare";
+
+                case Rarity.Foil:
+                case Rarity.Relic:
+                    if (!Double) return "item-header-relic";
+                    return "item-header-double-relic";
+
+                case Rarity.Unique:
+                    if (!Double) return "item-header-unique";
+                    return "item-header-double-unique";
+
+                case Rarity.Runeforged:
+                    return "item-header-double-runeforged";
+
+                case Rarity.Runemastered:
+                    return "item-header-double-runemastered";
+
+                default: return "item-header-normal";
+            }
+        }
+    }
+
+    private string NameClass
+    {
+        get
+        {
+            if (Double) return "h-6.75 leading-5.75 pt-1 whitespace-nowrap overflow-hidden text-ellipsis";
+            return "h-8.5 leading-8.5 whitespace-nowrap overflow-hidden text-ellipsis";
+        }
+    }
+
+    private string TypeClass
+    {
+        get
+        {
+            if (Double) return "h-6.75 leading-5.75 pb-1 whitespace-nowrap overflow-hidden text-ellipsis";
+            return "h-8.5 leading-8.5 whitespace-nowrap overflow-hidden text-ellipsis";
+        }
+    }
+
+    public string LabelClass => Rarity switch
+    {
+        Rarity.Currency => "text-[#AA9E82]",
+        Rarity.Magic => "text-[#8888FF]",
+        Rarity.Rare => "text-[#FFFF77]",
+        Rarity.Runeforged => "text-[#FFFF77]",
+        Rarity.Unique => "text-[#AF6025]",
+        Rarity.Runemastered => "text-[#AF6025]",
+        Rarity.Gem => "text-[#1BA29B]",
+        Rarity.Foil => "text-[#7F7F7F]",
+        _ => "text-[#C8C8C8]",
+    };
+
+}

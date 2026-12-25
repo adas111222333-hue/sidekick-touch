@@ -1,0 +1,65 @@
+@using Sidekick.Common.Ui.Localization
+@using Sidekick.Common.Ui.Modal
+@using Sidekick.Common.Ui.Tabs
+@using Sidekick.Game.Parser.Filters.AutoSelect
+@using Sidekick.Game.Parser.Filters.Types
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Modules.Items.Trade.Filters.AutoSelect
+@using Sidekick.Modules.Items.Trade.Localization
+
+@if (string.IsNullOrEmpty(Filter.AutoSelectSettingKey) || Filter.AutoSelect == null || Filter is StatFilter)
+{
+    return;
+}
+
+<Modal Size="ModalSize.Xl">
+    <ActivatorContent>
+        <ButtonIcon Class="@ButtonClass"
+                    Svg="@Lucide.Settings"
+                    AddBadge="Filter.AutoSelect.Mode != AutoSelectMode.Default"/>
+    </ActivatorContent>
+    <HeaderContent>
+        <Heading2>@Resources.Filter_Settings</Heading2>
+    </HeaderContent>
+    <ChildContent>
+        <TabList @ref="TabList"
+                 OnChange="StateHasChanged">
+            <TabItem Id="initial"
+                     Text="Initial State"/>
+            <TabItem Id="global"
+                     Text="Global Settings"/>
+        </TabList>
+
+
+        @switch (TabList?.SelectedTab)
+        {
+            case "initial":
+                <FilterAutoSelectSettings Filter="Filter"/> break;
+            case "global":
+                <FilterGlobalSettings/> break;
+        }
+
+    </ChildContent>
+    <FooterContent>
+        <div class="flex justify-end gap-2">
+            <ButtonPrimary OnClick="context.Hide">@UiResources.Close</ButtonPrimary>
+        </div>
+    </FooterContent>
+</Modal>
+
+@inject IStringLocalizer<TradeResources> Resources
+@inject IStringLocalizer<UiResources> UiResources
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    private TabList? TabList { get; set; }
+
+    [Parameter]
+    public required TradeFilter Filter { get; set; }
+
+    private string ButtonClass => Filter.AutoSelect == null || Filter.AutoSelect.Mode == AutoSelectMode.Default ? "invisible group-hover:visible group-hover/filter-settings:visible text-neutral-500" : "text-neutral-500";
+
+}

@@ -1,0 +1,74 @@
+@page "/wealth"
+@using Microsoft.Extensions.Options
+@using Sidekick.Apis.Poe.Account.Clients
+@using Sidekick.Common
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Api
+@using Sidekick.Game
+@using Sidekick.Modules.Wealth.Authentication
+@using Sidekick.Modules.Wealth.Components
+@using Sidekick.Modules.Wealth.Tabs
+@using Sidekick.Modules.Wealth.Items
+@using Sidekick.Modules.Wealth.Graphs
+@using Sidekick.Modules.Wealth.Localization
+
+<LayoutMenu>
+    <LeftContent>
+        <div class="flex flex-col items-center justify-center gap-2 w-full">
+            <AuthenticationButton/>
+            <WealthTabs/>
+        </div>
+    </LeftContent>
+    <ChildContent>
+        @if (Game == GameType.Poe2)
+        {
+            <AlertError>@Resources.Not_Supported_Game</AlertError>
+            return;
+        }
+
+        @if (!Configuration.Value.ApplicationType.SupportsKeybinds() || !Configuration.Value.ApplicationType.SupportsAuthentication())
+        {
+            <AlertError>@Resources.Not_Supported</AlertError>
+            return;
+        }
+
+        <AppContainer>
+            <div class="flex items-start gap-2 mb-3">
+                <Heading1>@Resources.Wealth_Tracker</Heading1>
+                <div class="self-center ml-auto">
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <WealthOverTime/>
+            </div>
+
+            <WealthItems/>
+        </AppContainer>
+    </ChildContent>
+
+    <BottomContent>
+        <div class="px-2 py-1 border-t border-stone-700 flex flex-wrap items-center gap-2 justify-end mt-1">
+            <WealthLastUpdated/>
+            <div class="grow"></div>
+            <ApiStatusAndLimits ApiClientName="@AccountApiClient.ClientName"/>
+        </div>
+    </BottomContent>
+</LayoutMenu>
+
+@inject IStringLocalizer<WealthResources> Resources
+@inject ISettingsService SettingsService
+@inject IOptions<SidekickConfiguration> Configuration
+
+@code {
+
+    private GameType Game { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Game = await SettingsService.GetGameAsync();
+
+        await base.OnInitializedAsync();
+    }
+
+}

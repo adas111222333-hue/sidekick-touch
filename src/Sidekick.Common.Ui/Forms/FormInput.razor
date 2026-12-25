@@ -1,0 +1,89 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@using Sidekick.Common.Platform
+<div>
+
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <label for="@Id"
+               class="flex gap-1 mb-1 text-base font-medium dark:text-zinc-300">
+            @Label
+            @if (Tooltip is not null)
+            {
+                <Tooltip Text="@Tooltip" />
+            }
+        </label>
+    }
+
+    <div class="flex flex-nowrap items-center gap-1">
+        <input id="@Id"
+               @attributes="InputAttributes"
+               @onchange="OnChange"
+               @onfocus="Focus"
+               @onblur="Blur"
+               value="@Value"
+               class="@UiClasses.FormInputClasses p-2 text-base min-w-0 grow @AdditionalClasses" />
+        @AdornmentContent
+    </div>
+
+</div>
+
+@inject IOptions<SidekickConfiguration> Configuration
+@inject IServiceProvider ServiceProvider
+
+@code {
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public string? Tooltip { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<FocusEventArgs> OnFocus { get; set; }
+
+    [Parameter]
+    public EventCallback<FocusEventArgs> OnBlur { get; set; }
+
+    [Parameter]
+    public RenderFragment? AdornmentContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public Dictionary<string, object>? InputAttributes { get; set; }
+
+    [Parameter]
+    public string? AdditionalClasses { get; set; }
+
+    protected string Id { get; } = UiUtilities.GenerateId();
+
+    protected async Task OnChange(ChangeEventArgs args)
+    {
+        await ValueChanged.InvokeAsync(args.Value?.ToString());
+    }
+
+    protected async Task Focus()
+    {
+        if (Configuration.Value.ApplicationType.SupportsKeybinds())
+        {
+            var keyboardProvider = ServiceProvider.GetRequiredService<IInputProvider>();
+            keyboardProvider.Disable();
+        }
+        await OnFocus.InvokeAsync();
+    }
+
+    protected async Task Blur()
+    {
+        if (Configuration.Value.ApplicationType.SupportsKeybinds())
+        {
+            var keyboardProvider = ServiceProvider.GetRequiredService<IInputProvider>();
+            keyboardProvider.Enable();
+        }
+        await OnBlur.InvokeAsync();
+    }
+}

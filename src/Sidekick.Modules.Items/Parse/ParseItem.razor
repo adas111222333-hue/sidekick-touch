@@ -1,0 +1,79 @@
+@page "/item"
+@using Microsoft.Extensions.Options
+@using Sidekick.Common
+@using Sidekick.Common.Cache
+@using Sidekick.Common.Extensions
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Settings
+
+<LayoutMenu>
+    <ChildContent>
+        <AppContainer>
+            <AppLogo/>
+            @if (Configuration.Value.ApplicationType.SupportsKeybinds())
+            {
+                <div class="mx-auto text-center">
+                    <TextBase>
+                        <TextWithKeybinds Format="@Resources.Price_Check_Tip" Keybind="@KeyOpenPriceCheck"/>
+                    </TextBase>
+                    <TextBase Class="my-3">
+                        <TextWithKeybinds Format="@Resources.Close_Overlay_Tip" Keybind="@KeyClose"/>
+                    </TextBase>
+                    <TextCaption>@Resources.Close_Notification</TextCaption>
+                </div>
+
+                <LayoutDivider/>
+            }
+
+            <FormFieldset Legend="@Resources.Item_Box_Legend">
+                <TextBase Class="mb-1">
+                    @Resources.Item_Box_Text
+                </TextBase>
+                <FormTextarea @bind-Value="ItemText"/>
+                <div class="*:w-full">
+                    <ButtonPrimary OnClick="GoToItem">@Resources.Item_Box_Submit</ButtonPrimary>
+                </div>
+            </FormFieldset>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject ISettingsService SettingsService
+@inject IStringLocalizer<ParseResources> Resources
+@inject NavigationManager NavigationManager
+@inject IOptions<SidekickConfiguration> Configuration
+@inject IScopedCacheProvider ScopedCacheProvider
+@inject CurrentView CurrentView
+
+@code {
+
+    private string? ItemText { get; set; }
+
+    private string? KeyOpenPriceCheck { get; set; }
+
+    private string? KeyClose { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        ItemText = ScopedCacheProvider.Get<string>(ItemOverlay.ScopedCacheKey);
+        if (ItemText != null && CurrentView.CurrentViewType == SidekickViewType.Overlay)
+        {
+            GoToItem();
+            await base.OnInitializedAsync();
+            return;
+        }
+
+        KeyOpenPriceCheck = await SettingsService.GetStringAsync(SettingKeys.KeyOpenPriceCheck);
+        KeyClose = await SettingsService.GetStringAsync(SettingKeys.KeyClose);
+        await base.OnInitializedAsync();
+    }
+
+    private void GoToItem()
+    {
+        if (ItemText != null)
+        {
+            NavigationManager.NavigateTo($"/item/{ItemText.EncodeBase64Url()}");
+        }
+    }
+
+}

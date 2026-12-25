@@ -1,0 +1,60 @@
+namespace Sidekick.Common.Platform;
+
+/// <summary>
+/// What the touch button needs from the desktop: windows that float above the game without ever taking the focus from it,
+/// and a mouse pointer that Sidekick can move. Only registered on Linux, so services that need it ask for it optionally.
+/// </summary>
+public interface ITouchPlatform
+{
+    /// <summary>
+    /// Gets a value indicating whether Sidekick has its own virtual mouse and keyboard. Without them, the pointer and the
+    /// copy keys go through the desktop, which may ask the user for a permission first.
+    /// </summary>
+    bool HasVirtualInput { get; }
+
+    /// <summary>
+    /// Creates the virtual mouse and keyboard. Called early, since the desktop needs a moment before it listens to them.
+    /// </summary>
+    void Prepare();
+
+    /// <summary>
+    /// Takes a window out of the window manager's hands: it stays above everything, exactly where it is placed, and never
+    /// gets the focus. Must be called before the window is shown.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">The native handle descriptor as Avalonia reports it.</param>
+    void Float(nint handle, string? handleDescriptor);
+
+    /// <summary>
+    /// Puts a floating window above the other floating windows.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">The native handle descriptor as Avalonia reports it.</param>
+    void Raise(nint handle, string? handleDescriptor);
+
+    /// <summary>
+    /// Moves the mouse pointer, so the game sees it hovering there.
+    /// </summary>
+    /// <param name="x">The target in screen pixels.</param>
+    /// <param name="y">The target in screen pixels.</param>
+    /// <param name="desktop">The area of all screens together, in the same pixels.</param>
+    Task MovePointerAsync(int x, int y, TouchArea desktop);
+
+    /// <summary>
+    /// While the returned object is alive, <see cref="TryPressKeys"/> uses the virtual keyboard. Hotkeys pressed on a real
+    /// keyboard keep using the regular input path, which takes the keys the user still holds into account.
+    /// </summary>
+    IDisposable BeginTouchCopy();
+
+    /// <summary>
+    /// Presses keys on the virtual keyboard.
+    /// </summary>
+    /// <param name="stroke">The keys, like "Ctrl+C".</param>
+    /// <returns>False when the keys have to be sent the regular way.</returns>
+    bool TryPressKeys(string stroke);
+
+    /// <summary>
+    /// Gets a value indicating whether a copy started from the touch button is using the virtual keyboard right now.
+    /// </summary>
+    bool IsTouchCopyActive { get; }
+}

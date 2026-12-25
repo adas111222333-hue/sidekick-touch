@@ -1,0 +1,15 @@
+@using Sidekick.Apis.Poe.Trade.Results
+@if (Result.Item.GrantedSkills.Count != 0)
+{
+    <ItemSeparator Rarity="Result.Item.Rarity"/>
+    <ItemLineContentsComponent Result="Result" LineContents="Result.Item.GrantedSkills"/>
+}
+
+@code {
+
+    [Parameter]
+    public required TradeResult Result { get; set; }
+
+    protected override bool ShouldRender() => false;
+
+}

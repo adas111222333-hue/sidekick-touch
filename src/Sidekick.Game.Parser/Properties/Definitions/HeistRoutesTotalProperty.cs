@@ -1,0 +1,52 @@
+using System.Text.RegularExpressions;
+using Sidekick.Game.Enums;
+using Sidekick.Game.Parser.Filters.AutoSelect;
+using Sidekick.Game.Parser.Filters.Types;
+using Sidekick.Game.Parser.Items;
+using Sidekick.Game.Parser.Trade.Requests;
+using Sidekick.Game.Parser.Trade.Requests.Filters;
+using Sidekick.Game.Providers;
+namespace Sidekick.Game.Parser.Properties.Definitions;
+
+public class HeistRoutesTotalProperty(
+    GameType game,
+    GameTextProvider gameTextProvider,
+    TradeFilterProvider tradeFilterProvider) : PropertyDefinition
+{
+    public override string Label => tradeFilterProvider.HeistCategory?.Filters.FirstOrDefault(x => x.Id == "heist_max_escape_routes")?.Text ?? "Total Escape Routes";
+
+    private Regex Pattern { get; } = new($@"^{Regex.Escape(gameTextProvider.Texts.ItemPropertyHeistRoutes)}:[^\d]*\d+/(\d+)");
+
+    public override void Parse(Item item)
+    {
+        item.Properties.HeistRoutesTotal = GetInt(Pattern, item.Text);
+    }
+
+    public override Task<TradeFilter?> GetFilter(Item item)
+    {
+        if (item.Properties.HeistRoutesTotal <= 0) return Task.FromResult<TradeFilter?>(null);
+
+        var filter = new HeistRoutesTotalFilter
+        {
+            Text = Label,
+            Value = item.Properties.HeistRoutesTotal,
+            AutoSelectSettingKey = $"Trade_Filter_{nameof(HeistRoutesTotalProperty)}_{game.GetValueAttribute()}",
+            NormalizeEnabled = false,
+        };
+        return Task.FromResult<TradeFilter?>(filter);
+    }
+}
+
+public class HeistRoutesTotalFilter : IntPropertyFilter
+{
+    public HeistRoutesTotalFilter()
+    {
+        DefaultAutoSelect = AutoSelectPreferences.Create(false, normalizeBy: 0);
+    }
+
+    public override void PrepareTradeRequest(Query query, Item item)
+    {
+        if (!Checked) return;
+        query.Filters.GetOrCreateHeistFilters().Filters.RoutesTotal = new StatFilterValue(this);
+    }
+}

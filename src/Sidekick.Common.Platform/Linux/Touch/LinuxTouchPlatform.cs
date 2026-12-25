@@ -1,0 +1,211 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using Microsoft.Extensions.Logging;
+using SharpHook;
+using SharpHook.Simulation;
+using Sidekick.Common.Platform.Linux.X11;
+
+namespace Sidekick.Common.Platform.Linux.Touch;
+
+/// <summary>
+/// Floating windows through X11 (XWayland on Wayland sessions), and a mouse and keyboard through uinput. Without access to
+/// uinput, the pointer moves through X11 instead, which KDE asks a permission for.
+/// </summary>
+[SupportedOSPlatform(PlatformNames.Linux)]
+public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlatform> logger) : ITouchPlatform, IDisposable
+{
+    /// <summary>
+    /// How long the desktop gets to notice a new device. Events sent before are lost.
+    /// </summary>
+    private static readonly TimeSpan DeviceStartTime = TimeSpan.FromMilliseconds(800);
+
+    /// <summary>
+    /// The pause between two steps of a pointer move or a key press, so the game sees each of them in a frame of its own.
+    /// </summary>
+    private static readonly TimeSpan StepDelay = TimeSpan.FromMilliseconds(30);
+
+    private readonly Lock sync = new();
+
+    private VirtualInputDevice? mouse;
+
+    private VirtualInputDevice? keyboard;
+
+    private long createdAt;
+
+    private bool hasFailed;
+
+    private IEventSimulator? fallback;
+
+    private int touchCopies;
+
+    /// <inheritdoc/>
+    public bool HasVirtualInput => mouse != null && keyboard != null;
+
+    /// <inheritdoc/>
+    public bool IsTouchCopyActive => Volatile.Read(ref touchCopies) > 0 && HasVirtualInput;
+
+    /// <inheritdoc/>
+    public void Prepare()
+    {
+        lock (sync)
+        {
+            if (HasVirtualInput || hasFailed)
+            {
+                return;
+            }
+
+            if (!VirtualInputDevice.IsAllowed)
+            {
+                hasFailed = true;
+                logger.LogWarning("[Touch] No access to uinput, the pointer moves through the desktop instead. KDE asks for a permission the first time.");
+                return;
+            }
+
+            try
+            {
+                mouse = VirtualInputDevice.CreateMouse();
+                keyboard = VirtualInputDevice.CreateKeyboard();
+                createdAt = Stopwatch.GetTimestamp();
+                logger.LogInformation("[Touch] Created the virtual mouse and keyboard.");
+            }
+            catch (Exception e)
+            {
+                hasFailed = true;
+                mouse?.Dispose();
+                mouse = null;
+                keyboard = null;
+                logger.LogWarning(e, "[Touch] Could not create the virtual mouse and keyboard.");
+            }
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Float(nint handle, string? handleDescriptor)
+    {
+        if (handleDescriptor == "XID")
+        {
+            x11.SetOverrideRedirect(handle);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Raise(nint handle, string? handleDescriptor)
+    {
+        if (handleDescriptor == "XID")
+        {
+            x11.RaiseWindow(handle);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task MovePointerAsync(int x, int y, TouchArea desktop)
+    {
+        // The last step ends on the target, and the one before next to it: a game that already had the pointer at this very
+        // place would otherwise see no movement, and not refresh what is under it.
+        var nextTo = x + 4 < desktop.Right ? x + 4 : x - 4;
+        await MoveOnceAsync(nextTo, y, desktop);
+        await Task.Delay(StepDelay);
+        await MoveOnceAsync(x, y, desktop);
+    }
+
+    private async Task MoveOnceAsync(int x, int y, TouchArea desktop)
+    {
+        Prepare();
+        if (mouse is { } device)
+        {
+            var wait = DeviceStartTime - Stopwatch.GetElapsedTime(createdAt);
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait);
+            }
+
+            device.Move(ToAxis(x, desktop.X, desktop.Width), ToAxis(y, desktop.Y, desktop.Height));
+            return;
+        }
+
+        fallback ??= EventSimulator.Create("Sidekick Touch");
+        fallback.SimulateMouseMovement((short)x, (short)y);
+    }
+
+    /// <summary>
+    /// Converts a pixel to the range of the mouse axes, aiming at the middle of the pixel.
+    /// </summary>
+    internal static int ToAxis(int pixel, int start, int length)
+    {
+        if (length <= 0)
+        {
+            return 0;
+        }
+
+        var position = (pixel - start + 0.5) / length;
+        return (int)Math.Round(Math.Clamp(position, 0, 1) * VirtualInputDevice.AxisMaximum);
+    }
+
+    /// <inheritdoc/>
+    public IDisposable BeginTouchCopy()
+    {
+        Interlocked.Increment(ref touchCopies);
+        return new TouchCopy(this);
+    }
+
+    /// <inheritdoc/>
+    public bool TryPressKeys(string stroke)
+    {
+        if (!IsTouchCopyActive || keyboard is not { } device)
+        {
+            return false;
+        }
+
+        ushort[]? keys = stroke switch
+        {
+            "Ctrl+C" => [UInput.KeyLeftCtrl, UInput.KeyC],
+            "Ctrl+Alt+C" => [UInput.KeyLeftCtrl, UInput.KeyLeftAlt, UInput.KeyC],
+            _ => null,
+        };
+        if (keys == null)
+        {
+            return false;
+        }
+
+        foreach (var key in keys)
+        {
+            device.Key(key, isDown: true);
+            Thread.Sleep(StepDelay);
+        }
+
+        foreach (var key in keys.Reverse())
+        {
+            device.Key(key, isDown: false);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        lock (sync)
+        {
+            mouse?.Dispose();
+            keyboard?.Dispose();
+            fallback?.Dispose();
+            mouse = null;
+            keyboard = null;
+            fallback = null;
+            hasFailed = true;
+        }
+    }
+
+    private sealed class TouchCopy(LinuxTouchPlatform platform) : IDisposable
+    {
+        private int isDisposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref isDisposed, 1) == 0)
+            {
+                Interlocked.Decrement(ref platform.touchCopies);
+            }
+        }
+    }
+}

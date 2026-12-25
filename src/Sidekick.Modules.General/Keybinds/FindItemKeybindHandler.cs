@@ -1,0 +1,45 @@
+using Sidekick.Common.Platform;
+using Sidekick.Common.Settings;
+using Sidekick.Common.Settings.Input;
+using Sidekick.Game.Parser;
+
+namespace Sidekick.Modules.General.Keybinds;
+
+public class FindItemKeybindHandler(
+    IInputProvider input,
+    IClipboardProvider clipboardProvider,
+    IProcessProvider processProvider,
+    ItemParser itemParser,
+    ISettingsService settingsService) : KeybindHandler(settingsService, SettingKeys.KeyFindItems)
+{
+    private readonly ISettingsService settingsService = settingsService;
+
+    protected override async Task<List<string?>> GetKeybinds() =>
+    [
+        await settingsService.GetStringAsync(SettingKeys.KeyFindItems)
+    ];
+
+    public override bool IsValid(string _) => processProvider.IsPathOfExileInFocus;
+
+    public override async Task Execute(string keybind)
+    {
+        var text = await clipboardProvider.Copy();
+        if (text == null)
+        {
+            await input.PressKey(keybind);
+            return;
+        }
+
+        var item = itemParser.ParseItem(text);
+        var searchValue = item.Definition.Name;
+        if (string.IsNullOrEmpty(searchValue)) return;
+
+        await clipboardProvider.SetText(searchValue);
+        input.ReleaseAltModifier();
+        await input.PressKey(
+            "Ctrl+F",
+            "Ctrl+A",
+            "Ctrl+V",
+            "Enter");
+    }
+}

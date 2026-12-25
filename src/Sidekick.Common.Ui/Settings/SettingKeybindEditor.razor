@@ -1,0 +1,77 @@
+@using Microsoft.Extensions.Options
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Localization
+
+@if (!Configuration.Value.ApplicationType.SupportsKeybinds())
+{
+    return;
+}
+
+<KeybindEditorInternal Label="@Label"
+                       Value="@Value"
+                       ValueChanged="ValueChanged">
+    <AdornmentContent>
+        @if (ShowResetButton)
+        {
+            <ButtonIcon OnClick="Reset"
+                        Svg="@Lucide.RotateCcw"
+                        Tooltip="@Resources.Reset"/>
+        }
+    </AdornmentContent>
+</KeybindEditorInternal>
+
+
+@inject ISettingsService SettingsService
+@inject IStringLocalizer<UiResources> Resources
+@inject IOptions<SidekickConfiguration> Configuration
+@implements IDisposable
+
+@code {
+
+    [Parameter]
+    public required string Label { get; set; }
+
+    [Parameter]
+    public required string SettingKey { get; set; }
+
+    private string? Value { get; set; }
+
+    private bool ShowResetButton { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Value = await SettingsService.GetStringAsync(SettingKey);
+        ShowResetButton = await SettingsService.IsSettingModifiedAsync(SettingKey);
+
+        SettingsService.OnSettingsChanged += OnSettingsChanged;
+
+        await base.OnInitializedAsync();
+    }
+
+    private async Task ValueChanged(string? value)
+    {
+        Value = value;
+        await SettingsService.SetAsync(SettingKey, value);
+    }
+
+    private async void OnSettingsChanged(string[] keys)
+    {
+        if (!keys.Contains(SettingKey)) return;
+
+        Value = await SettingsService.GetStringAsync(SettingKey);
+        ShowResetButton = await SettingsService.IsSettingModifiedAsync(SettingKey);
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task Reset()
+    {
+        await SettingsService.DeleteSettingAsync(SettingKey);
+    }
+
+    public void Dispose()
+    {
+        SettingsService.OnSettingsChanged -= OnSettingsChanged;
+    }
+
+}

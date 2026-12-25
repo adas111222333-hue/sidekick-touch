@@ -1,0 +1,29 @@
+@if (!Configuration.Value.ApplicationType.SupportsKeybinds())
+{
+    return;
+}
+
+<KeybindEditorInternal Label="@Label"
+                       Tooltip="@Tooltip"
+                       Value="@Value"
+                       ValueChanged="ValueChanged" />
+
+@using Microsoft.Extensions.Options
+
+@inject IOptions<SidekickConfiguration> Configuration
+
+@code {
+
+    [Parameter]
+    public required string Label { get; set; }
+
+    [Parameter]
+    public string? Tooltip { get; set; }
+
+    [Parameter]
+    public string? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> ValueChanged { get; set; }
+
+}

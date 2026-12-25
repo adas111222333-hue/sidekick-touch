@@ -1,0 +1,27 @@
+namespace Sidekick.Avalonia.Touch;
+
+/// <summary>
+/// What the touch button shows, and does when it is tapped.
+/// </summary>
+public enum TouchButtonState
+{
+    /// <summary>
+    /// A tap starts a price check.
+    /// </summary>
+    Ready,
+
+    /// <summary>
+    /// Waits for a tap on an item. A tap on the button cancels.
+    /// </summary>
+    Picking,
+
+    /// <summary>
+    /// The item is being copied.
+    /// </summary>
+    Checking,
+
+    /// <summary>
+    /// The prices are shown. A tap closes them.
+    /// </summary>
+    Close,
+}

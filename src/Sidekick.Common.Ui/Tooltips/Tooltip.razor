@@ -1,0 +1,57 @@
+<FlowbiteComponent Script="tooltip"
+                   ScriptParameters="@(new[]
+                                     {
+                                         Id,
+                                         Placement.GetValueAttribute(),
+                                     })"
+                   class="leading-0 *:leading-none">
+    @if (ChildContent is not null)
+    {
+        @ChildContent
+    }
+    else
+    {
+        <Icon Svg="@Lucide.CircleQuestionMark" Class="text-violet-500 flex self-center cursor-help"/>
+    }
+</FlowbiteComponent>
+
+<BodySectionContent SectionName="@Id">
+    <div id="@Id" role="tooltip" class="bg-stone-950 p-2 @MaxWidthClass rounded-lg border border-solid border-stone-800
+            absolute z-50 invisible transition-opacity duration-300 shadow-xs opacity-0 tooltip text-white">
+        @if (TooltipContent is not null)
+        {
+            @TooltipContent
+        }
+        else
+        {
+            <div class="text-center text-sm/4">@Text</div>
+        }
+    </div>
+</BodySectionContent>
+
+@using Sidekick.Common.Ui.Sections
+@using Sidekick.Game.Enums
+
+@code {
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? TooltipContent { get; set; }
+
+    [Parameter]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public TooltipPlacement Placement { get; set; } = TooltipPlacement.Top;
+
+    /// <summary>
+    /// The maximum width class of the tooltip box. Use "max-w-none" to fit content that must not wrap.
+    /// </summary>
+    [Parameter]
+    public string MaxWidthClass { get; set; } = "max-w-60";
+
+    private string Id { get; } = UiUtilities.GenerateId();
+
+}

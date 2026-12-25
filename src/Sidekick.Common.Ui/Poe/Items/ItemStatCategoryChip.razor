@@ -1,0 +1,49 @@
+@using Sidekick.Game.Parser.Stats
+
+<ChipCustom Class="@Class"
+            Readonly="Readonly"
+            OnClick="OnClick">
+    <div class="flex items-center flex-nowrap gap-0.5">
+        @if (ShowCheckbox)
+        {
+            <Blazicon Svg="@(Checked ? Lucide.SquareCheckBig : Lucide.Square)" class="size-3.5 -my-0.5"/>
+        }
+        <span class="leading-none">@Category</span>
+    </div>
+</ChipCustom>
+
+@code {
+
+    [Parameter]
+    public StatCategory? Category { get; set; }
+
+    [Parameter]
+    public bool ShowCheckbox { get; set; }
+
+    [Parameter]
+    public bool Checked { get; set; }
+
+    [Parameter]
+    public bool Readonly { get; set; }
+
+    [Parameter]
+    public EventCallback OnClick { get; set; }
+
+    private string Class => Category switch
+    {
+        StatCategory.Crafted => "bg-[#0060bf]",
+        StatCategory.Delve => "bg-[#ad631b]",
+        StatCategory.Enchant => "bg-[#8b579c]",
+        StatCategory.Explicit => "bg-[#26A69A]",
+        StatCategory.Fractured => "bg-[#a29162]",
+        StatCategory.Implicit => "bg-[#65621e]",
+        StatCategory.Pseudo => "bg-[#8E24AA]",
+        StatCategory.Scourge => "bg-[#ff6e25]",
+        StatCategory.Veiled => "bg-[#545c63]",
+        StatCategory.Crucible => "bg-[#ff7339]",
+        StatCategory.Desecrated => "bg-[#8e9e52]",
+        StatCategory.RareOnly => "bg-[#db9832]",
+        _ => "bg-gray-600",
+    };
+
+}

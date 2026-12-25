@@ -1,0 +1,37 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Options
+@using Sidekick.Common
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Ui.Forms
+@using Sidekick.Common.Ui.Buttons
+
+@if (Configuration.Value.ApplicationType.SupportsKeybinds())
+{
+    <FormFieldset Legend="Keybinds">
+        <ButtonPrimary OnClick="Register">Bind keyboard hooks</ButtonPrimary>
+    </FormFieldset>
+}
+
+@inject IServiceProvider ServiceProvider
+@inject IOptions<SidekickConfiguration> Configuration
+
+@code {
+
+    private IInputProvider? KeyboardProvider { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Configuration.Value.ApplicationType.SupportsKeybinds())
+        {
+            KeyboardProvider = ServiceProvider.GetService<IInputProvider>();
+        }
+
+        base.OnInitialized();
+    }
+
+    private void Register()
+    {
+        KeyboardProvider?.RegisterHooks();
+    }
+
+}

@@ -1,0 +1,96 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  schedule:
+    # Once a day, looks for a new release of the original Sidekick.
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+# Also stops when a command inside a pipe fails.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Get the newest original Sidekick
+        id: sync
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ./.touch/sync-upstream.sh | tee -a "$GITHUB_OUTPUT"
+
+      - name: Decide what to do
+        id: plan
+        run: |
+          if [[ "${{ github.event_name }}" == "schedule" && "${{ steps.sync.outputs.updated }}" != "true" ]]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "Nothing new today."
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            # Goes up with every build, which is all the updater needs.
+            echo "version=$(date -u +%Y.%-m).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up .NET
+        if: steps.plan.outputs.build == 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+
+      - name: Test
+        if: steps.plan.outputs.build == 'true'
+        run: dotnet test tests/Sidekick.Common.Platform.Tests -c Release
+
+      - name: Build the app
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          v="${{ steps.plan.outputs.version }}"
+          dotnet publish src/Sidekick.Avalonia/Sidekick.Avalonia.csproj -c Release -r linux-x64 -o ./Publish --self-contained true \
+            -p:Version="$v" -p:AssemblyVersion="$v" -p:FileVersion="$v" -p:InformationalVersion="$v"
+
+      - name: Add what it needs to run anywhere
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          docker build --file scripts/appimage/Dockerfile --tag sidekick-appimage-builder:22.04 .
+          docker run --rm --volume "$GITHUB_WORKSPACE:/work" --workdir /work sidekick-appimage-builder:22.04 \
+            ./scripts/build-appimage.sh --appdir-output artifacts/appimage/Sidekick.AppDir --skip-appimage
+
+      - name: Save the update from the original
+        if: steps.plan.outputs.build == 'true' && steps.sync.outputs.updated == 'true'
+        run: git push origin HEAD:${{ github.ref_name }}
+
+      - name: Release
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          v="${{ steps.plan.outputs.version }}"
+          repo="https://github.com/${{ github.repository }}"
+          upstream="$(cat .touch/upstream-version)"
+          printf 'Based on [Sidekick %s](https://github.com/Sidekick-Poe/Sidekick/releases/tag/%s), with the touch button.\n' "$upstream" "$upstream" > notes.md
+
+          dotnet tool install -g vpk
+          export PATH="$PATH:$HOME/.dotnet/tools"
+          vpk download github --repoUrl "$repo" --channel linux-x64 || echo "First release."
+          vpk pack --packId SidekickTouch --packTitle "Sidekick Touch" --packVersion "$v" --packDir artifacts/appimage/Sidekick.AppDir \
+            --channel linux-x64 --mainExe Sidekick --releaseNotes notes.md
+          vpk upload github --repoUrl "$repo" --channel linux-x64 --publish --releaseName "Sidekick Touch $v" --tag "v$v" --token "$GH_TOKEN"

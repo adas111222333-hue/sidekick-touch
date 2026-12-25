@@ -1,0 +1,52 @@
+using System.Text.RegularExpressions;
+using Sidekick.Game.Enums;
+using Sidekick.Game.Parser.Filters.AutoSelect;
+using Sidekick.Game.Parser.Filters.Types;
+using Sidekick.Game.Parser.Items;
+using Sidekick.Game.Parser.Trade.Requests;
+using Sidekick.Game.Parser.Trade.Requests.Filters;
+using Sidekick.Game.Providers;
+namespace Sidekick.Game.Parser.Properties.Definitions;
+
+public class HeistRoomsTotalProperty(
+    GameType game,
+    GameTextProvider gameTextProvider,
+    TradeFilterProvider tradeFilterProvider) : PropertyDefinition
+{
+    public override string Label => tradeFilterProvider.HeistCategory?.Filters.FirstOrDefault(x => x.Id == "heist_max_reward_rooms")?.Text ?? "Total Reward Rooms";
+
+    private Regex Pattern { get; } = new($@"^{Regex.Escape(gameTextProvider.Texts.ItemPropertyHeistRooms)}:[^\d]*\d+/(\d+)");
+
+    public override void Parse(Item item)
+    {
+        item.Properties.HeistRoomsTotal = GetInt(Pattern, item.Text);
+    }
+
+    public override Task<TradeFilter?> GetFilter(Item item)
+    {
+        if (item.Properties.HeistRoomsTotal <= 0) return Task.FromResult<TradeFilter?>(null);
+
+        var filter = new HeistRoomsTotalFilter
+        {
+            Text = Label,
+            Value = item.Properties.HeistRoomsTotal,
+            AutoSelectSettingKey = $"Trade_Filter_{nameof(HeistRoomsTotalProperty)}_{game.GetValueAttribute()}",
+            NormalizeEnabled = false,
+        };
+        return Task.FromResult<TradeFilter?>(filter);
+    }
+}
+
+public class HeistRoomsTotalFilter : IntPropertyFilter
+{
+    public HeistRoomsTotalFilter()
+    {
+        DefaultAutoSelect = AutoSelectPreferences.Create(false, normalizeBy: 0);
+    }
+
+    public override void PrepareTradeRequest(Query query, Item item)
+    {
+        if (!Checked) return;
+        query.Filters.GetOrCreateHeistFilters().Filters.RoomsTotal = new StatFilterValue(this);
+    }
+}

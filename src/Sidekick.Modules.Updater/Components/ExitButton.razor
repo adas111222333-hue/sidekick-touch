@@ -1,0 +1,30 @@
+@using Sidekick.Common.Ui.Extensions
+@using Sidekick.Common.Ui.Localization
+@using Sidekick.Common.Platform
+
+<ButtonSecondary OnClick="Exit">@(IsOpenedLater ? UiResources.Close : UiResources.Exit)</ButtonSecondary>
+
+@inject IStringLocalizer<UiResources> UiResources
+@inject IApplicationService ApplicationService
+@inject NavigationManager NavigationManager
+@inject CurrentView CurrentView
+
+@code {
+
+    /// <summary>
+    /// The back parameter means the update page was opened while Sidekick is running, not at startup.
+    /// </summary>
+    private bool IsOpenedLater => !string.IsNullOrEmpty(NavigationManager.QueryString("back"));
+
+    private void Exit()
+    {
+        if (IsOpenedLater)
+        {
+            CurrentView.Close();
+            return;
+        }
+
+        ApplicationService.Shutdown();
+    }
+
+}

@@ -1,0 +1,13 @@
+<div class="p-3 max-w-200 mx-auto sidekick-container @Class">
+    @ChildContent
+</div>
+
+@code {
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+}

@@ -1,0 +1,24 @@
+@using Microsoft.Extensions.Localization
+@using Sidekick.Common
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Ui.Forms
+@using Sidekick.Common.Ui.Buttons
+@using Sidekick.Common.Ui.Typography
+@using Sidekick.Modules.About.Localization
+
+<FormFieldset Legend="@Resources.Websites" Class="flex flex-col justify-start">
+    <div class="flex items-center gap-3">
+        <TextBase>@Resources.Official_Website</TextBase>
+        <ButtonLink OnClick="@(() => BrowserProvider.OpenUri(SidekickUrls.SidekickWebsite))"
+                    Class="text-sm text-neutral-400">@SidekickUrls.SidekickWebsite</ButtonLink>
+    </div>
+
+    <div class="flex items-center gap-3">
+        <TextBase>@Resources.GitHub_Repository</TextBase>
+        <ButtonLink OnClick="@(() => BrowserProvider.OpenUri(SidekickUrls.GitHubRepository))"
+                    Class="text-sm text-neutral-400">@SidekickUrls.GitHubRepository</ButtonLink>
+    </div>
+</FormFieldset>
+
+@inject IStringLocalizer<AboutResources> Resources
+@inject IBrowserProvider BrowserProvider

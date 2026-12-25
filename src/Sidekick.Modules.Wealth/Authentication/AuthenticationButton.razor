@@ -1,0 +1,83 @@
+@using Sidekick.Apis.Poe.Account.Authentication
+@using Sidekick.Common.Ui.Localization
+@using Sidekick.Modules.Wealth.Localization
+
+<div class="p-2 bg-stone-950 rounded-md w-full">
+    @if (CurrentState == AuthenticationState.Authenticated)
+    {
+        <ButtonCustom Class="border border-green-500 bg-transparent hover:enabled:bg-green-900 w-full !px-1"
+                      OnClick="() => AuthenticationService.Authenticate(true)">
+            <div class="bg-green-400 rounded-full size-2"></div>
+            <TextCaption Class="text-green-400">@UiResources.Authenticated (@TokenRemainingString)</TextCaption>
+        </ButtonCustom>
+    }
+    else if (CurrentState == AuthenticationState.InProgress)
+    {
+        <ButtonCustom Class="border border-blue-500 bg-transparent hover:enabled:bg-blue-900 w-full"
+                      OnClick="() => AuthenticationService.Authenticate(true)">
+            <div class="bg-blue-400 rounded-full size-2"></div>
+            <TextCaption Class="text-blue-400">@UiResources.Authenticating</TextCaption>
+        </ButtonCustom>
+    }
+    else if (CurrentState == AuthenticationState.Unauthenticated)
+    {
+        <AlertInfo Flat>
+            <TextCaption>@Resources.Authenticate_Help</TextCaption>
+        </AlertInfo>
+        <ButtonCustom Class="border border-red-500 bg-transparent hover:enabled:bg-red-900 w-full mt-1"
+                      OnClick="() => AuthenticationService.Authenticate(true)">
+            <div class="bg-red-400 rounded-full size-2"></div>
+            <div class="text-red-400">@UiResources.Unauthenticated</div>
+        </ButtonCustom>
+    }
+</div>
+
+@implements IDisposable
+@inject IStringLocalizer<UiResources> UiResources
+@inject IAuthenticationService AuthenticationService
+@inject IStringLocalizer<WealthResources> Resources
+
+@code {
+    private Timer? refreshTimer;
+
+    private AuthenticationState CurrentState { get; set; }
+
+    private string? TokenRemainingString { get; set; }
+
+    protected override void OnInitialized()
+    {
+        AuthenticationService.OnStateChanged += OnChanged;
+
+        refreshTimer = new Timer(_ => { OnChanged(); }, null, TimeSpan.Zero, TimeSpan.FromMinutes(1));
+
+        OnChanged();
+        base.OnInitialized();
+    }
+
+    private void OnChanged()
+    {
+        InvokeAsync(async () =>
+        {
+            CurrentState = await AuthenticationService.GetCurrentState();
+            var bearerExpiration = await AuthenticationService.GetExpiration();
+            if (bearerExpiration == null)
+            {
+                TokenRemainingString = "";
+            }
+            else
+            {
+                var remainingTime = bearerExpiration - DateTimeOffset.Now;
+                TokenRemainingString = $"{remainingTime.Value.Hours:00}:{remainingTime.Value.Minutes:00}";
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        refreshTimer?.Dispose();
+        AuthenticationService.OnStateChanged -= OnChanged;
+    }
+
+}

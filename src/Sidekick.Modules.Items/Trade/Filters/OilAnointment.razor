@@ -1,0 +1,52 @@
+@using Sidekick.Game
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Apis.PoeWiki
+@using Sidekick.Game.Parser.Filters.Types
+@using Sidekick.Game.Providers.Languages
+@using Sidekick.Game.Parser.Stats
+
+@if (OilNames.Count == 0)
+{
+    return;
+}
+
+<div class="flex flex-nowrap items-center mx-1">
+    @foreach (var oilName in OilNames)
+    {
+        <Tooltip Text="@oilName">
+            <img src="@Assets[$"_content/Sidekick.Common.Ui/images/blight/{(oilName.Replace(" ", "_"))}.png"]" class="size-8 min-w-8 min-h-8" alt="@oilName"/>
+        </Tooltip>
+    }
+</div>
+
+@inject IPoeWikiClient PoeWikiClient
+@inject ICurrentGameLanguage CurrentGameLanguage
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    [Parameter]
+    public required StatFilter Filter { get; set; }
+
+    private List<string> OilNames { get; set; } = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        OilNames.Clear();
+
+        if (Item.Game == GameType.Poe2)
+        {
+            return;
+        }
+
+        if (Filter.Stat.Category == StatCategory.Enchant && CurrentGameLanguage.IsEnglish())
+        {
+            var oilMetadataIds = await PoeWikiClient.GetOilsMetadataIdsFromEnchantment(Filter.Stat);
+
+            OilNames = oilMetadataIds.Where(x => PoeWikiClient.BlightOilNamesByMetadataIds.ContainsKey(x)).Select(x => PoeWikiClient.BlightOilNamesByMetadataIds[x]).ToList();
+        }
+    }
+
+}

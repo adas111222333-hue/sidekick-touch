@@ -1,0 +1,62 @@
+<label class="flex items-center leading-none select-none @(Dense ? "min-h-4 gap-0.75" : "min-h-5 gap-2")">
+    <input id="@ElementId"
+           type="checkbox"
+           @onchange="OnChange"
+           class="@(Dense ? "w-4 h-4 min-w-4 min-h-4" : "w-5 h-5 min-w-5 min-h-5") border-2 rounded-sm bg-zinc-700 border-zinc-600 text-zinc-600 @UiClasses.FocusClasses">
+    <span class="text-zinc-200 font-medium @(Dense ? "text-sm" : "text-base")">
+        @ChildContent
+    </span>
+</label>
+
+@inject SafeJsRuntime JsRuntime
+
+@code {
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public bool? Value { get; set; }
+
+    [Parameter]
+    public EventCallback<bool?> ValueChanged { get; set; }
+
+    [Parameter]
+    public bool Dense { get; set; }
+
+    private string ElementId { get; } = UiUtilities.GenerateId();
+
+    private bool ShouldSyncState { get; set; } = true;
+
+    protected override Task OnParametersSetAsync()
+    {
+        ShouldSyncState = true;
+
+        return base.OnParametersSetAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender || ShouldSyncState)
+        {
+            ShouldSyncState = false;
+            await JsRuntime.InvokeVoidAsync("sidekick.forms.setIndeterminate", ElementId, Value);
+        }
+
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+    private async Task OnChange(ChangeEventArgs args)
+    {
+        bool? checkboxValue = Value switch
+        {
+            null => true,
+            true => false,
+            false => null,
+        };
+
+        await ValueChanged.InvokeAsync(checkboxValue);
+        await JsRuntime.InvokeVoidAsync("sidekick.forms.setIndeterminate", ElementId, checkboxValue);
+    }
+
+}

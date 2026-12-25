@@ -1,0 +1,27 @@
+@page "/initialize"
+@using Microsoft.Extensions.Localization
+@using Sidekick.Common.Ui.App
+@using Sidekick.Common.Ui.Progress
+@using Sidekick.Common.Ui.Buttons
+@using Sidekick.Common.Ui.Layouts
+@using Sidekick.Common.Ui.Localization
+@using Sidekick.Common.Ui.Typography
+
+<LayoutSimple>
+    <ChildContent>
+        <AppContainer>
+            <Heading3 Class="mb-2 text-center">@UiResources.Loading</Heading3>
+            <ProgressBar Percent="Percentage"/>
+        </AppContainer>
+    </ChildContent>
+
+    <BottomContent>
+        <div class="px-3 py-2 flex justify-center gap-2">
+            <ButtonSecondary OnClick="Exit">
+                @UiResources.Exit
+            </ButtonSecondary>
+        </div>
+    </BottomContent>
+</LayoutSimple>
+
+@inject IStringLocalizer<UiResources> UiResources

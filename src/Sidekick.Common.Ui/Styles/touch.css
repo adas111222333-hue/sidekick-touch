@@ -1,0 +1,45 @@
+/*
+ * Bigger controls for fingers, turned on by the class that Scripts/app/touchMode.js sets. Kept apart from the other
+ * styles, so updates from the original Sidekick don't conflict with it. About 40 pixels is the smallest comfortable size.
+ */
+.sidekick-touch {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.sidekick-touch body {
+    -webkit-user-select: none;
+    user-select: none;
+    overscroll-behavior: none;
+}
+
+.sidekick-touch :is(input, textarea, [contenteditable='true']) {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+.sidekick-touch * {
+    scrollbar-width: auto;
+}
+
+.sidekick-touch button,
+.sidekick-touch [role='button'],
+.sidekick-touch select {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+}
+
+.sidekick-touch input:not([type='checkbox'], [type='radio'], [type='range']) {
+    min-height: 2.5rem;
+}
+
+/* The box itself grows a little, and the label around it becomes a full size target. */
+.sidekick-touch input:is([type='checkbox'], [type='radio']) {
+    width: 1.5rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+}
+
+.sidekick-touch label:has(input:is([type='checkbox'], [type='radio'])) {
+    min-height: 2.5rem;
+}

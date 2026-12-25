@@ -1,0 +1,56 @@
+﻿@using Sidekick.Apis.PoePriceInfo
+@using Sidekick.Apis.PoePriceInfo.Models
+@using Sidekick.Common
+@using Sidekick.Common.Settings
+@using Sidekick.Game.Parser.Items
+
+@if (!SidekickFlags.PoePricesEnabled)
+{
+    return;
+}
+
+@if (Loading)
+{
+    <AppLoading Label="PoePrices.info"/>
+    return;
+}
+
+@if (Prediction == null)
+{
+    return;
+}
+
+<PoePricesComponent Min="Prediction.Min"
+                          Max="Prediction.Max"
+                          Currency="@Prediction.Currency"
+                          Confidence="Prediction.ConfidenceScore"/>
+
+@inject IPoePriceInfoClient Client
+@inject ISettingsService SettingsService
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    private PricePrediction? Prediction { get; set; }
+
+    private bool Loading { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        if (!SidekickFlags.PoePricesEnabled) return;
+
+        if (!await SettingsService.GetBoolAsync(SettingKeys.PriceCheckPredictionEnabled)) return;
+
+        Loading = true;
+        StateHasChanged();
+
+        Prediction = await Client.GetPricePrediction(Item);
+
+        Loading = false;
+        StateHasChanged();
+    }
+}

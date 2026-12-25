@@ -1,0 +1,30 @@
+# Sidekick Touch
+
+[Sidekick](https://github.com/Sidekick-Poe/Sidekick), the price checker for Path of Exile 1 and 2, with a button for touchscreens. Made for the Legion Go on Bazzite, and it should work on other Linux handhelds with KDE.
+
+**[Download the latest version](../../releases/latest)** (`SidekickTouch-linux-x64.AppImage`)
+
+## How to use it
+
+1. In **Desktop Mode**, make the file executable (right click > Properties > Permissions) and open it.
+2. Pick your league, then start Path of Exile 2 from Steam. The purple button shows up while the game is open.
+3. Tap the button, then tap an item. Slide your finger to aim, the spot where you let go counts.
+4. Tap next to the prices, or on the red button, to close them.
+
+**Drag** the button to move it. **Hold** it for its settings (size, visibility).
+
+## Good to know
+
+- It works in Desktop Mode. Gaming Mode shows overlays in a different way, so the button won't appear there.
+- If you play with a controller, tapping the button moves the mouse, which switches the game to mouse controls. Pick the item after the screen has changed. Touch the controller to switch back.
+- To type in a price or filter, open the Steam keyboard (Legion L + X).
+- It keeps its own settings, but copies those of the original Sidekick on the first start. Don't run both at the same time.
+- Sidekick Touch updates itself from this page. Once a day it also picks up new versions of the original Sidekick.
+
+## Build it yourself
+
+`./build.sh` makes `dist/SidekickTouch.AppImage`. It only needs Podman or Docker.
+
+## Credits
+
+All the price checking is the work of the [Sidekick team](https://github.com/Sidekick-Poe/Sidekick). Problems with the touch button belong here, not with them. MIT license, like the original.

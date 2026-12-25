@@ -1,0 +1,16 @@
+{
+  "name": "sidekick.common.ui",
+  "version": "1.0.0",
+  "type": "module",
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "esbuild": "^0.25.2",
+    "tailwindcss": "4.3.5"
+  },
+  "scripts": {
+    "build": "npm ci && node ./Scripts/esbuild.js && tailwindcss -i ./Styles/main.css -o ./wwwroot/css/sidekick.css"
+  },
+  "dependencies": {
+    "flowbite": "^3.1.2"
+  }
+}

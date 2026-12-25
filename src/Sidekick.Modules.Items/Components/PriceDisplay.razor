@@ -1,0 +1,64 @@
+@using Sidekick.Game.ItemDefinitions
+@using Sidekick.Game.Parser
+
+@if (Small)
+{
+    <div class="flex flex-nowrap gap-0.5 items-center justify-end text-white">
+        <Heading3>@Value.ToString("0.##")</Heading3>
+        <TextCaption Class="text-[#a38d6d]">&times;</TextCaption>
+        @if (Definition?.Image != null)
+        {
+            <Tooltip Text="@Definition.Name">
+                <ChildContent>
+                    <ImageWithFallback Src="@Definition.Image" Label="@Definition.Name" Class="max-h-5" />
+                </ChildContent>
+            </Tooltip>
+        }
+        else
+        {
+            <TextCaption Class="text-[#a38d6d]">@(Definition?.Name ?? Currency)</TextCaption>
+        }
+    </div>
+}
+else
+{
+    <div class="flex flex-nowrap gap-1 items-center justify-end text-white">
+        <Heading2>@Value.ToString("0.##")</Heading2>
+        <TextBase Class="text-[#a38d6d]">&times;</TextBase>
+        @if (Definition?.Image != null)
+        {
+            <Tooltip Text="@Definition.Name">
+                <ChildContent>
+                    <ImageWithFallback Src="@Definition.Image" Label="@Definition.Name" Class="max-h-10" />
+                </ChildContent>
+            </Tooltip>
+        }
+        else
+        {
+            <TextCaption Class="text-[#a38d6d]">@(Definition?.Name ?? Currency)</TextCaption>
+        }
+    </div>
+}
+
+@inject ItemDefinitionParser ItemDefinitionParser
+
+@code {
+
+    [Parameter]
+    public string? Currency { get; set; } = "chaos";
+
+    [Parameter]
+    public decimal Value { get; set; }
+
+    [Parameter]
+    public bool Small { get; set; }
+
+    private ItemDefinition? Definition { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        Definition = ItemDefinitionParser.GetInvariant(Currency);
+        base.OnParametersSet();
+    }
+
+}

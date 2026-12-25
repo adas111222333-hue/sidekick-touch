@@ -1,0 +1,138 @@
+@using Sidekick.Common.Settings
+@using Sidekick.Game.Parser.Filters.AutoSelect
+@using Sidekick.Game.Parser.Filters.Types
+@using Sidekick.Modules.Items.Trade.Localization
+
+@if (!Filter.Checked)
+{
+    return;
+}
+
+<Popover Trigger="PopoverTrigger.Hover" Placement="TooltipPlacement.Right">
+    <ActivatorContent>
+        <div class="flex flex-nowrap items-center [&_.range_[contenteditable]]:leading-3.5 [&_.range~.range_[contenteditable]]:rounded-l-none! [&_.range_[contenteditable]]:rounded-r-none! [&_.range:last-child_[contenteditable]]:rounded-r-md!">
+            <div @onwheel="OnMinWheel"
+                 @oncontextmenu="Clear"
+                 @oncontextmenu:preventDefault
+                 class="range">
+                <FormContentEditable Placeholder="@Resources.Filters_Min"
+                                     DoubleValue="Min"
+                                     DoubleValueChanged="UpdateMinValue"/>
+            </div>
+            <div @onwheel="OnMaxWheel"
+                 @oncontextmenu="Clear"
+                 @oncontextmenu:preventDefault
+                 class="range">
+                <FormContentEditable Placeholder="@Resources.Filters_Max"
+                                     DoubleValue="Max"
+                                     DoubleValueChanged="UpdateMaxValue"/>
+            </div>
+        </div>
+    </ActivatorContent>
+    <ChildContent>
+        <div class="flex flex-nowrap gap-1">
+            <ButtonIcon OnClick="SetMin"
+                        Svg="@FontAwesomeSolidIcon.GreaterThanEqual"/>
+            <ButtonIcon OnClick="SetMax"
+                        Svg="@FontAwesomeSolidIcon.LessThanEqual"/>
+            <ButtonIcon OnClick="SetEquals"
+                        Svg="@FontAwesomeSolidIcon.Equals"/>
+            <ButtonIcon OnClick="SetRange"
+                        Svg="@Lucide.Braces"/>
+        </div>
+    </ChildContent>
+</Popover>
+
+@inject IStringLocalizer<TradeResources> Resources
+@inject ISettingsService SettingsService
+
+@code {
+
+    [Parameter]
+    public required INormalizableFilter Filter { get; set; }
+
+    [Parameter]
+    public double? Min { get; set; }
+
+    [Parameter]
+    public EventCallback<double?> MinChanged { get; set; }
+
+    [Parameter]
+    public double? Max { get; set; }
+
+    [Parameter]
+    public EventCallback<double?> MaxChanged { get; set; }
+
+    private async Task UpdateMinValue(double? value)
+    {
+        await MinChanged.InvokeAsync(value);
+    }
+
+    private async Task UpdateMaxValue(double? value)
+    {
+        await MaxChanged.InvokeAsync(value);
+    }
+
+    private async Task OnMinWheel(WheelEventArgs args)
+    {
+        var value = Min ?? 0;
+        if (args.DeltaY < 0)
+        {
+            value += 1;
+        }
+        else
+        {
+            value -= 1;
+        }
+
+        await UpdateMinValue(value);
+    }
+
+    private async Task OnMaxWheel(WheelEventArgs args)
+    {
+        var value = Max ?? 0;
+        if (args.DeltaY < 0)
+        {
+            value += 1;
+        }
+        else
+        {
+            value -= 1;
+        }
+
+        await UpdateMaxValue(value);
+    }
+
+    private async Task Clear()
+    {
+        await MinChanged.InvokeAsync(null);
+        await MaxChanged.InvokeAsync(null);
+    }
+
+    private async Task SetMin()
+    {
+        var normalizeBy = await SettingsService.GetDoubleAsync(AutoSelectPreferences.DefaultNormalizeBySettingKey);
+        await UpdateMinValue(Filter.NormalizeMinValue(normalizeBy));
+        await UpdateMaxValue(null);
+    }
+
+    private async Task SetMax()
+    {
+        var normalizeBy = await SettingsService.GetDoubleAsync(AutoSelectPreferences.DefaultNormalizeBySettingKey);
+        await UpdateMinValue(null);
+        await UpdateMaxValue(Filter.NormalizeMaxValue(normalizeBy));
+    }
+
+    private async Task SetEquals()
+    {
+        await UpdateMinValue(Filter.NormalizeValue);
+        await UpdateMaxValue(Filter.NormalizeValue);
+    }
+
+    private async Task SetRange()
+    {
+        var normalizeBy = await SettingsService.GetDoubleAsync(AutoSelectPreferences.DefaultNormalizeBySettingKey);
+        await UpdateMinValue(Filter.NormalizeMinValue(normalizeBy));
+        await UpdateMaxValue(Filter.NormalizeMaxValue(normalizeBy));
+    }
+}

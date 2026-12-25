@@ -1,0 +1,62 @@
+@import 'flowbite/src/themes/default' layer(base);
+
+@import './fonts.css' layer(base);
+@import './item-headers.css' layer(components);
+@import './item-logbook-factions.css' layer(components);
+@import './item-sockets.css' layer(components);
+@import './poe.css' layer(components);
+@import './touch.css' layer(utilities);
+
+@import "tailwindcss" source('../../**/*.{razor,html,cshtml,cs,js}');
+
+@plugin 'flowbite/plugin';
+
+@source not "../node_modules";
+@source not "../wwwroot";
+@source not "../../**/wwwroot";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-*: initial;
+    --font-sans: fontin, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-caps: fontin-smallcaps, fontin, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-mono: monospace;
+}
+
+/*
+  The default border color has changed to `currentcolor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentcolor);
+    }
+
+    button:not(:disabled),
+    [role="button"]:not(:disabled) {
+        cursor: pointer;
+    }
+
+    * {
+        scrollbar-color: oklch(37.4% 0.01 67.558) oklch(21.6% 0.006 56.043);
+        scrollbar-width: thin;
+    }
+
+    .scrollbar-dark * {
+        scrollbar-color: oklch(37.4% 0.01 67.558) oklch(14.7% 0.004 49.25);
+        scrollbar-width: thin;
+    }
+}
+
+:root {
+    --sidekick-vh: 100vh; /* Fallback */
+}

@@ -1,0 +1,119 @@
+@page "/item/{itemText}"
+@using Sidekick.Apis.Poe.Trade.Clients
+@using Sidekick.Common.Cache
+@using Sidekick.Common.Extensions
+@using Sidekick.Common.Ui.Api
+@using Sidekick.Common.Ui.Tabs
+@using Sidekick.Game.Parser
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Modules.Items.AreaInformation
+@using Sidekick.Modules.Items.Authentication
+@using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Exchange
+@using Sidekick.Modules.Items.Tools.Chromatic
+@using Sidekick.Modules.Items.Trade.Filters
+@using Sidekick.Modules.Items.Valuation
+@using Sidekick.Modules.Items.Wiki
+@using Sidekick.Modules.Items.Trade
+
+<LayoutItem>
+    <LeftContent>
+        @if (Item != null)
+        {
+            <CascadingValue Value="Item"
+                            IsFixed="true">
+                <FiltersComponent/>
+            </CascadingValue>
+        }
+    </LeftContent>
+    <ChildContent>
+        @if (Item != null)
+        {
+            <CascadingValue Value="Item"
+                            IsFixed="true">
+                <AppContainer>
+                    <div class="sticky top-0 z-10 pb-1 mb-2 -mt-3 pt-2 bg-stone-900">
+                        <TabList @ref="TabList"
+                                 OnChange="StateHasChanged">
+                            <ChildContent>
+                                <AreaTab/>
+                                <ExchangeTab/>
+                                <ValuationTab/>
+                                <TradeTab/>
+                                @* Removed. Restore with #1168
+                                <ToolTab/>
+                                *@
+                                <WikiTab/>
+                            </ChildContent>
+                            <RightContent>
+                                <LeagueText/>
+                            </RightContent>
+                        </TabList>
+
+                        @switch (TabList?.SelectedTab)
+                        {
+                            case "trade":
+                                <TradeSticky/> break;
+                        }
+                    </div>
+
+                    @switch (TabList?.SelectedTab)
+                    {
+                        case "area":
+                            <AreaResult/> break;
+                        case "trade":
+                            <TradeResult/> break;
+                        case "exchange":
+                            <ExchangeResult/> break;
+                        case "valuation":
+                            <ValuationResult/> break;
+                        case "chromatic":
+                            <ChromaticCalculator/> break;
+                    }
+                </AppContainer>
+            </CascadingValue>
+        }
+    </ChildContent>
+    <BottomContent>
+        <div class="px-2 py-1 border-t border-stone-700 flex flex-wrap items-center gap-2 justify-end mt-1">
+            <AuthenticationStatus/>
+            <div class="grow"></div>
+            <ApiStatusAndLimits ApiClientName="@TradeApiHandler.ClientName"/>
+        </div>
+    </BottomContent>
+</LayoutItem>
+
+@inject TradeService TradeService
+@inject ItemParser ItemParser
+@inject IScopedCacheProvider ScopedCacheProvider
+
+@code {
+
+    public const string ScopedCacheKey = "ItemText";
+
+    [Parameter]
+    public required string ItemText { get; set; }
+
+    private Item? Item { get; set; }
+
+    private TabList? TabList { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Item != null)
+        {
+            Item = null;
+            StateHasChanged();
+            await Task.Delay(100);
+        }
+
+        TradeService.Init();
+        var itemText = ItemText.DecodeBase64Url();
+        Item = ItemParser.ParseItem(itemText);
+
+        ScopedCacheProvider.Set(ScopedCacheKey, itemText ?? "");
+
+        await base.OnParametersSetAsync();
+    }
+
+}

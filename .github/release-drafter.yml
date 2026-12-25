@@ -1,0 +1,28 @@
+name-template: 'v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+categories:
+  - title: 'Features'
+    when:
+      labels:
+        - 'Enhancement'
+  - title: 'Bug Fixes'
+    when:
+      labels:
+        - 'Bug'
+  - title: 'Maintenance'
+    when:
+      labels:
+        - 'Maintenance'
+change-template: '- $TITLE @$AUTHOR (#$NUMBER)'
+change-title-escapes: '\<*_&@' # You can add # to disable issue links, and add ` to disable code blocks.
+exclude-contributors:
+  - 'Junie'
+template: |
+  # Changes
+
+  $CHANGES
+  
+  
+  # Contributors
+  
+  $CONTRIBUTORS

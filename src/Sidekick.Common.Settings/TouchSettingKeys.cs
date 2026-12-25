@@ -1,0 +1,52 @@
+namespace Sidekick.Common.Settings;
+
+/// <summary>
+/// The settings of the touch button and the touch friendly pages. Apart from <see cref="SettingKeys"/>, so updates from the
+/// original Sidekick don't conflict with them.
+/// </summary>
+public static class TouchSettingKeys
+{
+    /// <summary>
+    /// Whether the floating price check button is shown.
+    /// </summary>
+    public const string ButtonEnabled = "Touch_ButtonEnabled";
+
+    /// <summary>
+    /// The width of the button, in device independent units.
+    /// </summary>
+    public const string ButtonSize = "Touch_ButtonSize";
+
+    /// <summary>
+    /// How opaque the button is while it isn't used, from 0 to 1.
+    /// </summary>
+    public const string ButtonOpacity = "Touch_ButtonOpacity";
+
+    /// <summary>
+    /// Where the button is, from 0 (left) to 1 (right) of the space it can move in, so it keeps its place when the
+    /// resolution changes.
+    /// </summary>
+    public const string ButtonX = "Touch_ButtonX";
+
+    /// <summary>
+    /// Where the button is, from 0 (top) to 1 (bottom) of the space it can move in.
+    /// </summary>
+    public const string ButtonY = "Touch_ButtonY";
+
+    /// <summary>
+    /// Whether the pages use bigger controls that are easier to hit with a finger.
+    /// </summary>
+    public const string LargeControls = "Touch_LargeControls";
+
+    /// <summary>
+    /// Gets the default values.
+    /// </summary>
+    public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
+    {
+        [ButtonEnabled] = true,
+        [ButtonSize] = "64",
+        [ButtonOpacity] = "0.8",
+        [ButtonX] = "0.6",
+        [ButtonY] = "0.03",
+        [LargeControls] = true,
+    };
+}

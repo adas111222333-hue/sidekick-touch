@@ -1,0 +1,79 @@
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Sections
+
+<ErrorFullScreenBoundary>
+    <div
+        class="font-sans w-full h-(--sidekick-vh) overflow-y-auto overflow-x-hidden dark:bg-stone-950 text-white text-base zoom-(--sidekick-zoom)">
+        @ChildContent
+    </div>
+
+    <BodySectionOutlets/>
+</ErrorFullScreenBoundary>
+
+@inject SafeJsRuntime JsRuntime
+@inject ISettingsService SettingsService
+@implements IAsyncDisposable
+
+@code {
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private SafeJsObjectReference? ZoomHandler { get; set; }
+
+    protected override void OnInitialized()
+    {
+        SettingsService.OnSettingsChanged += SettingsServiceOnOnSettingsChanged;
+        base.OnInitialized();
+    }
+
+    private void SettingsServiceOnOnSettingsChanged(string[] keys)
+    {
+        if (keys.Contains(SettingKeys.Zoom))
+        {
+            InvokeAsync(UpdateZoom);
+        }
+
+        if (keys.Contains(TouchSettingKeys.LargeControls))
+        {
+            InvokeAsync(UpdateTouchMode);
+        }
+    }
+
+    public async Task UpdateZoom()
+    {
+        if (ZoomHandler != null)
+        {
+            var zoom = await SettingsService.GetStringAsync(SettingKeys.Zoom);
+            await ZoomHandler.InvokeVoidAsync("update", zoom);
+        }
+    }
+
+    private async Task UpdateTouchMode()
+    {
+        await JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.update", await SettingsService.GetBoolAsync(TouchSettingKeys.LargeControls));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            ZoomHandler = await JsRuntime.InvokeObjectAsync("sidekick.app.zoomHandler");
+            await UpdateZoom();
+            await UpdateTouchMode();
+        }
+
+        await base.OnAfterRenderAsync(firstRender);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (ZoomHandler != null)
+        {
+            await ZoomHandler.DisposeAsync();
+        }
+
+        SettingsService.OnSettingsChanged -= SettingsServiceOnOnSettingsChanged;
+    }
+
+}

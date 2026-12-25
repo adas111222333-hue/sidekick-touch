@@ -1,0 +1,94 @@
+@page "/settings/regexhotkeys"
+@using Sidekick.Common.Platform
+@using Sidekick.Modules.RegexHotkeys.Localization
+@using Sidekick.Common.Ui.Localization
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Menu
+
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <FormFieldset Legend="@UiResources.Regex_Hotkeys">
+                <div>
+                    <TextBase Class="whitespace-pre-wrap">@Resources.Regex_Hotkeys_Description</TextBase>
+
+                    <div class="my-3 flex gap-2">
+                        <TextBase>@UiResources.Poe1 -</TextBase>
+                        <ButtonLink
+                            OnClick="() => Browser.OpenUri(PathOfRegexWebsitePoE1)">@PathOfRegexWebsitePoE1</ButtonLink>
+                    </div>
+                    <div class="flex gap-2">
+                        <TextBase>@UiResources.Poe2 -</TextBase>
+                        <ButtonLink
+                            OnClick="() => Browser.OpenUri(PathOfRegexWebsitePoE2)">@PathOfRegexWebsitePoE2</ButtonLink>
+                    </div>
+                </div>
+            </FormFieldset>
+
+            <RegexHotkeysEditor/>
+
+            <div class="flex justify-center mb-1">
+                <ButtonPrimary Disabled="!AreSettingsModified"
+                               OnClick="RestoreDefaults">@UiResources.Restore_Defaults</ButtonPrimary>
+            </div>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject IStringLocalizer<RegexHotkeysResources> Resources
+@inject IStringLocalizer<UiResources> UiResources
+@inject IBrowserProvider Browser
+@inject ISettingsService SettingsService
+@implements IDisposable
+
+@code {
+
+    private Uri PathOfRegexWebsitePoE1 => new Uri("https://poe.re/");
+
+    private Uri PathOfRegexWebsitePoE2 => new Uri("https://poe2.re/");
+
+    private bool AreSettingsModified { get; set; }
+
+    private string[] SettingKeysUsed { get; } =
+    {
+        SettingKeys.RegexHotkeys
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        SettingsService.OnSettingsChanged += CheckIfSettingsAreModified;
+
+        CheckIfSettingsAreModified(SettingKeysUsed);
+
+        await base.OnInitializedAsync();
+    }
+
+    private async void CheckIfSettingsAreModified(string[] keys)
+    {
+        if (!keys.Any(key => SettingKeysUsed.Contains(key)))
+        {
+            return;
+        }
+
+        AreSettingsModified = await SettingsService.IsSettingModifiedAsync(SettingKeysUsed);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async void RestoreDefaults()
+    {
+        await SettingsService.DeleteSettingAsync(SettingKeysUsed);
+
+        AreSettingsModified = false;
+
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        SettingsService.OnSettingsChanged -= CheckIfSettingsAreModified;
+    }
+
+}

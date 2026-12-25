@@ -1,0 +1,97 @@
+﻿@using Microsoft.EntityFrameworkCore
+@using Sidekick.Apis.Poe.Account.Stash.Models
+@using Sidekick.Common.Database
+@using Sidekick.Common.Database.Tables
+@using Sidekick.Game.Enums
+@using Sidekick.Modules.Wealth.Components
+@using Sidekick.Modules.Wealth.Graphs
+@using Sidekick.Modules.Wealth.Localization
+@using Sidekick.Modules.Wealth.Provider
+
+<div class="@(StashTab.Selected ? "border-stone-700 border-1 rounded-sm -mx-1 p-1" : "border-transparent border-1")">
+    <div class="flex flex-nowrap items-center gap-2 w-full">
+        <FormCheckbox @key="StashTab.Id"
+                      Value="StashTab.Selected"
+                      ValueChanged="(v) => Toggle(StashTab, v)">
+            <div class="flex flex-nowrap items-center gap-1 w-full ml-1">
+                <div class="size-5 -ml-1">
+                    @{
+                        var imageUrl = Enum.TryParse<StashType>(StashTab.Type, out var typeEnum) ? typeEnum.FindAttribute<StashTypeImageAttribute>()?.Path : null;
+                    }
+                    @if (!string.IsNullOrEmpty(imageUrl) && typeEnum.ToString() != imageUrl)
+                    {
+                        <img alt="icon" src="@Assets[imageUrl]" class="size-5"/>
+                    }
+                </div>
+                <div class="truncate">@StashTab.Name</div>
+            </div>
+        </FormCheckbox>
+
+        @if (WealthProvider.PendingStashIds.Contains(StashTab.Id))
+        {
+            <ProgressSpinner/>
+        }
+
+        @if (StashTab.Selected)
+        {
+            <div class="ml-auto">
+                <ButtonSecondary Class="!p-0 text-sm underline"
+                                 OnClick="() => WealthProvider.PriceSpecificTab(StashTab.Id)">@Resources.Refresh</ButtonSecondary>
+            </div>
+        }
+    </div>
+
+    @if (StashTab.Selected)
+    {
+        <div class="flex items-center gap-2">
+            <StashOverTime StashId="@StashTab.Id"/>
+            <div class="ml-auto">
+                <PriceDisplay Value="@StashTab.Total"/>
+            </div>
+        </div>
+    }
+</div>
+
+@inject DbContextOptions<SidekickDbContext> DbContextOptions
+@inject WealthProvider WealthProvider
+@inject IStringLocalizer<WealthResources> Resources
+@implements IDisposable
+
+@code {
+
+    [Parameter]
+    public required WealthStash StashTab { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        WealthProvider.OnStashChanged += WealthOnStashChanged;
+        await base.OnInitializedAsync();
+    }
+
+    private async Task Toggle(WealthStash tab, bool isChecked)
+    {
+        tab.Selected = isChecked;
+
+        await using var database = new SidekickDbContext(DbContextOptions);
+        var dbTab = await database.WealthStashes.Where(x => x.Id == tab.Id).FirstOrDefaultAsync();
+        if (dbTab != null)
+        {
+            dbTab.Selected = isChecked;
+            await database.SaveChangesAsync();
+        }
+
+        WealthProvider.SelectedStashesChanged();
+    }
+
+    private void WealthOnStashChanged(string? id)
+    {
+        if (id != StashTab.Id) return;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        WealthProvider.OnStashChanged -= WealthOnStashChanged;
+    }
+
+}

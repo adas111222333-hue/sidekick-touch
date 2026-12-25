@@ -1,0 +1,67 @@
+@using Sidekick.Game.Parser.Filters.Types
+@using Sidekick.Game.Parser.Stats
+@using Sidekick.Modules.Items.Trade.Localization
+
+<FilterWrapper Filter="Filter">
+    <div class="grow">
+        <FormCheckbox Readonly="!Filter.Stat.HasTradeSupport"
+                      Value="Filter.Checked"
+                      ValueChanged="CheckedChanged">
+            <div class="flex flex-nowrap items-center gap-1">
+                @if (!Filter.Stat.HasTradeSupport)
+                {
+                    <Tooltip Text="@Resources.Stat_NoTradeSupport">
+                        <Icon Svg="@Lucide.TriangleExclamationPoint" Class="text-orange-500 flex self-center cursor-help"/>
+                    </Tooltip>
+                }
+                else if (Filter.Stat.Definitions.All(x => x.MatchedFuzzily))
+                {
+                    <Tooltip Text="@Resources.Stat_Fuzzy">
+                        <Icon Svg="@Lucide.TriangleExclamationPoint" Class="text-violet-500 flex self-center cursor-help"/>
+                    </Tooltip>
+                }
+                <ItemStatText Class="text-left"
+                              Category="Filter.Stat.Category">@Filter.Text</ItemStatText>
+            </div>
+        </FormCheckbox>
+    </div>
+
+    <OilAnointment Filter="Filter"/>
+
+    <div class="flex flex-col items-end justify-between gap-0.5">
+        @if (Filter.Checked && Filter.Stat.Category.HasExplicitStat())
+        {
+            <Tooltip Text="@Resources.ForceCategoryHint" Placement="TooltipPlacement.Right">
+                <ItemStatCategoryChip Category="Filter.Stat.Category"
+                                      Checked="Filter.UsePrimaryCategory"
+                                      ShowCheckbox="true"
+                                      OnClick="() => Filter.UsePrimaryCategory = !Filter.UsePrimaryCategory"/>
+            </Tooltip>
+        }
+
+        @if (Filter is
+                 {
+                     Checked: true,
+                     Stat.HasValues: true,
+                 })
+        {
+            <FilterRange Filter="Filter"
+                         @bind-Min="@Filter.Min"
+                         @bind-Max="@Filter.Max"/>
+        }
+    </div>
+</FilterWrapper>
+
+@inject IStringLocalizer<TradeResources> Resources
+
+@code {
+
+    [Parameter]
+    public required StatFilter Filter { get; set; }
+
+    private void CheckedChanged(bool value)
+    {
+        Filter.Checked = value;
+    }
+
+}
