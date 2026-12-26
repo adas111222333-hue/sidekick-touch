@@ -3,6 +3,8 @@
 @page "/build/{Tab}/{*Target}"
 @inherits BuildComponent
 
+@if (!isRescued)
+{
 <LayoutMenu>
     <ChildContent>
         <div @ref="Top" class="h-full flex flex-col text-stone-200">
@@ -53,6 +55,7 @@
         </div>
     </ChildContent>
 </LayoutMenu>
+}
 
 @inject NavigationManager NavigationManager
 @inject SafeJsRuntime JsRuntime
@@ -89,8 +92,48 @@
 
     private string Page => $"/build/{Current}";
 
+    /// <summary>
+    /// How long a page has to stay alive to count as opened. What draws it a second time comes within that.
+    /// </summary>
+    private static readonly TimeSpan OpenedAfter = TimeSpan.FromSeconds(2);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (BuildRescue.HasFailed())
+        {
+            isRescued = true;
+            NavigationManager.NavigateTo("/build-help", replace: true);
+            return;
+        }
+
+        BuildRescue.Start();
+        await base.OnInitializedAsync();
+        _ = FinishAsync();
+    }
+
+    private async Task FinishAsync()
+    {
+        var start = DateTime.UtcNow;
+        await Task.Delay(OpenedAfter).ConfigureAwait(false);
+        if (Sidekick.Common.Ui.Errors.LoggingErrorBoundary.LastErrorAt >= start)
+        {
+            return;
+        }
+
+        // A page that was closed meanwhile was fine, and one that hangs never gets to this.
+        if (isDisposed) BuildRescue.Finish();
+        else await InvokeAsync(BuildRescue.Finish);
+    }
+
+    /// <summary>
+    /// True when the last opening failed. Nothing is drawn then, as it could fail again on the way to the help.
+    /// </summary>
+    private bool isRescued;
+
     protected override void OnParametersSet()
     {
+        if (isRescued) return;
+
         if (Tab != null)
         {
             Place.Visit(Page);
@@ -98,7 +141,8 @@
         else if (Place.Page is { } last)
         {
             // The button of the app leads here, and the player goes on where the last look ended.
-            NavigationManager.NavigateTo(last, replace: true);
+            // It is shown at once, because a second navigation could get lost in a browser that lags.
+            Tab = last["/build/".Length..];
         }
     }
 
@@ -114,8 +158,11 @@
         }
     }
 
+    private volatile bool isDisposed;
+
     public override void Dispose()
     {
+        isDisposed = true;
         reference?.Dispose();
         base.Dispose();
         GC.SuppressFinalize(this);

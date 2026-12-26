@@ -41,6 +41,7 @@ What it knows:
 - **Upgrades**: tap **Find better** next to a slot in the Gear tab and pick what you want to spend. It looks on the trade site for the stats your build wants there and compares every item with yours, best for the price first. Under **Customize** you choose what counts: skip a stat, nice to have, or a must with the least you want. Search for any stat of the trade site there, like "+2 melee skills". Each item shows everything that is on it, the level it needs, what its passives do, and your resistances with it. Resistances only count up to 75%, and losing one you need costs points. **Buy** opens the item in your own browser and brings it to the front.
 - **Weapon sets**: the Tree tab shows passives that are in the wrong weapon set, and whether the right weapons are in each set. The Gems tab lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
 - The build pages open where you left them, also the same part of the passive tree.
+- When a page crashes or stops answering, Sidekick says so and helps you out of it. **Settings → Reset** removes your builds, or resets the whole app. The old files stay in a backup folder.
 - **Campaign rewards** that are permanent. Those of finished acts count as done until you say that you skipped one.
 - Tap any step to jump to its passive, gem or slot. Ticked the wrong one? **Undo** stays there for a few seconds.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.

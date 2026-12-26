@@ -105,7 +105,7 @@ internal static partial class PobCode
     [GeneratedRegex(@"^(?:https?://)?pastebin\.com/(?:raw/)?(\w+)", RegexOptions.IgnoreCase)]
     private static partial Regex PastebinExpression();
 
-    [GeneratedRegex(@"^[A-Za-z0-9+/_\-\s]+=*\s*$")]
+    [GeneratedRegex(@"^[A-Za-z0-9+/_\-\s]+=*$")]
     private static partial Regex CodeExpression();
 
     [GeneratedRegex(@"\s+")]

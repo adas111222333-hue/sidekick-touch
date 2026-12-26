@@ -16,10 +16,16 @@ public class LoggingErrorBoundary : ErrorBoundary
     [Inject]
     private SafeJsRuntime JsRuntime { get; set; } = null!;
 
+    /// <summary>
+    /// Gets when a page last failed to show, or null when none did since the start.
+    /// </summary>
+    public static DateTime? LastErrorAt { get; private set; }
+
     public Exception? CapturedException => CurrentException;
 
     protected override async Task OnErrorAsync(Exception exception)
     {
+        LastErrorAt = DateTime.UtcNow;
         if (exception is AggregateException aggregateException && aggregateException.InnerException != null)
         {
             exception = aggregateException.InnerException;
@@ -29,5 +35,9 @@ public class LoggingErrorBoundary : ErrorBoundary
         Logger.LogError(exception, "[ErrorBoundary] An error occurred.");
 
         await base.OnErrorAsync(exception);
+
+        // When two parts fail at once, the second one empties the page again. Drawing it once more brings the message back.
+        await Task.Yield();
+        await InvokeAsync(StateHasChanged);
     }
 }

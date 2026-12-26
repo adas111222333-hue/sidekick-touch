@@ -64,7 +64,7 @@ internal sealed class WeaponSetsAdvisor(IBuildGameData gameData)
                 .Where(x => x.Wanted != null)
                 .Select(x => new WeaponCheck(x.Set, x.Slot, x.Wanted!, facts.Items.GetValueOrDefault(x.Slot)?.ItemClass))
                 .ToList(),
-            Skills = skills.All.Where(x => x.State != AdviceState.Later).Select(x => GetSkill(x, facts)).OfType<SkillSet>().OrderBy(x => x.WeaponSet).ToList(),
+            Skills = skills.All.Where(x => x.State != AdviceState.Later).Select(x => GetSkill(x, facts)).OfType<SkillSet>().DistinctBy(x => (x.Skill.Skill.GemId ?? x.Skill.Skill.Name, x.WeaponSet)).OrderBy(x => x.WeaponSet).ToList(),
         };
     }
 

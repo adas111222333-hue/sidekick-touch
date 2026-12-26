@@ -51,6 +51,14 @@
         return path == "/" || path == "/update" || path == "/setup" || path == "/initialize";
     }
 
+    /// <summary>
+    /// Shows the script that watches for crashes that this page still answers.
+    /// </summary>
+    [JSInvokable]
+    public void Ping()
+    {
+    }
+
     [JSInvokable]
     public void NavigateTo(string url)
     {

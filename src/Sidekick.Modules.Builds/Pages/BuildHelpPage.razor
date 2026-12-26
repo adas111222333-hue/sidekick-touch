@@ -1,0 +1,66 @@
+@page "/build-help"
+@using Sidekick.Common.Platform
+
+@* Uses nothing of the build helper, because that is what doesn't work when a player gets here. *@
+<LayoutMenu>
+    <ChildContent>
+        <div class="page-in max-w-2xl mx-auto p-5 text-stone-200 space-y-4">
+            <div class="font-caps text-2xl text-white">A page stopped working</div>
+            @if (IsResetting)
+            {
+                <div class="text-lg text-emerald-300">Done. Sidekick closes now, just start it again.</div>
+            }
+            else
+            {
+                <div>Most likely something in your saved build or character trips the Build page.</div>
+                <button type="button" class="w-full h-14 rounded-xl bg-violet-700 text-white text-lg" @onclick="ResetAsync">Start fresh and close Sidekick</button>
+                <div class="text-sm text-stone-400">Your prices and settings stay. After that, follow your build again and tap "Update my character". The old files are kept as a backup.</div>
+                <button type="button" class="w-full h-12 rounded-xl bg-stone-800" @onclick="TryAgain">Try to open it again</button>
+                @if (Errors != null)
+                {
+                    <button type="button" class="w-full h-12 rounded-xl bg-stone-800" @onclick="CopyAsync">@(IsCopied ? "Copied" : "Copy the error, to report it")</button>
+                    <pre class="max-h-60 overflow-auto rounded-xl bg-stone-950 p-3 text-xs text-stone-400 whitespace-pre-wrap">@Errors</pre>
+                }
+            }
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject NavigationManager NavigationManager
+@inject IApplicationService ApplicationService
+@inject IClipboardProvider Clipboard
+
+@code {
+
+    private static readonly TimeSpan ReadingTime = TimeSpan.FromSeconds(3);
+
+    private string? Errors { get; set; }
+
+    private bool IsCopied { get; set; }
+
+    private bool IsResetting { get; set; }
+
+    protected override void OnInitialized() => Errors = BuildRescue.GetLastErrors();
+
+    private void TryAgain()
+    {
+        BuildRescue.Finish();
+        NavigationManager.NavigateTo("/build/next");
+    }
+
+    private async Task CopyAsync()
+    {
+        await Clipboard.SetText(Errors);
+        IsCopied = true;
+    }
+
+    private async Task ResetAsync()
+    {
+        Sidekick.Common.AppReset.Request(isEverything: false);
+        IsResetting = true;
+        StateHasChanged();
+        await Task.Delay(ReadingTime);
+        ApplicationService.Shutdown();
+    }
+
+}

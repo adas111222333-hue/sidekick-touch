@@ -1,0 +1,84 @@
+@page "/settings/reset"
+@using Microsoft.AspNetCore.Components.Web
+@using Sidekick.Common
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Ui.App
+@using Sidekick.Common.Ui.Layouts
+@using Sidekick.Common.Ui.Menu
+
+@* The texts are not in the resource files, so updates from the original Sidekick don't conflict with them. *@
+
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <div class="page-in space-y-4 py-3 text-stone-200">
+                @if (IsDone)
+                {
+                    <div class="text-lg text-emerald-300">Done. Sidekick closes now, just start it again.</div>
+                }
+                else if (Problem != null)
+                {
+                    <div class="text-amber-300">@Problem</div>
+                }
+                else
+                {
+                    <div class="rounded-xl bg-stone-800 p-4">
+                        <div class="font-caps text-lg text-white">Reset my builds</div>
+                        <div class="text-sm text-stone-400 mt-1 mb-3">For when the Build page acts up. Removes your builds and characters. Your settings stay. After that, follow your build again and load your character.</div>
+                        <button type="button" class="w-full h-13 rounded-xl text-white @(Asked == false ? "bg-red-700" : "bg-violet-700")" @onclick="() => ResetAsync(false)">@(Asked == false ? "Sure? Tap again" : "Reset my builds")</button>
+                    </div>
+                    <div class="rounded-xl bg-stone-800 p-4">
+                        <div class="font-caps text-lg text-white">Reset the whole app</div>
+                        <div class="text-sm text-stone-400 mt-1 mb-3">Everything like on the first day, also your settings, the places of the buttons and your sign-in.</div>
+                        <button type="button" class="w-full h-13 rounded-xl text-white @(Asked == true ? "bg-red-700" : "bg-stone-700")" @onclick="() => ResetAsync(true)">@(Asked == true ? "Sure? Tap again" : "Reset the whole app")</button>
+                    </div>
+                    <div class="text-sm text-stone-400">Sidekick closes to do this. The old files are kept in a backup folder next to its log.</div>
+                }
+            </div>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject IApplicationService ApplicationService
+
+@code {
+
+    private static readonly TimeSpan ReadingTime = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// What was tapped once: true for everything, false for the builds.
+    /// </summary>
+    private bool? Asked { get; set; }
+
+    private bool IsDone { get; set; }
+
+    private string? Problem { get; set; }
+
+    private async Task ResetAsync(bool isEverything)
+    {
+        if (Asked != isEverything)
+        {
+            Asked = isEverything;
+            return;
+        }
+
+        try
+        {
+            AppReset.Request(isEverything);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Problem = $"That didn't work: {e.Message}";
+            return;
+        }
+
+        IsDone = true;
+        StateHasChanged();
+        await Task.Delay(ReadingTime);
+        ApplicationService.Shutdown();
+    }
+
+}

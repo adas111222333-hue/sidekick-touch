@@ -497,11 +497,14 @@ internal sealed class CharacterTracker(
     private void OpenLog(string path)
     {
         var next = new LogReader(path);
-        lock (sync)
-        {
-            if (file.LogPath == path) next.TryResume(file.LogPosition, file.LogAnchor);
-            reader = next;
-        }
+        string? lastPath;
+        long position;
+        string? anchor;
+        lock (sync) (lastPath, position, anchor) = (file.LogPath, file.LogPosition, file.LogAnchor);
+
+        // Pages wait for the lock, so it isn't held while a slow disk is read.
+        if (lastPath == path) next.TryResume(position, anchor);
+        lock (sync) reader = next;
 
         SetStatus(new TrackerStatus(true, path, file.ManualLogPath != null, null));
         logger.LogInformation("[Builds] Following {Path} from {Position}.", path, next.Position);

@@ -57,6 +57,9 @@ public class ServerAppHost(SidekickApplicationType applicationType) : IDisposabl
     {
         RegisterUnobservedTaskExceptionHandler();
 
+        // Before anything opens the files.
+        AppReset.Apply();
+
         var assembly = typeof(ServerAppHost).Assembly;
         var assemblyName = assembly.GetName().Name;
         var assemblyLocation = Path.GetDirectoryName(assembly.Location)
@@ -89,7 +92,10 @@ public class ServerAppHost(SidekickApplicationType applicationType) : IDisposabl
 
         configureServices?.Invoke(builder.Services);
         builder.Services.AddRazorPages();
-        builder.Services.AddServerSideBlazor();
+        builder.Services.AddServerSideBlazor()
+
+            // The default of 32 KB cuts the connection when a long build code is pasted.
+            .AddHubOptions(options => options.MaximumReceiveMessageSize = 4 * 1024 * 1024);
 
         builder.Services.AddHttpClient();
         builder.Services.AddLocalization();
