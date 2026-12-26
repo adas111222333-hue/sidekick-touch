@@ -82,6 +82,8 @@ public sealed class TouchController : IGearScanner, IDisposable
     private TouchAim? aim;
     private TouchButtonWindow? nextButton;
     private TouchButtonWindow? buildButton;
+    private TouchButtonWindow? minimizeButton;
+    private GameSwitcher? gameSwitcher;
 
     /// <summary>
     /// Whether the picked items are remembered as worn, instead of looking up their price.
@@ -114,6 +116,7 @@ public sealed class TouchController : IGearScanner, IDisposable
 
     private bool isEnabled;
     private bool isKeyboardInGame;
+    private bool canMinimize;
     private double size = 64;
     private double opacity = 0.8;
     private double fractionX = 0.6;
@@ -151,6 +154,8 @@ public sealed class TouchController : IGearScanner, IDisposable
 
     private bool IsOverlayVisible => overlay is { IsVisible: true };
 
+    private bool IsGameAway => gameSwitcher is { IsAway: true };
+
     /// <summary>
     /// Starts showing the button whenever the game is there. Must be called on the UI thread. Does nothing on platforms
     /// without touch support.
@@ -181,13 +186,14 @@ public sealed class TouchController : IGearScanner, IDisposable
             }
 
             FollowOverlay();
+            gameSwitcher?.Refresh();
             var isPlaying = processProvider.IsPathOfExileInFocus || processProvider.IsSidekickInFocus;
             if (state == TouchButtonState.Picking && !isPreparing && (!processProvider.IsPathOfExileInFocus || Stopwatch.GetElapsedTime(pickingSince) > PickTimeout))
             {
                 StopPicking();
             }
 
-            if (!isEnabled || (!isPlaying && state == TouchButtonState.Ready))
+            if (!isEnabled || (!isPlaying && !IsGameAway && state == TouchButtonState.Ready))
             {
                 if (button is { IsVisible: true, IsTouched: false })
                 {
@@ -205,9 +211,19 @@ public sealed class TouchController : IGearScanner, IDisposable
                 return;
             }
 
+            if (!isPlaying)
+            {
+                keyboard.Close();
+            }
+
             RefreshCurtain(screen, isPlaying);
 
-            button.State = state == TouchButtonState.Ready && IsOverlayVisible ? TouchButtonState.Close : state;
+            button.State = state switch
+            {
+                TouchButtonState.Ready when IsOverlayVisible => TouchButtonState.Close,
+                TouchButtonState.Ready when IsGameAway => TouchButtonState.Return,
+                _ => state,
+            };
             button.CanAim = button.State is TouchButtonState.Ready or TouchButtonState.Picking;
             button.IdleOpacity = opacity;
             if (!button.IsTouched)
@@ -299,6 +315,12 @@ public sealed class TouchController : IGearScanner, IDisposable
 
             // It hangs on to the main button, so it can't be dragged away on its own.
             keyboardButton.Dropped += _ => Refresh();
+
+            gameSwitcher = new GameSwitcher(touchPlatform, processProvider, logger);
+            gameSwitcher.Changed += Refresh;
+            minimizeButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Minimize };
+            minimizeButton.ButtonTapped += () => _ = gameSwitcher.MinimizeAsync();
+            minimizeButton.Dropped += _ => Refresh();
             keyboard.Changed += Refresh;
             logger.LogInformation("[Touch] The touch button is ready. Virtual input: {HasVirtualInput}.", touchPlatform.HasVirtualInput);
         }
@@ -326,6 +348,12 @@ public sealed class TouchController : IGearScanner, IDisposable
             if (wasOpenWhenPressed)
             {
                 CloseOverlay();
+                return;
+            }
+
+            if (IsGameAway && gameSwitcher != null)
+            {
+                await gameSwitcher.ReturnAsync();
                 return;
             }
 
@@ -1008,6 +1036,7 @@ public sealed class TouchController : IGearScanner, IDisposable
         nextButton?.Raise();
         buildButton?.Raise();
         keyboardButton?.Raise();
+        minimizeButton?.Raise();
         keyboard.Raise();
     }
 
@@ -1017,7 +1046,7 @@ public sealed class TouchController : IGearScanner, IDisposable
 
     /// <summary>
     /// Shows the smaller buttons below the main one, or above it at the bottom of the screen: the next price check while there
-    /// are prices, and the keyboard. Not while an item is picked, since that is one thing less to hit by accident.
+    /// are prices, the build, the keyboard and the one to minimize the game. Not while an item is picked, since that is one thing less to hit by accident.
     /// </summary>
     private void RefreshSmallButtons(Screen screen, TouchButtonWindow main)
     {
@@ -1025,13 +1054,16 @@ public sealed class TouchController : IGearScanner, IDisposable
         var isReady = state == TouchButtonState.Ready && !main.IsTouched;
         var index = 0;
         Refresh(nextButton, isReady && IsOverlayVisible);
-        Refresh(buildButton, isReady);
+        Refresh(buildButton, isReady && !IsGameAway);
         if (keyboardButton != null)
         {
             keyboardButton.State = keyboard.IsOpen ? TouchButtonState.KeyboardOpen : TouchButtonState.Keyboard;
         }
 
-        Refresh(keyboardButton, isReady && (isKeyboardInGame || isInSidekick || keyboard.IsOpen));
+        Refresh(keyboardButton, isReady && ((isKeyboardInGame && !IsGameAway) || isInSidekick || keyboard.IsOpen));
+
+        // The last one, as far away as possible from the button that is used all the time.
+        Refresh(minimizeButton, isReady && canMinimize && processProvider.IsPathOfExileInFocus && !IsOverlayVisible && !keyboard.IsOpen);
 
         void Refresh(TouchButtonWindow? small, bool isShown)
         {
@@ -1070,7 +1102,7 @@ public sealed class TouchController : IGearScanner, IDisposable
 
     private void HideSmallButtons()
     {
-        foreach (var small in new[] { nextButton, buildButton, keyboardButton })
+        foreach (var small in new[] { nextButton, buildButton, keyboardButton, minimizeButton })
         {
             if (small is { IsVisible: true, IsTouched: false })
             {
@@ -1208,6 +1240,7 @@ public sealed class TouchController : IGearScanner, IDisposable
     {
         isEnabled = await settingsService.GetBoolAsync(TouchSettingKeys.ButtonEnabled);
         isKeyboardInGame = await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardInGame);
+        canMinimize = await settingsService.GetBoolAsync(TouchSettingKeys.MinimizeButton);
         size = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonSize, 64), 32, 160);
         opacity = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonOpacity, 0.8), 0.15, 1);
         fractionX = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonX, 0.6), 0, 1);

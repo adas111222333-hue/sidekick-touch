@@ -37,6 +37,10 @@ What it knows:
 
 The game only lets approved apps read your account, so gear, gems and passives can't load by themselves. Use **Read my gear** and tap what you wear, or paste the Path of Building code of your character (poe.ninja has a button for it).
 
+### Get out of the game
+
+The small button with the two arrows minimizes the game. On the desktop, the purple button brings it back. The game keeps running, so pause it or go to town first.
+
 ## Good to know
 
 - It works in Desktop Mode. Gaming Mode shows overlays in a different way, so the button won't appear there.

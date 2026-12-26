@@ -27,6 +27,7 @@
                 else
                 {
                     <SettingCheckboxEditor SettingKey="@TouchSettingKeys.ButtonEnabled" Label="Show the button while playing"/>
+                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.MinimizeButton" Label="Show a small button to minimize the game"/>
                     <FormSelect Label="Size"
                                 Value="@Size"
                                 ValueChanged="value => SettingsService.SetAsync(TouchSettingKeys.ButtonSize, value)"

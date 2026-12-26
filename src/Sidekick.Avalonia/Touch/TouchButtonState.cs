@@ -39,4 +39,14 @@ public enum TouchButtonState
     /// The small button while the keyboard is open. A tap closes it.
     /// </summary>
     KeyboardOpen,
+
+    /// <summary>
+    /// The small button that minimizes the game.
+    /// </summary>
+    Minimize,
+
+    /// <summary>
+    /// The game is minimized. A tap brings it back.
+    /// </summary>
+    Return,
 }

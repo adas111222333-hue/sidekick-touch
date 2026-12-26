@@ -109,6 +109,24 @@ public interface ITouchPlatform
     void Activate(nint handle, string? handleDescriptor);
 
     /// <summary>
+    /// Minimizes the window that has the focus.
+    /// </summary>
+    /// <returns>The window for <see cref="Activate"/>, or 0 when the desktop doesn't say which window has the focus.</returns>
+    nint MinimizeFocusedWindow();
+
+    /// <summary>
+    /// Shows the desktop in front of all windows, or puts the windows back.
+    /// </summary>
+    /// <param name="isShown">Whether the desktop is shown.</param>
+    void ShowDesktop(bool isShown);
+
+    /// <summary>
+    /// Gets whether a window from <see cref="MinimizeFocusedWindow"/> is still there.
+    /// </summary>
+    /// <param name="window">The window.</param>
+    bool HasWindow(nint window);
+
+    /// <summary>
     /// Makes sure that keys reach the page in a window that has the focus, and not only the window around it.
     /// </summary>
     /// <param name="handle">The native window handle.</param>

@@ -300,17 +300,55 @@ public sealed class X11Connection(ILogger<X11Connection> logger) : IDisposable
             }
 
             const int fromTaskbar = 2;
-            var message = new Xlib.XClientMessageEvent
+            AskWindowManager(window, activeWindowAtom, fromTaskbar);
+        }
+    }
+
+    /// <summary>
+    /// Asks the window manager to minimize a window.
+    /// </summary>
+    public void MinimizeWindow(nint window)
+    {
+        lock (sync)
+        {
+            if (display == 0)
             {
-                Type = Xlib.ClientMessage,
-                Window = window,
-                MessageType = activeWindowAtom,
-                Format = 32,
-                Data0 = fromTaskbar,
-            };
-            Xlib.XSendEvent(display, Xlib.XDefaultRootWindow(display), false, Xlib.SubstructureMask, ref message);
+                return;
+            }
+
+            Xlib.XIconifyWindow(display, window, Xlib.XDefaultScreen(display));
             Xlib.XSync(display, false);
         }
+    }
+
+    /// <summary>
+    /// Asks the window manager to show the desktop in front of all windows, or to put the windows back.
+    /// </summary>
+    public void ShowDesktop(bool isShown)
+    {
+        lock (sync)
+        {
+            if (display == 0)
+            {
+                return;
+            }
+
+            AskWindowManager(root, Xlib.XInternAtom(display, "_NET_SHOWING_DESKTOP", false), isShown ? 1 : 0);
+        }
+    }
+
+    private void AskWindowManager(nint window, nint request, int value)
+    {
+        var message = new Xlib.XClientMessageEvent
+        {
+            Type = Xlib.ClientMessage,
+            Window = window,
+            MessageType = request,
+            Format = 32,
+            Data0 = value,
+        };
+        Xlib.XSendEvent(display, root, false, Xlib.SubstructureMask, ref message);
+        Xlib.XSync(display, false);
     }
 
     /// <summary>

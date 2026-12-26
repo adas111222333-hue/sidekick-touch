@@ -12,6 +12,11 @@ public static class TouchSettingKeys
     public const string ButtonEnabled = "Touch_ButtonEnabled";
 
     /// <summary>
+    /// Whether a small button to minimize the game is shown.
+    /// </summary>
+    public const string MinimizeButton = "Touch_MinimizeButton";
+
+    /// <summary>
     /// The width of the button, in device independent units.
     /// </summary>
     public const string ButtonSize = "Touch_ButtonSize";
@@ -83,6 +88,7 @@ public static class TouchSettingKeys
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
     {
         [ButtonEnabled] = true,
+        [MinimizeButton] = true,
         [ButtonSize] = "64",
         [ButtonOpacity] = "0.8",
         [ButtonX] = "0.6",

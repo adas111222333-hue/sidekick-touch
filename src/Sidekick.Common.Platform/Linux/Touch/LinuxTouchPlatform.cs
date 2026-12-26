@@ -193,6 +193,24 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
     }
 
     /// <inheritdoc/>
+    public nint MinimizeFocusedWindow()
+    {
+        var window = x11.ActiveWindow;
+        if (window != 0)
+        {
+            x11.MinimizeWindow(window);
+        }
+
+        return window;
+    }
+
+    /// <inheritdoc/>
+    public void ShowDesktop(bool isShown) => x11.ShowDesktop(isShown);
+
+    /// <inheritdoc/>
+    public bool HasWindow(nint window) => x11.GetWindowClass(window) is not (null, null);
+
+    /// <inheritdoc/>
     public void FocusContent(nint handle, string? handleDescriptor)
     {
         if (handleDescriptor == "XID")

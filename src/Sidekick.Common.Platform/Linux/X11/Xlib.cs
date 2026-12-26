@@ -47,6 +47,12 @@ internal static class Xlib
     public static extern nint XDefaultRootWindow(nint display);
 
     [DllImport(LibX11)]
+    public static extern int XDefaultScreen(nint display);
+
+    [DllImport(LibX11)]
+    public static extern int XIconifyWindow(nint display, nint window, int screen);
+
+    [DllImport(LibX11)]
     public static extern int XConnectionNumber(nint display);
 
     [DllImport(LibX11)]

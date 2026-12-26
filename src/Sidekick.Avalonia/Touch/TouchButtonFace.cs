@@ -28,6 +28,10 @@ public class TouchButtonFace : Control
 
     private static readonly Geometry KeyboardIcon = Geometry.Parse("M4,5 H20 A2,2 0 0 1 22,7 V17 A2,2 0 0 1 20,19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z M6,9 L6.01,9 M10,9 L10.01,9 M14,9 L14.01,9 M18,9 L18.01,9 M8,12.2 L8.01,12.2 M12,12.2 L12.01,12.2 M16,12.2 L16.01,12.2 M8,15.5 H16");
 
+    // Two arrows, to the middle and to the corners.
+    private static readonly Geometry MinimizeIcon = Geometry.Parse("M4,14 H10 V20 M20,10 H14 V4 M14,10 L21,3 M3,21 L10,14");
+    private static readonly Geometry ReturnIcon = Geometry.Parse("M15,3 H21 V9 M9,21 H3 V15 M21,3 L14,10 M3,21 L10,14");
+
     private TouchButtonState state;
 
     private bool isPressed;
@@ -97,6 +101,8 @@ public class TouchButtonFace : Control
             TouchButtonState.Keyboard => (KeyboardBrush, KeyboardIcon),
             TouchButtonState.Build => (KeyboardBrush, BuildIcon),
             TouchButtonState.KeyboardOpen => (ReadyBrush, KeyboardIcon),
+            TouchButtonState.Minimize => (KeyboardBrush, MinimizeIcon),
+            TouchButtonState.Return => (ReadyBrush, ReturnIcon),
             _ => (ReadyBrush, TagIcon),
         };
 
@@ -106,7 +112,7 @@ public class TouchButtonFace : Control
         var transform = Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X, center.Y);
         using (context.PushTransform(transform))
         {
-            var pen = new Pen(Brushes.White, State is TouchButtonState.Ready or TouchButtonState.Build or TouchButtonState.Keyboard or TouchButtonState.KeyboardOpen ? 2 : 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var pen = new Pen(Brushes.White, State is TouchButtonState.Picking or TouchButtonState.Checking or TouchButtonState.Close ? 3.2 : 2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
             context.DrawGeometry(null, pen, icon);
             if (State == TouchButtonState.Ready)
             {
