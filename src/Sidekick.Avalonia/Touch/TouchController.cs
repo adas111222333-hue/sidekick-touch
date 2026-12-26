@@ -15,6 +15,7 @@ using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Common.Ui.Views;
 using Sidekick.Modules.Builds;
+using Sidekick.Modules.Builds.Characters;
 
 namespace Sidekick.Avalonia.Touch;
 
@@ -23,7 +24,7 @@ namespace Sidekick.Avalonia.Touch;
 /// the second tap isn't a click in the game. Sidekick then moves the real mouse pointer to the item and copies it, like a
 /// hotkey would.
 /// </summary>
-public sealed class TouchController : IGearScanner, IDisposable
+public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
 {
     private const string ClipboardPlaceholder = "Sidekick Touch is waiting for an item.";
 
@@ -99,6 +100,11 @@ public sealed class TouchController : IGearScanner, IDisposable
     private bool wasOpenWhenPressed;
     private long overlayClosedAt;
     private long touchCheckAt;
+
+    /// <summary>
+    /// Whether the page above the game was closed for another program, so it comes back later.
+    /// </summary>
+    private bool hasMadeRoom;
     private long pickingSince;
 
     /// <summary>
@@ -888,6 +894,36 @@ public sealed class TouchController : IGearScanner, IDisposable
         touchCheckAt = Stopwatch.GetTimestamp();
         viewLocator.Open(SidekickViewType.Overlay, url);
     }
+
+    /// <inheritdoc/>
+    Task IPlayerScreen.MakeRoomAsync() => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (!IsOverlayVisible)
+        {
+            return;
+        }
+
+        hasMadeRoom = true;
+        CloseOverlay();
+
+        // A game in fullscreen would stay in front of the new window.
+        if (gameSwitcher != null && await WaitForGameAsync())
+        {
+            await gameSwitcher.MinimizeAsync();
+        }
+    });
+
+    /// <inheritdoc/>
+    void IPlayerScreen.ComeBack(string page) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!hasMadeRoom)
+        {
+            return;
+        }
+
+        hasMadeRoom = false;
+        OpenFromTouch(page);
+    });
 
     private void CloseOverlay()
     {

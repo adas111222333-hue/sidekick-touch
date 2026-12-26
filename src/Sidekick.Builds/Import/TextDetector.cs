@@ -19,6 +19,7 @@ internal static partial class TextDetector
             if (MobalyticsUrl.IsGuide(url)) return PastedTextKind.MobalyticsGuideUrl;
             if (MobalyticsUrl.IsCharacter(url)) return PastedTextKind.MobalyticsCharacterUrl;
             if (PobCode.GetRawUrl(url) != null) return PastedTextKind.PathOfBuildingUrl;
+            if (new Uri(url).Host is "poe.ninja" or "www.poe.ninja") return PastedTextKind.NinjaUrl;
             if (!MobalyticsUrl.IsSite(url)) return PastedTextKind.UnsupportedUrl;
 
             return new Uri(url).AbsolutePath.Contains("/poe/", StringComparison.Ordinal) ? PastedTextKind.PathOfExile1 : PastedTextKind.MobalyticsOtherUrl;

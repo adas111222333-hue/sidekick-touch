@@ -15,12 +15,11 @@ internal static partial class PobCode
     private const int MaxSize = 24 * 1024 * 1024;
 
     /// <summary>
-    /// Sites with a public address for the plain code, the same ones Path of Building itself imports from. {0} is the id of the build.
+    /// Sites with a public address for the plain code, which Path of Building itself imports from as well. {0} is the id of the build.
     /// </summary>
     private static readonly (Regex Link, string Raw)[] Sites =
     [
         (PobbinExpression(), "https://pobb.in/pob/{0}"),
-        (NinjaExpression(), "https://poe.ninja/poe2/pob/raw/{0}"),
         (Poe2DbExpression(), "https://poe2db.tw/pob/{0}/raw"),
         (PobCodesExpression(), "https://api.pob.codes/{0}/raw"),
         (MaxrollExpression(), "https://maxroll.gg/poe2/api/pob/{0}"),
@@ -93,9 +92,6 @@ internal static partial class PobCode
 
     [GeneratedRegex(@"^(?:https?://)?pobb\.in/(?:pob/)?((?:u/[\w%.~-]+/)?[\w-]+)", RegexOptions.IgnoreCase)]
     private static partial Regex PobbinExpression();
-
-    [GeneratedRegex(@"^(?:https?://)?poe2?\.ninja/(?:poe2/)?pob/(?:raw/)?([\w-]+)", RegexOptions.IgnoreCase)]
-    private static partial Regex NinjaExpression();
 
     [GeneratedRegex(@"^(?:https?://)?poe2db\.tw/(?:[a-z]{2}/)?pob/([\w-]+)", RegexOptions.IgnoreCase)]
     private static partial Regex Poe2DbExpression();

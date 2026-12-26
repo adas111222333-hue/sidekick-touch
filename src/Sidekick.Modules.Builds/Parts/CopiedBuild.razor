@@ -6,7 +6,7 @@
     <div class="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-violet-600 bg-violet-950 p-2 pl-3">
         <Icon Svg="Lucide.ClipboardPaste"/>
         <div class="grow min-w-0">
-            <div class="text-white">@(IsBusy ? "Reading it..." : Message ?? (IsCharacter ? "You copied a link to a character" : IsCode ? "You copied a Path of Building code" : "You copied a link to a build"))</div>
+            <div class="text-white">@(IsBusy ? "Reading it..." : Message ?? (IsCharacter ? "You copied a link to a character" : Kind == PastedTextKind.NinjaUrl ? "You copied a link to poe.ninja. Is it your character?" : IsCode ? "You copied a Path of Building code" : "You copied a link to a build"))</div>
             @if (!IsCode)
             {
                 <div class="truncate text-xs text-violet-300">@Text</div>
@@ -14,7 +14,11 @@
         </div>
         @if (Message == null)
         {
-            @if (IsCharacter)
+            @if (Kind == PastedTextKind.NinjaUrl)
+            {
+                <ButtonPrimary Disabled="IsBusy" OnClick="Watch">Open it and wait for the code</ButtonPrimary>
+            }
+            else if (IsCharacter)
             {
                 <ButtonPrimary Disabled="IsBusy" OnClick="LoadCharacter">That's my character</ButtonPrimary>
             }
@@ -40,6 +44,7 @@
 @inject IBuildLibrary Library
 @inject ICharacterTracker Tracker
 @inject GuideFollower Follower
+@inject CharacterCodeWatcher Watcher
 
 @code {
 
@@ -77,12 +82,12 @@
         await RunAsync(async () =>
         {
             Text = (await Clipboard.GetText())?.Trim();
-            if (string.IsNullOrEmpty(Text) || Text == handled || Library.Guides.Any(x => x.Url == Text || x.PathOfBuildingCode == Text) || IsLoadedCharacter(Text))
+            if (string.IsNullOrEmpty(Text) || Watcher.IsWaiting || Text == Watcher.UsedCode || Text == CharacterCodeWatcher.Site || Text == handled || Library.Guides.Any(x => x.Url == Text || x.PathOfBuildingCode == Text) || IsLoadedCharacter(Text))
             {
                 return;
             }
 
-            Kind = Importer.Detect(Text) is var kind and (PastedTextKind.MobalyticsGuideUrl or PastedTextKind.MobalyticsCharacterUrl or PastedTextKind.PathOfBuildingUrl or PastedTextKind.PathOfBuildingCode) ? kind : null;
+            Kind = Importer.Detect(Text) is var kind and (PastedTextKind.MobalyticsGuideUrl or PastedTextKind.MobalyticsCharacterUrl or PastedTextKind.PathOfBuildingUrl or PastedTextKind.PathOfBuildingCode or PastedTextKind.NinjaUrl) ? kind : null;
         });
     }
 
@@ -103,6 +108,13 @@
 
         return result;
     });
+
+    private async Task Watch()
+    {
+        var page = Text;
+        Dismiss();
+        await RunAsync(() => Watcher.StartAsync(page));
+    }
 
     private Task LoadCharacter() => Use(() => Follower.LoadCharacterAsync(Text!));
 

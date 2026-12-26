@@ -125,8 +125,8 @@ public class GuideFollower
     {
         if (result is { IsSuccess: true, Character: { } snapshot })
         {
-            // Codes don't say whose they are, so the character that is played is meant.
-            await tracker.ApplySnapshotAsync(snapshot.Name == null ? tracker.Current?.Id : null, snapshot);
+            // Codes don't say whose they are. The tracker takes the character that is played, unless the class is another one.
+            await tracker.ApplySnapshotAsync(null, snapshot);
         }
 
         return new FollowResult(result.IsSuccess, result.Message, IsCharacter: true);

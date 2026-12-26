@@ -4,6 +4,7 @@ using Sidekick.Avalonia.Controls;
 using Sidekick.Avalonia.Touch;
 using Sidekick.Builds.Import;
 using Sidekick.Modules.Builds;
+using Sidekick.Modules.Builds.Characters;
 
 namespace Sidekick.Avalonia.Builds;
 
@@ -38,6 +39,18 @@ public partial class GuideBrowserWindow : BaseWindow
 
     private static readonly TimeSpan ReloadDelay = TimeSpan.FromSeconds(1.5);
 
+    private static readonly TimeSpan AddressInterval = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>
+    /// How often to look whether the player is through with the security check of a site.
+    /// </summary>
+    private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>
+    /// After this time, the check probably doesn't accept a browser inside of an app.
+    /// </summary>
+    private static readonly TimeSpan CheckPatience = TimeSpan.FromSeconds(20);
+
     private readonly Uri start;
 
     private readonly TaskCompletionSource<BrowsedPage?> completion;
@@ -49,7 +62,16 @@ public partial class GuideBrowserWindow : BaseWindow
     /// <summary>
     /// Sites like Mobalytics change the page without loading a new one, so the address is looked up regularly.
     /// </summary>
-    private readonly DispatcherTimer addressTimer = new() { Interval = TimeSpan.FromMilliseconds(700) };
+    private readonly DispatcherTimer addressTimer = new() { Interval = AddressInterval };
+
+    private readonly bool isForCharacter;
+
+    /// <summary>
+    /// Since when the site checks that the player is human, or null when it doesn't.
+    /// </summary>
+    private DateTime? checkedSince;
+
+    private bool isStuck;
 
     private string? address;
 
@@ -67,14 +89,23 @@ public partial class GuideBrowserWindow : BaseWindow
         logger = ServiceProvider.GetRequiredService<ILogger<GuideBrowserWindow>>();
 
         InitializeComponent();
-        var isForCharacter = importer.IsCharacterUrl(start.AbsoluteUri) || start.AbsoluteUri == importer.BrowseCharactersUrl;
+        isForCharacter = importer.IsCharacterUrl(start.AbsoluteUri) || start.AbsoluteUri == importer.BrowseCharactersUrl;
         Title = isForCharacter ? "Find your character" : "Find a build";
-        Hint.Text = readAtOnce ? "Loading the page..." : isForCharacter ? CharacterHint : BuildHint;
+        Hint.Text = GetHint();
         FollowButton.Content = GetButtonText(isForCharacter);
         BackButton.Click += (_, _) => _ = RunAsync("history.back()");
         ReloadButton.Click += (_, _) => _ = RunAsync("location.reload()");
         KeyboardButton.Click += (_, _) => _ = ServiceProvider.GetRequiredService<TouchKeyboard>().ToggleAsync();
-        FollowButton.Click += (_, _) => _ = FollowAsync(ReloadTimeout);
+        FollowButton.Click += (_, _) =>
+        {
+            if (isStuck)
+            {
+                GoAnotherWay();
+                return;
+            }
+
+            _ = FollowAsync(ReloadTimeout);
+        };
 
         // Signing in can ask for a second window. There is only this one.
         WebView.NewWindowRequested += (_, args) =>
@@ -130,6 +161,20 @@ public partial class GuideBrowserWindow : BaseWindow
             return;
         }
 
+        if (await IsCheckingAsync())
+        {
+            ShowCheck();
+            return;
+        }
+
+        if (checkedSince != null)
+        {
+            checkedSince = null;
+            isStuck = false;
+            addressTimer.Interval = AddressInterval;
+            Hint.Text = GetHint();
+        }
+
         address = await RunAsync("location.href");
         var isCharacter = importer.IsCharacterUrl(address);
         FollowButton.IsEnabled = isCharacter || importer.IsGuideUrl(address);
@@ -144,6 +189,42 @@ public partial class GuideBrowserWindow : BaseWindow
             readAtOnce = false;
             await FollowAsync(FirstLoadTimeout);
         }
+    }
+
+    private string GetHint() => readAtOnce ? "Loading the page..." : isForCharacter ? CharacterHint : BuildHint;
+
+    /// <summary>
+    /// Whether the page is a security check instead of the real one. That is between the player and the site, so nothing else is
+    /// done with the page until it is over.
+    /// </summary>
+    private async Task<bool> IsCheckingAsync() => await RunAsync("window._cf_chl_opt ? 'check' : 'page'") == "check";
+
+    private void ShowCheck()
+    {
+        address = null;
+        addressTimer.Interval = CheckInterval;
+        checkedSince ??= DateTime.UtcNow;
+        isStuck = DateTime.UtcNow - checkedSince > CheckPatience;
+        FollowButton.IsEnabled = isStuck;
+        FollowButton.Content = isStuck ? "Another way" : GetButtonText(isForCharacter);
+        Hint.Text = isStuck
+            ? "Still here? This check often doesn't accept browsers inside of apps. There is another way."
+            : "The site wants to know that you're human. Do what it says, I'll wait.";
+    }
+
+    /// <summary>
+    /// Helps the player out when the security check of the site never ends.
+    /// </summary>
+    private void GoAnotherWay()
+    {
+        if (isForCharacter)
+        {
+            _ = ServiceProvider.GetRequiredService<CharacterCodeWatcher>().StartAsync();
+            Close();
+            return;
+        }
+
+        Finish(new BrowsedPage(new GuideImportResult(ImportStatus.Failed, null, "The security check of the site didn't accept the browser in the app. Open the build in your normal browser, download it there as a file for the Build Planner, and open that file here.", start.AbsoluteUri), null));
     }
 
     private static string GetButtonText(bool isCharacter) => isCharacter ? "This is my character" : "Follow this build";
@@ -172,6 +253,13 @@ public partial class GuideBrowserWindow : BaseWindow
             while (GetStatus(result) is ImportStatus.NeedsReload or ImportStatus.NoGuideOnPage && DateTime.UtcNow < giveUp)
             {
                 await Task.Delay(ReloadDelay);
+                if (await IsCheckingAsync())
+                {
+                    // It is read again as soon as the player is through.
+                    readAtOnce = true;
+                    return;
+                }
+
                 result = await ReadAsync(url);
             }
 

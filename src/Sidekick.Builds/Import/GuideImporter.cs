@@ -58,6 +58,9 @@ internal sealed class GuideImporter(
             case PastedTextKind.MobalyticsCharacterUrl:
                 return Fail(ImportStatus.NotSupported, "This is a character, not a build. If it is yours, load it as your character.", TextDetector.GetUrl(text));
 
+            case PastedTextKind.NinjaUrl:
+                return Fail(ImportStatus.NotSupported, NinjaMessage, TextDetector.GetUrl(text));
+
             case PastedTextKind.PathOfBuildingUrl:
                 var url = TextDetector.GetUrl(text)!;
                 var (code, status) = await LoadCodeAsync(url, cancellationToken);
@@ -195,6 +198,7 @@ internal sealed class GuideImporter(
                 kind = PastedTextKind.PathOfBuildingCode;
             }
 
+            if (kind == PastedTextKind.NinjaUrl) return FailCharacter(ImportStatus.NotSupported, NinjaMessage, TextDetector.GetUrl(text));
             if (kind == PastedTextKind.PathOfExile1) return FailCharacter(ImportStatus.NotSupported, "This character is from the first Path of Exile.");
             if (kind != PastedTextKind.PathOfBuildingCode) return FailCharacter(ImportStatus.NotSupported, "Paste the link of your character on Mobalytics, or a Path of Building 2 code of it (a pobb.in link works too).");
             if (PobCode.Decode(text) is not { } root) return FailCharacter(ImportStatus.Failed, "This code is damaged. Copy it again, all of it.", url);
@@ -298,6 +302,8 @@ internal sealed class GuideImporter(
             return Fail(ImportStatus.Failed, e is IOException or UnauthorizedAccessException or InvalidDataException ? "The file could not be read." : "The build could not be read.");
         }
     }
+
+    private const string NinjaMessage = "poe.ninja doesn't let other apps read its pages. Open the page in your browser, tap the copy button at \"Import code for Path of Building\" and use that.";
 
     private static string GetSiteMessage(ImportStatus status, string url)
     {

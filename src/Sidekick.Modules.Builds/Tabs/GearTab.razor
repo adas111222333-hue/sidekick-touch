@@ -16,10 +16,7 @@
     {
         <ButtonSecondary Class="shrink-0 whitespace-nowrap" OnClick="CopyShopText"><Icon Svg="Lucide.Search"/> Shop search</ButtonSecondary>
     }
-    @if (Profile != null)
-    {
-        <ButtonSecondary Class="shrink-0 whitespace-nowrap" Disabled="IsUpdating" OnClick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> Update</ButtonSecondary>
-    }
+    <ButtonSecondary Class="shrink-0 whitespace-nowrap" Disabled="IsUpdating" OnClick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</ButtonSecondary>
     @if (Scanner != null)
     {
         <ButtonPrimary Class="shrink-0 whitespace-nowrap" OnClick="Scanner.Start"><Icon Svg="Lucide.ScanLine"/> Read my gear</ButtonPrimary>
@@ -143,6 +140,7 @@
 @inject IClipboardProvider Clipboard
 @inject ICharacterTracker Tracker
 @inject GuideFollower Follower
+@inject CharacterCodeWatcher Watcher
 @inject NavigationManager NavigationManager
 
 @code {
@@ -162,7 +160,7 @@
     private GearSlot? Opened { get; set; }
 
     /// <summary>
-    /// The page the character was loaded from, to load its gear again.
+    /// The page in the app the character was loaded from, to load its gear again, or null when that was a copied code.
     /// </summary>
     private string? Profile => Follower.CanBrowse ? Tracker.Current?.ProfileUrl : null;
 
@@ -188,7 +186,13 @@
 
     private async Task UpdateAsync()
     {
-        if (Profile is not { } profile) return;
+        if (Profile is not { } profile)
+        {
+            // What to do in the browser is on that page, for when the player looks back.
+            NavigationManager.NavigateTo("/build/builds");
+            await Watcher.StartAsync();
+            return;
+        }
 
         IsUpdating = true;
         Result = null;

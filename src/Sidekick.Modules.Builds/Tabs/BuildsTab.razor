@@ -92,23 +92,29 @@
             }
             <div class="text-sm text-stone-400 mt-2">@(Tracker.Status.Message ?? "Level and zone come from the game by themselves while you play.")</div>
 
-            @if (Follower.CanBrowse)
+            @if (Watcher.IsWaiting)
             {
-                <div class="flex gap-2 mt-3">
-                    @if (Tracker.Current?.ProfileUrl is { } profile)
-                    {
-                        <ButtonPrimary Class="grow h-14 text-lg" Disabled="IsBusy" OnClick="() => LoadCharacter(() => Follower.LoadCharacterAsync(profile))"><Icon Svg="Lucide.RefreshCw"/> Update @Tracker.Current.Name</ButtonPrimary>
-                        <ButtonSecondary Class="h-14" Disabled="IsBusy" OnClick="() => LoadCharacter(Follower.BrowseCharacterAsync)">Another one</ButtonSecondary>
-                    }
-                    else
-                    {
-                        <ButtonPrimary Class="w-full h-14 text-lg" Disabled="IsBusy" OnClick="() => LoadCharacter(Follower.BrowseCharacterAsync)"><Icon Svg="Lucide.UserSearch"/> Load my character from Mobalytics</ButtonPrimary>
-                    }
+                <div class="mt-3 rounded-lg border border-violet-600 bg-violet-950 p-3">
+                    <div class="text-white mb-2">poe.ninja is open in your browser. There:</div>
+                    <ol class="list-decimal pl-5 space-y-1 text-sm text-stone-200">
+                        <li>Only the first time: tap <b>Connect</b> and log in to Path of Exile like you always do.</li>
+                        <li>Open your character.</li>
+                        <li>Tap the copy button at <b>Import code for Path of Building</b>.</li>
+                    </ol>
+                    <div class="text-sm text-violet-300 mt-2">That's all, I load it as soon as you copied it.</div>
+                    <div class="flex gap-2 mt-3">
+                        <ButtonSecondary OnClick="() => RunAsync(() => Watcher.OpenAsync())"><Icon Svg="Lucide.ExternalLink"/> Open it again</ButtonSecondary>
+                        <ButtonSecondary OnClick="Watcher.Stop">Stop waiting</ButtonSecondary>
+                    </div>
                 </div>
+            }
+            else
+            {
+                <ButtonPrimary Class="w-full h-14 text-lg mt-3" Disabled="IsBusy" OnClick="() => WatchAsync(null)"><Icon Svg="Lucide.UserSearch"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update my character")</ButtonPrimary>
                 <div class="text-sm text-stone-400 mt-1">
-                    @(Tracker.Current is { ProfileUrl: not null, ImportedAt: { } loaded }
-                          ? $"Loaded {loaded.LocalDateTime:d MMM HH:mm}. It is as new as Mobalytics has it."
-                          : "Gear, gems and passives at once. Connect your account on Mobalytics first, then open your character there.")
+                    @(Tracker.Current?.ImportedAt is { } loaded
+                          ? $"Last loaded {loaded.LocalDateTime:d MMM HH:mm}."
+                          : "Gear, gems and passives at once. Opens poe.ninja in your browser, and you only tap copy there.")
                 </div>
             }
             @if (CharacterMessage != null)
@@ -117,13 +123,24 @@
             }
 
             <details class="mt-1">
-                <summary class="cursor-pointer py-2">Use a link or a code instead</summary>
+                <summary class="cursor-pointer py-2">Other ways</summary>
+                @if (Follower.CanBrowse)
+                {
+                    <div class="flex gap-2">
+                        @if (Tracker.Current?.ProfileUrl is { } profile)
+                        {
+                            <ButtonSecondary Class="grow" Disabled="IsBusy" OnClick="() => LoadCharacter(() => Follower.LoadCharacterAsync(profile))"><Icon Svg="Lucide.RefreshCw"/> Update there</ButtonSecondary>
+                        }
+                        <ButtonSecondary Class="grow" Disabled="IsBusy" OnClick="() => LoadCharacter(Follower.BrowseCharacterAsync)"><Icon Svg="Lucide.UserSearch"/> Find it there</ButtonSecondary>
+                    </div>
+                    <div class="text-sm text-stone-400 mt-1 mb-3">From Mobalytics, inside this app. Its security check often doesn't accept browsers in apps though.</div>
+                }
                 <div class="text-sm text-stone-300 mb-2">
-                    The link of your character on Mobalytics, or its Path of Building code (poe.ninja has a button for it).
+                    Or paste a link to your character, or its Path of Building code:
                 </div>
                 <div class="flex gap-2">
-                    <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="https://mobalytics.gg/poe-2/profile/..." @bind="CharacterText" @bind:event="oninput"/>
-                    <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(CharacterText))" OnClick="() => LoadCharacter(() => Follower.LoadCharacterAsync(CharacterText!))">Load</ButtonPrimary>
+                    <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="https://poe.ninja/poe2/profile/..." @bind="CharacterText" @bind:event="oninput"/>
+                    <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(CharacterText))" OnClick="LoadCharacterText">Load</ButtonPrimary>
                 </div>
             </details>
 
@@ -161,6 +178,8 @@
 @inject ICharacterTracker Tracker
 @inject IGamePlanner Planner
 @inject GuideFollower Follower
+@inject CharacterCodeWatcher Watcher
+@inject IGuideImporter Importer
 
 @code {
 
@@ -191,10 +210,42 @@
     {
         Tracker.StatusChanged += OnStatusChanged;
         Library.Changed += OnStatusChanged;
+        Watcher.Changed += OnWatcherChanged;
+        ShowWatched();
         await base.OnInitializedAsync();
     }
 
     private void OnStatusChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
+
+    private void OnWatcherChanged() => InvokeAsync(() =>
+    {
+        ShowWatched();
+        StateHasChanged();
+    });
+
+    /// <summary>
+    /// Shows what came out of the copied character, also when this page was opened after that.
+    /// </summary>
+    private void ShowWatched()
+    {
+        if (Watcher.Result is { } result)
+        {
+            Show(result);
+        }
+    }
+
+    private Task WatchAsync(string? page)
+    {
+        CharacterMessage = null;
+        return RunAsync(() => Watcher.StartAsync(page));
+    }
+
+    /// <summary>
+    /// The pages of poe.ninja are only for the player's own browser, so a link to one is opened there.
+    /// </summary>
+    private Task LoadCharacterText() => Importer.Detect(CharacterText) == PastedTextKind.NinjaUrl
+        ? WatchAsync(CharacterText)
+        : LoadCharacter(() => Follower.LoadCharacterAsync(CharacterText!));
 
     private async Task ImportFiles(InputFileChangeEventArgs e) => await Import(async () =>
     {
@@ -302,6 +353,7 @@
 
     public override void Dispose()
     {
+        Watcher.Changed -= OnWatcherChanged;
         Tracker.StatusChanged -= OnStatusChanged;
         Library.Changed -= OnStatusChanged;
         base.Dispose();

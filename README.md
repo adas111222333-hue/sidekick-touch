@@ -43,9 +43,12 @@ What it knows:
 - Tap any step to jump to its passive, gem or slot. Ticked the wrong one? **Undo** stays there for a few seconds.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.
 
-**Load your character**: connect your account on [Mobalytics](https://mobalytics.gg/poe-2/top-characters) once ("Add Your Characters"), in any browser. Then copy the link of your character there and open the Build page, or tap **Load my character from Mobalytics** in the Builds tab, pick "All Characters" and search it by name. That gets your gear for both weapon sets, gems, passives, attributes and spirit. Later, **Update** loads it again with one tap. It is as new as Mobalytics has it. Sidekick Touch only reads the page of the character and never sees your password.
+**Load your character**: tap **Load my character** in the Builds tab. It opens [poe.ninja](https://poe.ninja/account) in your normal browser.
 
-Without Mobalytics, use **Read my gear** and tap what you wear, or paste the Path of Building code of your character (poe.ninja has a button for it).
+1. Only the first time: tap **Connect** and log in to Path of Exile like you always do. Your profile there is public at first, you can change that in its settings.
+2. Open your character and tap the copy button at **Import code for Path of Building**.
+
+The app notices the code by itself and shows up again with your gear, gems and passives. Do the same to update it later. Other ways: a page of your character on Mobalytics (its security check often doesn't accept browsers inside of apps), the Path of Building code of your character from anywhere else, or **Read my gear** and a tap on each item you wear.
 
 ### Get out of the game
 

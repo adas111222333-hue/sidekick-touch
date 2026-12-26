@@ -23,8 +23,13 @@ public enum PastedTextKind
     /// <summary>The HTML or the data of a Mobalytics page.</summary>
     MobalyticsPage,
 
-    /// <summary>A link to a Path of Building code (pobb.in, poe.ninja, poe2db, pastebin and others).</summary>
+    /// <summary>A link to a Path of Building code (pobb.in, poe2db, pastebin and others).</summary>
     PathOfBuildingUrl,
+
+    /// <summary>
+    /// A link to poe.ninja. The site asks other apps not to read its characters and builds, but has a button that copies their code.
+    /// </summary>
+    NinjaUrl,
 
     /// <summary>A Path of Building 2 code.</summary>
     PathOfBuildingCode,

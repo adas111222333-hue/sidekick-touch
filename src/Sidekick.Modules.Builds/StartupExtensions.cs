@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Sidekick.Builds;
 using Sidekick.Common;
 using Sidekick.Modules.Builds.Art;
+using Sidekick.Modules.Builds.Characters;
 
 namespace Sidekick.Modules.Builds;
 
@@ -19,6 +20,7 @@ public static class StartupExtensions
         services.AddSidekickModule(typeof(StartupExtensions).Assembly);
         services.AddSidekickBuilds(SidekickPaths.GetDataFilePath("builds"));
         services.AddTransient<GuideFollower>();
+        services.AddSingleton<CharacterCodeWatcher>();
         services.AddSingleton<GameArtCache>();
         services.AddTransient<IStartupFilter, GameArtStartupFilter>();
         return services;
