@@ -20,4 +20,12 @@ public interface IItemTradeService
     Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids);
 
     Task<Uri> GetTradeUri(GameType game, string queryId);
+
+    /// <summary>
+    /// Gets a link that starts a search on the trade site, in the player's own browser and with the sign-in there.
+    /// </summary>
+    /// <param name="query">What to look for.</param>
+    /// <param name="game">The game.</param>
+    /// <param name="sort">How to sort, or null for the cheapest first.</param>
+    Uri GetSearchUri(Query query, GameType game, Dictionary<string, string>? sort = null);
 }

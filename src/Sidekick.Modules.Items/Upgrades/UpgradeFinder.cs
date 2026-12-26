@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Sidekick.Apis.Poe.Trade;
 using Sidekick.Apis.Poe.Trade.Authentication;
 using Sidekick.Apis.Poe.Trade.Results;
+using Sidekick.Apis.PoeNinja.Exchange;
 using Sidekick.Builds;
 using Sidekick.Builds.Advice;
 using Sidekick.Builds.Data;
@@ -29,6 +30,8 @@ namespace Sidekick.Modules.Items.Upgrades;
 /// <param name="session">The followed build and the character.</param>
 /// <param name="gameData">The bases and uniques of the game.</param>
 /// <param name="statParser">Knows the ids of stats on the trade site.</param>
+/// <param name="items">Finds stats on items.</param>
+/// <param name="exchange">What currencies are worth.</param>
 /// <param name="tradeService">The trade site.</param>
 /// <param name="authenticationService">Knows whether the player signed in there.</param>
 /// <param name="settingsService">The settings.</param>
@@ -38,6 +41,8 @@ public sealed partial class UpgradeFinder
     IBuildSession session,
     IBuildGameData gameData,
     StatParser statParser,
+    IItemAdvisor items,
+    INinjaExchangeProvider exchange,
     IItemTradeService tradeService,
     IAuthenticationService authenticationService,
     ISettingsService settingsService,
@@ -49,7 +54,35 @@ public sealed partial class UpgradeFinder
     /// </summary>
     private const int PageSize = 10;
 
-    private const int MostOffers = 20;
+    /// <summary>
+    /// The cheapest items of a search.
+    /// </summary>
+    private const int CheapOffers = 10;
+
+    /// <summary>
+    /// Items from all prices of a search, or from the top when the trade site sorted them by their stats.
+    /// </summary>
+    private const int OtherOffers = 20;
+
+    /// <summary>
+    /// How much better an item must be, or it is just another roll.
+    /// </summary>
+    private const double ClearDifference = 3;
+
+    /// <summary>
+    /// A stat far above the usual doesn't make up for everything else.
+    /// </summary>
+    private const double MostOfOneStat = 1.8;
+
+    /// <summary>
+    /// The damage of a weapon counts as much as this many stats.
+    /// </summary>
+    private const double DamageWeight = 2.5;
+
+    /// <summary>
+    /// The currency all prices are compared in.
+    /// </summary>
+    private const string CommonCurrency = "exalted";
 
     /// <summary>
     /// Without signing in, the search asks for less when there are fewer items than this.
@@ -78,6 +111,11 @@ public sealed partial class UpgradeFinder
     private const double WeightStep = 0.15;
 
     private const double RequiredWeight = 1.5;
+
+    /// <summary>
+    /// Sorts by the sum of the weights.
+    /// </summary>
+    private static readonly Dictionary<string, string> BestFirst = new() { ["statgroup.0"] = "desc" };
 
     private static readonly Dictionary<string, ItemClass> ItemClasses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -112,6 +150,13 @@ public sealed partial class UpgradeFinder
     };
 
     /// <summary>
+    /// Stats a player can add to those of the guide.
+    /// </summary>
+    private static readonly string[] MoreStats = ["+# to maximum Life", "+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance", "+#% to Chaos Resistance", "+# to maximum Mana", "+# to maximum Energy Shield", "+# to Strength", "+# to Dexterity", "+# to Intelligence", "#% increased Rarity of Items found"];
+
+    private static readonly string[] MoreWeaponStats = ["#% increased Physical Damage", "#% increased Attack Speed", "#% increased Cast Speed", "+#% to Critical Hit Chance", "#% increased Spell Damage"];
+
+    /// <summary>
     /// What helps every character, for a slot the guide says nothing about.
     /// </summary>
     private static readonly string[] UsualStats = ["+# to maximum Life", "+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance"];
@@ -127,7 +172,8 @@ public sealed partial class UpgradeFinder
     /// </summary>
     /// <param name="slot">The slot.</param>
     /// <param name="budget">The highest price in Exalted Orbs, or null for any.</param>
-    public async Task<UpgradeResult> FindAsync(GearSlot slot, int? budget)
+    /// <param name="options">What the player chose.</param>
+    public async Task<UpgradeResult> FindAsync(GearSlot slot, int? budget, UpgradeOptions options)
     {
         if (await settingsService.GetGameAsync() != GameType.Poe2)
         {
@@ -149,23 +195,34 @@ public sealed partial class UpgradeFinder
 
         try
         {
-            var query = await CreateQueryAsync(type, advice.Character.Level, budget);
+            var query = CreateQuery(type, options.IsWearableNow ? advice.Character.Level : null, budget, options.Status);
             if (wanted?.UniqueName is { } unique)
             {
                 return await FindUniqueAsync(query, unique, wanted.BaseType, itemClass, slot);
             }
 
-            var stats = GetStats(wanted, slot);
+            var stats = GetStats(wanted, slot, options).Where(x => x.Wish != UpgradeWish.Skip).ToList();
             if (stats.Count == 0)
             {
-                return Fail("The trade site knows none of the stats the guide wants here.");
+                return Fail("Choose at least one stat to look for, under Customize.");
             }
 
+            AddWeights(query, stats);
+            var bestUri = tradeService.GetSearchUri(query, GameType.Poe2, BestFirst);
             var isSignedIn = await authenticationService.GetCurrentState() == AuthenticationState.Authenticated;
-            var result = isSignedIn ? await FindBestAsync(query, stats) : null;
-            var isBestFirst = result != null;
-            result ??= await FindCheapestAsync(query, stats);
-            return await CreateResultAsync(result, stats.Select(x => x.Name).ToList(), itemClass, slot, isBestFirst);
+            var best = isSignedIn ? await FindBestAsync(query) : null;
+            var cheapest = await FindCheapestAsync(query, stats);
+            var results = await GetOffersAsync(best, cheapest);
+            var offers = await RateAsync(results, stats, itemClass, slot, worn);
+            return new UpgradeResult
+            {
+                Offers = offers.Offers,
+                WornScore = offers.WornScore,
+                Total = Math.Max(best?.Total ?? 0, cheapest.Total),
+                QueryId = best?.Id ?? cheapest.Id,
+                LookedFor = stats.Select(x => x.Name).ToList(),
+                BestUri = isSignedIn ? null : bestUri,
+            };
         }
         catch (SidekickException e)
         {
@@ -210,20 +267,24 @@ public sealed partial class UpgradeFinder
         _ => null,
     };
 
-    private async Task<Query> CreateQueryAsync(ItemClass type, int level, int? budget)
+    private static Query CreateQuery(ItemClass type, int? level, int? budget, string status)
     {
         var query = new Query();
-        query.Status.Option = await settingsService.GetStringAsync(PlayerStatusFilterFactory.SettingKey) ?? PlayerStatusFilterFactory.Securable;
+        query.Status.Option = status;
         if (type.FindAttribute<ItemClassTradeId>(x => x.Game == GameType.Poe2)?.Id is { } category)
         {
             query.Filters.GetOrCreateTypeFilters().Filters.Category = new SearchFilterOption(category);
         }
 
         query.Filters.GetOrCreateTypeFilters().Filters.Rarity = new SearchFilterOption("nonunique");
-        query.Filters.GetOrCreateRequirementsFilters().Filters.Level = new StatFilterValue
+        if (level != null)
         {
-            Max = level,
-        };
+            query.Filters.GetOrCreateRequirementsFilters().Filters.Level = new StatFilterValue
+            {
+                Max = level,
+            };
+        }
+
         if (budget != null)
         {
             query.Filters.GetOrCreateTradeFilters().Filters.Price = new StatFilterValue
@@ -240,14 +301,21 @@ public sealed partial class UpgradeFinder
         query.Name = name;
         query.Type = baseType ?? gameData.FindUnique(name)?.BaseType;
         query.Filters.GetOrCreateTypeFilters().Filters.Rarity = new SearchFilterOption("unique");
-        return await CreateResultAsync(await tradeService.Search(query, GameType.Poe2), [name], itemClass, slot, isBestFirst: false);
+        var result = await tradeService.Search(query, GameType.Poe2);
+        var rates = await GetRatesAsync();
+        return new UpgradeResult
+        {
+            Offers = (await GetOffersAsync(null, result)).Select(x => CreateOffer(x, itemClass, slot, rates)).ToList(),
+            Total = result.Total,
+            QueryId = result.Id,
+            LookedFor = [name],
+        };
     }
 
     /// <summary>
     /// Lets the trade site add up the stats of every item, each as important as it is for the build.
     /// </summary>
-    /// <returns>The result, or null when the trade site doesn't do that for this player.</returns>
-    private async Task<TradeSearchResult?> FindBestAsync(Query query, List<WantedTradeStat> stats)
+    private static void AddWeights(Query query, List<WantedTradeStat> stats)
     {
         const double Scale = 100;
         query.Stats =
@@ -262,10 +330,33 @@ public sealed partial class UpgradeFinder
                     Value = new StatFilterValue { Weight = Math.Round(Scale * stat.Weight / stat.Usual, 2) },
                 })).ToList(),
             },
+            .. CreateMustGroups(stats),
         ];
+    }
+
+    /// <summary>
+    /// The stats every item must have. One that has two ids needs only one of them.
+    /// </summary>
+    private static IEnumerable<StatFilterGroup> CreateMustGroups(List<WantedTradeStat> stats) => stats.Where(x => x.Wish == UpgradeWish.Must).Select(stat => new StatFilterGroup
+    {
+        Type = StatType.Count,
+        Value = new StatFilterValue { Min = 1 },
+        Filters = stat.TradeIds.Select(id => new StatFilters
+        {
+            Id = id,
+            Value = new StatFilterValue { Min = stat.Minimum },
+        }).ToList(),
+    });
+
+    /// <summary>
+    /// Runs a search with weights.
+    /// </summary>
+    /// <returns>The result, or null when the trade site doesn't do that for this player.</returns>
+    private async Task<TradeSearchResult?> FindBestAsync(Query query)
+    {
         try
         {
-            return await tradeService.Search(query, GameType.Poe2, new Dictionary<string, string> { ["statgroup.0"] = "desc" });
+            return await tradeService.Search(query, GameType.Poe2, BestFirst);
         }
         catch (SidekickException e)
         {
@@ -276,15 +367,27 @@ public sealed partial class UpgradeFinder
     }
 
     /// <summary>
-    /// Looks for the cheapest items with as many of the stats as possible, and as much of them as there are items for.
+    /// Looks for items with as many of the stats as possible, and as much of them as there are items for.
     /// </summary>
     private async Task<TradeSearchResult> FindCheapestAsync(Query query, List<WantedTradeStat> stats)
     {
-        var most = Math.Min(4, stats.Count);
+        var nice = stats.Where(x => x.Wish == UpgradeWish.Nice).ToList();
+        if (nice.Count == 0)
+        {
+            return await SearchAsync(0, 0);
+        }
+
+        var most = Math.Min(4, nice.Count);
         var usual = await SearchAsync(most, UsualShare);
         if (usual.Total > ManyItems)
         {
-            var better = await SearchAsync(most, HighShare);
+            // There is a lot to choose from, so only what is really good.
+            var better = await SearchAsync(Math.Min(most + 1, nice.Count), HighShare);
+            if (better.Total < EnoughItems && nice.Count > most)
+            {
+                better = await SearchAsync(most, HighShare);
+            }
+
             return better.Total >= EnoughItems ? better : usual;
         }
 
@@ -304,68 +407,195 @@ public sealed partial class UpgradeFinder
 
         Task<TradeSearchResult> SearchAsync(int count, double share)
         {
-            query.Stats =
-            [
-                new StatFilterGroup
+            query.Stats = [.. CreateMustGroups(stats)];
+            if (count > 0)
+            {
+                query.Stats.Add(new StatFilterGroup
                 {
                     Type = StatType.Count,
                     Value = new StatFilterValue { Min = count },
-                    Filters = stats.SelectMany(stat => stat.TradeIds.Select(id => new StatFilters
+                    Filters = nice.SelectMany(stat => stat.TradeIds.Select(id => new StatFilters
                     {
                         Id = id,
                         Value = new StatFilterValue { Min = Math.Max(1, Math.Floor(stat.Usual * share)) },
                     })).ToList(),
-                },
-            ];
+                });
+            }
+
             return tradeService.Search(query, GameType.Poe2);
         }
     }
 
-    private async Task<UpgradeResult> CreateResultAsync(TradeSearchResult result, IReadOnlyList<string> lookedFor, string itemClass, GearSlot slot, bool isBestFirst)
+    /// <summary>
+    /// Gets the items of the searches: the cheapest ones, and some from all prices up to the budget, because the cheapest are rarely the best for the money.
+    /// </summary>
+    private async Task<List<TradeResult>> GetOffersAsync(TradeSearchResult? best, TradeSearchResult cheapest)
     {
-        var offers = new List<UpgradeOffer>();
-        foreach (var ids in (result.Result ?? []).Take(MostOffers).Chunk(PageSize))
+        var ids = cheapest.Result ?? [];
+        var cheap = ids.Take(CheapOffers).ToList();
+        if (best != null)
         {
-            offers.AddRange((await tradeService.GetResults(GameType.Poe2, result.Id!, [.. ids])).Select(x => CreateOffer(x, itemClass, slot)));
+            return [.. await GetAsync(best, (best.Result ?? []).Take(OtherOffers)), .. await GetAsync(cheapest, cheap.Except(best.Result?.Take(OtherOffers) ?? []))];
         }
 
-        return new UpgradeResult
+        var others = ids.Skip(CheapOffers).ToList();
+        var step = Math.Max(1, others.Count / (double)OtherOffers);
+        return await GetAsync(cheapest, cheap.Concat(Enumerable.Range(0, Math.Min(OtherOffers, others.Count)).Select(x => others[(int)(x * step)])));
+
+        async Task<List<TradeResult>> GetAsync(TradeSearchResult search, IEnumerable<string> wanted)
         {
-            // The sort keeps the order of the trade site for equal ones, so the cheaper one comes first.
-            Offers = offers.OrderByDescending(x => x.Verdict?.IsUpgrade != false).ThenByDescending(x => x.Verdict?.Score ?? 0).ToList(),
-            Total = result.Total,
-            QueryId = result.Id,
-            LookedFor = lookedFor,
-            IsBestFirst = isBestFirst,
-        };
+            var results = new List<TradeResult>();
+            foreach (var page in wanted.Chunk(PageSize))
+            {
+                results.AddRange(await tradeService.GetResults(GameType.Poe2, search.Id!, [.. page]));
+            }
+
+            return results;
+        }
     }
 
-    private UpgradeOffer CreateOffer(TradeResult result, string itemClass, GearSlot slot)
+    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn)
+    {
+        var rates = await GetRatesAsync();
+        var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates)).ToList();
+        var wanted = stats.ToDictionary(x => new WantedStat { Text = x.Text });
+
+        // What good damage is depends on the kind of weapon and the level, so the best one here says it.
+        var damage = slot.IsWeapon() ? offers.Max(x => x.Item?.Numbers.DamagePerSecond) ?? 0 : 0;
+        var possible = stats.Sum(x => x.Weight) + (damage > 0 ? DamageWeight : 0);
+        var wornScore = worn == null ? (double?)null : GetScore(worn);
+        return (offers.Select(x =>
+        {
+            var score = x.Item == null ? 0 : GetScore(x.Item);
+            return x with
+            {
+                Score = score,
+                IsBetter = wornScore == null ? null : score > wornScore + ClearDifference,
+            };
+        }).ToList(), wornScore);
+
+        double GetScore(CopiedItem item)
+        {
+            var points = items.FindStats([.. wanted.Keys], item).Where(x => x.IsMatch).Sum(x =>
+            {
+                var stat = wanted[x.Wanted];
+                return stat.Weight * Math.Min(MostOfOneStat, (x.ItemValue ?? stat.Usual) / stat.Usual);
+            });
+            if (damage > 0)
+            {
+                points += DamageWeight * item.Numbers.DamagePerSecond / damage;
+            }
+
+            return 100 * points / possible;
+        }
+    }
+
+    /// <summary>
+    /// What currencies are worth. Without that, prices in other currencies can't be compared, but the search still works.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, decimal>> GetRatesAsync()
+    {
+        try
+        {
+            return await exchange.GetRates(CommonCurrency);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "[Upgrades] The rates of the currencies are not known.");
+            return new Dictionary<string, decimal> { [CommonCurrency] = 1 };
+        }
+    }
+
+    private UpgradeOffer CreateOffer(TradeResult result, string itemClass, GearSlot slot, IReadOnlyDictionary<string, decimal> rates)
     {
         var text = TradeItemText.Create(result.Item, itemClass);
         var verdict = session.Evaluate(text);
-        return new UpgradeOffer(result, text, verdict?.Item, verdict?.Slots.FirstOrDefault(x => x.Slot == slot));
+        var price = result.Listing.Price is { Currency: { } currency, Amount: var amount } && rates.TryGetValue(currency, out var rate) ? (double)(amount * rate) : (double?)null;
+        return new UpgradeOffer(result, text, verdict?.Item, verdict?.Slots.FirstOrDefault(x => x.Slot == slot), price, verdict?.Best?.Score ?? 0);
     }
 
-    private List<WantedTradeStat> GetStats(StageItem? wanted, GearSlot slot)
+    /// <summary>
+    /// Gets a link to one item on the trade site, to buy it there.
+    /// </summary>
+    /// <param name="offer">The item.</param>
+    /// <param name="status">Which sellers count.</param>
+    public Uri? GetBuyUri(UpgradeOffer offer, string status)
     {
-        var texts = wanted?.Stats.Count > 0
+        if (offer.Result.Listing.Account.Name is not { } seller)
+        {
+            return null;
+        }
+
+        var query = new Query
+        {
+            Type = offer.Result.Item.BaseType ?? offer.Result.Item.TypeLine,
+            Name = offer.Item?.IsUnique == true ? offer.Item.Name : null,
+        };
+        query.Status.Option = status;
+        query.Filters.GetOrCreateTradeFilters().Filters.Account = new TextFilterValue(seller);
+        return tradeService.GetSearchUri(query, GameType.Poe2);
+    }
+
+    /// <summary>
+    /// The stats that can be looked for in a slot: first those of the guide, then others that are good to have.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="options">What the player chose.</param>
+    public IReadOnlyList<WantedTradeStat> GetStats(GearSlot slot, UpgradeOptions options) => session.Advice is { } advice && GetWanted(advice, slot) is var wanted && wanted?.UniqueName == null
+        ? GetStats(wanted, slot, options)
+        : [];
+
+    private List<WantedTradeStat> GetStats(StageItem? wanted, GearSlot slot, UpgradeOptions options)
+    {
+        var fromGuide = wanted?.Stats.Count > 0
             ? wanted.Stats
             : slot.IsWeapon()
                 ? []
                 : (slot == GearSlot.Boots ? UsualStats.Prepend("#% increased Movement Speed") : UsualStats).Select(x => new WantedStat { Text = x }).ToList();
         var result = new List<WantedTradeStat>();
-        for (var i = 0; i < texts.Count && result.Count < MostStats; i++)
+        foreach (var stat in fromGuide)
         {
-            if (GetTradeIds(texts[i].Text) is { Count: > 0 } ids)
+            if (result.Count < MostStats)
             {
-                var usual = UsualStatValues.Get(texts[i].Text);
-                var importance = (texts[i].IsRequired ? RequiredWeight : 1) / (1 + (i * WeightStep));
-                result.Add(new WantedTradeStat(StatName.Get(texts[i].Text), ids, usual, importance));
+                Add(stat.Text, stat.IsRequired ? RequiredWeight : 1, true);
             }
         }
 
+        foreach (var text in slot switch
+                 {
+                     GearSlot.Boots => MoreStats.Prepend("#% increased Movement Speed"),
+                     GearSlot.BodyArmour or GearSlot.Amulet => MoreStats.Append("+# to Spirit"),
+                     GearSlot.Gloves => MoreStats.Append("#% increased Attack Speed"),
+                     GearSlot.Offhand1 or GearSlot.Offhand2 or GearSlot.Offhand3 => MoreStats.Concat(MoreWeaponStats),
+                     _ when slot.IsWeapon() => MoreWeaponStats,
+                     _ => MoreStats,
+                 })
+        {
+            Add(text, 1, false);
+        }
+
         return result;
+
+        void Add(string text, double importance, bool isFromGuide)
+        {
+            if (GetTradeIds(text) is not { Count: > 0 } ids || result.Any(x => x.TradeIds.Intersect(ids).Any()))
+            {
+                return;
+            }
+
+            var usual = UsualStatValues.Get(text);
+
+            // What the player adds is as important as what the guide starts with, or adding it would change nothing.
+            var weight = isFromGuide ? importance / (1 + (result.Count * WeightStep)) : importance;
+            var wish = options.Wishes.TryGetValue(text, out var chosen) ? chosen : isFromGuide ? UpgradeWish.Nice : UpgradeWish.Skip;
+            if (wish == UpgradeWish.Must)
+            {
+                weight = Math.Max(weight, 1);
+            }
+
+            var minimum = options.Minimums.TryGetValue(text, out var least) ? least : Math.Max(1, Math.Floor(usual * UsualShare));
+            result.Add(new WantedTradeStat(text, StatName.Get(NumberExpression().Replace(text, "#")), ids, usual, weight, wish, minimum, isFromGuide));
+        }
     }
 
     /// <summary>

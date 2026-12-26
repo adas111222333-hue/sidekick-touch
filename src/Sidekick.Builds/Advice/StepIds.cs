@@ -22,6 +22,11 @@ internal static class StepIds
     /// <param name="support">The id or name of the support.</param>
     public static string Support(string skill, string support) => $"support:{skill}:{support}";
 
+    /// <summary>A skill to bind to a weapon set.</summary>
+    /// <param name="skill">The id or name of the skill.</param>
+    /// <param name="weaponSet">The weapon set.</param>
+    public static string SkillSet(string skill, int weaponSet) => $"set:{weaponSet}:{skill}";
+
     /// <summary>A passive to take.</summary>
     /// <param name="node">The last passive of the way.</param>
     /// <param name="weaponSet">The weapon set.</param>

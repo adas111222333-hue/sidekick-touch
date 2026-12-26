@@ -8,9 +8,11 @@
 @using Sidekick.Common.Platform
 @using Sidekick.Common.Settings
 @using Sidekick.Game
+@using Microsoft.Extensions.DependencyInjection
 @using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Characters
 @using Sidekick.Modules.Builds.Parts
-@using Sidekick.Modules.Items.Authentication
+@using Sidekick.Game.Parser.Filters.Definitions
 @using Sidekick.Modules.Items.Components
 @inherits BuildComponent
 
@@ -23,16 +25,16 @@
                     <div class="font-caps text-lg text-white truncate">Upgrade: @Slot.GetName()</div>
                     @if (Worn is { Equipped: { } worn })
                     {
-                        <div class="text-sm text-stone-400 truncate">You wear @worn.Name@(Worn.Score is { } score ? $", {score}% of what your build wants" : "")</div>
+                        <div class="text-sm text-stone-400 truncate">You wear @worn.Name</div>
                     }
                 </div>
                 @if (TradeUri != null)
                 {
-                    <ButtonSecondary Class="shrink-0" OnClick="() => BrowserProvider.OpenUri(TradeUri)"><Icon Svg="Lucide.ExternalLink"/> Trade site</ButtonSecondary>
+                    <ButtonSecondary Class="shrink-0" OnClick="() => OpenInBrowserAsync(TradeUri)"><Icon Svg="Lucide.ExternalLink"/> Trade site</ButtonSecondary>
                 }
             </div>
 
-            <div class="flex items-center gap-1.5 mb-3 overflow-x-auto">
+            <div class="flex items-center gap-1.5 mb-2 overflow-x-auto">
                 <span class="shrink-0 text-sm text-stone-400 mr-1">Up to</span>
                 @foreach (var budget in Budgets)
                 {
@@ -40,11 +42,47 @@
                 }
             </div>
 
-            @if (!IsSignedIn && !IsSearching)
+            <div class="flex items-center gap-1.5 mb-3">
+                @foreach (var (sort, label) in Sorts)
+                {
+                    <button type="button" class="h-11 px-3.5 rounded-md @(sort == Options.Sort ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => SortAsync(sort)">@label</button>
+                }
+                <span class="grow"></span>
+                <button type="button" class="h-11 px-3.5 rounded-md inline-flex items-center gap-2 @(IsCustomizing ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => IsCustomizing = !IsCustomizing"><Icon Svg="Lucide.Settings2"/> Customize</button>
+            </div>
+
+            @if (IsCustomizing)
             {
-                <div class="mb-3 rounded-lg bg-stone-950/60 p-3 flex items-center gap-3 text-sm text-stone-300">
-                    <span class="grow">Signed in, the trade site can sort by what is best for your build. Without it I look for the cheapest with good rolls of the stats you need.</span>
-                    <SignInButton OnSignedIn="SearchAsync"/>
+                <div class="mb-3 rounded-lg bg-stone-950/60 p-3">
+                    <div class="flex flex-wrap items-center gap-1.5 mb-3">
+                        @foreach (var (status, label) in Sellers)
+                        {
+                            <button type="button" class="h-11 px-3 rounded-md text-sm @(status == Options.Status ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => Change(() => Options.Status = status)">@label</button>
+                        }
+                        <span class="w-2"></span>
+                        <button type="button" class="h-11 px-3 rounded-md text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="() => Change(() => Options.IsWearableNow = !Options.IsWearableNow)"><Icon Svg="@(Options.IsWearableNow ? Lucide.SquareCheck : Lucide.Square)"/> I can wear it now</button>
+                        <button type="button" class="h-11 px-3 rounded-md text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="ToggleBetterAsync"><Icon Svg="@(Options.IsBetterOnly ? Lucide.SquareCheck : Lucide.Square)"/> Only better than mine</button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-x-4 gap-y-1">
+                        @foreach (var stat in Stats)
+                        {
+                            <div @key="stat.Text" class="flex items-center gap-1 min-h-12">
+                                <span class="grow min-w-0 truncate text-sm @(stat.Wish == UpgradeWish.Skip ? "text-stone-500" : "text-stone-100")">@stat.Name</span>
+                                @if (stat.Wish == UpgradeWish.Must)
+                                {
+                                    <button type="button" class="size-11 shrink-0 rounded-md bg-stone-800 flex items-center justify-center" aria-label="Less" @onclick="() => Step(stat, -1)"><Icon Svg="Lucide.Minus"/></button>
+                                    <span class="w-9 shrink-0 text-center text-sm text-white">@stat.Minimum.ToString("0.#", CultureInfo.InvariantCulture)+</span>
+                                    <button type="button" class="size-11 shrink-0 rounded-md bg-stone-800 flex items-center justify-center" aria-label="More" @onclick="() => Step(stat, 1)"><Icon Svg="Lucide.Plus"/></button>
+                                }
+                                <button type="button" class="w-16 h-11 shrink-0 rounded-md text-sm @(stat.Wish switch { UpgradeWish.Must => "bg-amber-700 text-white", UpgradeWish.Nice => "bg-violet-700 text-white", _ => "bg-stone-800 text-stone-400" })" @onclick="() => Change(() => Options.Wishes[stat.Text] = Next(stat.Wish))">@stat.Wish</button>
+                            </div>
+                        }
+                    </div>
+                    <div class="flex items-center gap-2 mt-3">
+                        <span class="grow text-xs text-stone-400">Tap a stat to change it: Skip, Nice to have, or a Must with the least you want.</span>
+                        <button type="button" class="h-11 px-3 rounded-md bg-stone-800 text-sm" @onclick="ResetAsync">Like the guide</button>
+                        <button type="button" disabled="@IsSearching" class="h-11 px-5 rounded-md bg-emerald-800 text-white disabled:opacity-60" @onclick="ApplyAsync">Search</button>
+                    </div>
                 </div>
             }
 
@@ -59,42 +97,62 @@
             }
             else if (Result is { } result)
             {
-                <div class="mb-3 text-sm text-stone-400">
-                    @(result.Offers.Count == 0 ? "Nothing in this budget." : result.Offers.All(x => x.Verdict?.IsUpgrade == false) ? "Nothing better than yours in this budget." : result.IsBestFirst ? $"The best of {result.Total} for your build." : $"The cheapest of {result.Total} with what you need.")
-                    @if (result.LookedFor.Count > 0)
+                <div class="mb-3 flex items-center gap-3 text-sm text-stone-400">
+                    <span class="grow">
+                        @(result.Offers.Count == 0 ? "Nothing in this budget." : Offers.Count == 0 ? "Nothing better than yours in this budget." : $"{Offers.Count} picked out of {result.Total}{(result.WornScore is { } mine ? $", yours has {mine:0} points" : "")}.")
+                        @if (result.LookedFor.Count > 0)
+                        {
+                            <text>&#32;Looked for: @string.Join(", ", result.LookedFor).</text>
+                        }
+                    </span>
+                    @if (Offers.Count == 0 && result.Offers.Count > 0)
                     {
-                        <text>&#32;Looked for: @string.Join(", ", result.LookedFor).</text>
+                        <button type="button" class="shrink-0 h-11 px-3 rounded-md bg-stone-800 text-stone-200" @onclick="ToggleBetterAsync">Show them anyway</button>
+                    }
+                    @if (result.BestUri is { } best)
+                    {
+                        <button type="button" class="shrink-0 h-11 px-3 rounded-md bg-stone-800 text-stone-200 inline-flex items-center gap-2" @onclick="() => OpenInBrowserAsync(best)"><Icon Svg="Lucide.ExternalLink"/> More in my browser</button>
                     }
                 </div>
                 <div class="grid grid-cols-2 gap-2">
-                    @foreach (var offer in result.Offers)
+                    @foreach (var (offer, index) in Offers.Select((x, i) => (x, i)))
                     {
-                        <button type="button" @key="offer.Result.Id" class="flex gap-3 rounded-lg p-3 text-left @(offer.Verdict?.IsUpgrade == true ? "bg-emerald-950 border border-emerald-700" : "bg-stone-800")" @onclick="() => Open(offer)">
-                            <ItemTile UniqueName="@(offer.Item?.IsUnique == true ? offer.Item.Name : null)" BaseType="@(offer.Result.Item.BaseType ?? offer.Result.Item.TypeLine)" Rarity="Rare" Fallback="BuildStyles.GetSlotIcon(Slot)" Class="w-14 h-16"/>
-                            <span class="grow min-w-0">
-                                <span class="flex items-start gap-2">
-                                    <span class="grow min-w-0">
-                                        <span class="block truncate font-medium @(offer.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(offer.Item?.Name ?? offer.Result.Item.Name)</span>
-                                        <span class="block truncate text-xs text-stone-400">@offer.Result.Item.BaseType</span>
+                        <div @key="offer.Result.Id" class="flex flex-col rounded-lg p-3 @(index == 0 && Options.Sort != UpgradeSort.Cheapest ? "bg-emerald-950 border border-emerald-500" : "bg-stone-800 border border-transparent")">
+                            @if (index == 0 && Options.Sort != UpgradeSort.Cheapest)
+                            {
+                                <span class="mb-1 text-sm font-medium text-emerald-300">@(Options.Sort == UpgradeSort.Best ? "The best I found" : "Best for the price")</span>
+                            }
+                            <button type="button" class="grow flex gap-3 text-left" @onclick="() => Open(offer)">
+                                <ItemTile UniqueName="@(offer.Item?.IsUnique == true ? offer.Item.Name : null)" BaseType="@(offer.Result.Item.BaseType ?? offer.Result.Item.TypeLine)" Rarity="Rare" Fallback="BuildStyles.GetSlotIcon(Slot)" Class="w-14 h-16"/>
+                                <span class="grow min-w-0">
+                                    <span class="flex items-start gap-2">
+                                        <span class="grow min-w-0">
+                                            <span class="block truncate font-medium @(offer.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(offer.Item?.Name ?? offer.Result.Item.Name)</span>
+                                            <span class="block truncate text-xs text-stone-400">@offer.Result.Item.BaseType</span>
+                                        </span>
+                                        <span class="shrink-0"><PriceDisplay Value="offer.Result.Listing.Price.Amount" Currency="@offer.Result.Listing.Price.Currency" Small="true"/></span>
                                     </span>
-                                    <span class="shrink-0"><PriceDisplay Value="offer.Result.Listing.Price.Amount" Currency="@offer.Result.Listing.Price.Currency" Small="true"/></span>
-                                </span>
-                                @if (offer.Verdict is { } verdict)
-                                {
-                                    <span class="block text-sm @(verdict.IsUpgrade == true ? "text-emerald-300" : "text-stone-400")">@verdict.Score% of what you want@(verdict.EquippedScore is { } before ? $", yours {before}%" : "")</span>
-                                    @if (verdict.Differences.Count > 0)
+                                    @if (offer.Item?.IsUnique != true)
                                     {
-                                        <span class="block text-sm text-white">@string.Join(", ", verdict.Differences)</span>
+                                        <span class="block text-sm @(offer.IsBetter == true ? "text-emerald-300" : "text-stone-300")">@offer.Score.ToString("0", CultureInfo.InvariantCulture) points</span>
                                     }
-                                }
-                                <span class="block mt-1 text-xs text-sky-200">
-                                    @foreach (var stat in offer.Item?.Stats ?? [])
+                                    @if (offer.Verdict?.Differences.Count > 0)
                                     {
-                                        <span class="block">@stat</span>
+                                        <span class="block text-sm text-white">@string.Join(", ", offer.Verdict.Differences)</span>
                                     }
+                                    <span class="block mt-1 text-xs text-sky-200">
+                                        @foreach (var stat in offer.Item?.Stats ?? [])
+                                        {
+                                            <span class="block">@stat</span>
+                                        }
+                                    </span>
                                 </span>
-                            </span>
-                        </button>
+                            </button>
+                            @if (Finder.GetBuyUri(offer, Options.Status) is { } buy)
+                            {
+                                <button type="button" class="mt-2 h-11 rounded-md bg-violet-800 text-white text-sm inline-flex items-center justify-center gap-2" @onclick="() => OpenInBrowserAsync(buy)"><Icon Svg="Lucide.ShoppingCart"/> Buy on the trade site</button>
+                            }
+                        </div>
                     }
                 </div>
             }
@@ -103,11 +161,13 @@
 </LayoutMenu>
 
 @inject UpgradeFinder Finder
+@inject UpgradeMemory Memory
+@inject BuildPlace Place
 @inject NavigationManager NavigationManager
 @inject ISettingsService SettingsService
 @inject IBrowserProvider BrowserProvider
+@inject IServiceProvider Services
 @inject IItemTradeService TradeService
-@inject Sidekick.Apis.Poe.Trade.Authentication.IAuthenticationService AuthenticationService
 
 @code {
 
@@ -129,7 +189,25 @@
 
     private bool IsSearching { get; set; }
 
-    private bool IsSignedIn { get; set; } = true;
+    private static readonly (UpgradeSort Sort, string Label)[] Sorts = [(UpgradeSort.Value, "Best for the price"), (UpgradeSort.Best, "Best stats"), (UpgradeSort.Cheapest, "Cheapest")];
+
+    private static readonly (string Status, string Label)[] Sellers = [(PlayerStatusFilterFactory.Securable, "Instant buyout"), (PlayerStatusFilterFactory.Available, "All who are there")];
+
+    /// <summary>
+    /// What the player chose, for each slot.
+    /// </summary>
+    private Dictionary<string, UpgradeOptions> AllOptions { get; set; } = [];
+
+    private UpgradeOptions Options { get; set; } = new();
+
+    private bool IsCustomizing { get; set; }
+
+    private IReadOnlyList<WantedTradeStat> Stats { get; set; } = [];
+
+    /// <summary>
+    /// The offers in the order the player wants.
+    /// </summary>
+    private IReadOnlyList<UpgradeOffer> Offers { get; set; } = [];
 
     private UpgradeResult? Result { get; set; }
 
@@ -139,8 +217,12 @@
     {
         await base.OnInitializedAsync();
 
+        Place.Visit($"/upgrade/{SlotName}");
         var saved = await SettingsService.GetStringAsync(TouchSettingKeys.UpgradeBudget);
         Budget = saved == "any" ? null : int.TryParse(saved, CultureInfo.InvariantCulture, out var amount) ? amount : UsualBudget;
+        AllOptions = await SettingsService.GetObjectAsync<Dictionary<string, UpgradeOptions>>(TouchSettingKeys.UpgradeOptions) ?? [];
+        Options = AllOptions.GetValueOrDefault(SlotName) ?? new UpgradeOptions();
+        Stats = Finder.GetStats(Slot, Options);
         await SearchAsync();
     }
 
@@ -153,14 +235,92 @@
 
     private async Task SearchAsync()
     {
-        IsSearching = true;
-        Result = null;
+        // The order needs no other search.
+        var search = System.Text.Json.JsonSerializer.Serialize(new { Budget, Options.Status, Options.IsWearableNow, Stats, Worn = Worn?.Equipped?.Text });
+        Result = Memory.Find(Slot, search);
         TradeUri = null;
-        StateHasChanged();
-        Result = await Finder.FindAsync(Slot, Budget);
-        IsSignedIn = await AuthenticationService.GetCurrentState() == Sidekick.Apis.Poe.Trade.Authentication.AuthenticationState.Authenticated;
+        if (Result == null)
+        {
+            IsSearching = true;
+            StateHasChanged();
+            Result = await Finder.FindAsync(Slot, Budget, Options);
+            Memory.Keep(Slot, search, Result);
+        }
+
+        Arrange();
         await RunAsync(async () => TradeUri = Result.QueryId is { } query ? await TradeService.GetTradeUri(GameType.Poe2, query) : null);
         IsSearching = false;
+    }
+
+    private void Arrange() => Offers = Result == null ? [] : UpgradeRanker.Sort(Result.Offers.Where(x => !Options.IsBetterOnly || x.IsBetter != false).ToList(), Options.Sort);
+
+    private async Task SortAsync(UpgradeSort sort)
+    {
+        Options.Sort = sort;
+        Arrange();
+        await SaveAsync();
+    }
+
+    private async Task ToggleBetterAsync()
+    {
+        Options.IsBetterOnly = !Options.IsBetterOnly;
+        Arrange();
+        await SaveAsync();
+    }
+
+    /// <summary>
+    /// Changes something the trade site has to be asked for again. That waits until the player is done with all changes.
+    /// </summary>
+    private void Change(Action change)
+    {
+        change();
+        Stats = Finder.GetStats(Slot, Options);
+    }
+
+    private static UpgradeWish Next(UpgradeWish wish) => wish switch
+    {
+        UpgradeWish.Skip => UpgradeWish.Nice,
+        UpgradeWish.Nice => UpgradeWish.Must,
+        _ => UpgradeWish.Skip,
+    };
+
+    private void Step(WantedTradeStat stat, int direction)
+    {
+        var step = Math.Max(1, Math.Round(stat.Usual / 10));
+        Change(() => Options.Minimums[stat.Text] = Math.Max(1, stat.Minimum + (direction * step)));
+    }
+
+    private async Task ApplyAsync()
+    {
+        IsCustomizing = false;
+        await SaveAsync();
+        await SearchAsync();
+    }
+
+    private async Task ResetAsync()
+    {
+        Options = new UpgradeOptions { Sort = Options.Sort };
+        Stats = Finder.GetStats(Slot, Options);
+        await ApplyAsync();
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        AllOptions[SlotName] = Options;
+        await SettingsService.SetAsync(TouchSettingKeys.UpgradeOptions, AllOptions);
+    });
+
+    /// <summary>
+    /// The game would cover the browser, so it makes room first.
+    /// </summary>
+    private async Task OpenInBrowserAsync(Uri uri)
+    {
+        if (Services.GetService<IPlayerScreen>() is { } screen)
+        {
+            await screen.MakeRoomAsync();
+        }
+
+        BrowserProvider.OpenUri(uri);
     }
 
     private void GoBack() => NavigationManager.NavigateTo($"/build/gear/{Slot}");

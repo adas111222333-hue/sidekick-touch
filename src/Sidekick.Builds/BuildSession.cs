@@ -133,6 +133,18 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
         await SaveTickAsync(character, skill.Skill.Name, () => tracker.UpdateAsync(character.Id, x => steps.Aggregate(x, (all, step) => Tick(all, step, isDone))));
     }
 
+    /// <inheritdoc/>
+    public async Task TickSkillSetsAsync(IReadOnlyList<SkillSet> skills, bool isDone)
+    {
+        if (skills.Count == 0) return;
+
+        var character = await GetCharacterAsync(Guide);
+        await SaveTickAsync(character, skills.Count == 1 ? skills[0].Skill.Skill.Name : $"{skills.Count} skills", () => tracker.UpdateAsync(character.Id, x => x with
+        {
+            DoneSteps = skills.Aggregate(x.DoneSteps, (all, skill) => With(all, StepIds.SkillSet(skill.Skill.Skill.GemId ?? skill.Skill.Skill.Name, skill.WeaponSet), isDone)),
+        }));
+    }
+
     private static NextStep GetGemStep(SkillAdvice skill, SupportAdvice? support)
     {
         var id = skill.Skill.GemId ?? skill.Skill.Name;

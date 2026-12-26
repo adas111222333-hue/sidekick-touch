@@ -20,6 +20,11 @@ public interface IItemAdvisor
     /// <param name="stage">The stage to compare with, or null for the current one.</param>
     ItemVerdict Evaluate(string? itemText, BuildGuide guide, CharacterState character, BuildStage? stage = null);
 
+    /// <summary>Looks for stats on an item, however the guide writes them.</summary>
+    /// <param name="wanted">The stats.</param>
+    /// <param name="item">The item.</param>
+    IReadOnlyList<StatMatch> FindStats(IReadOnlyList<WantedStat> wanted, CopiedItem item);
+
     /// <summary>The slots an item can go in, the most likely first. Empty when it can't be worn.</summary>
     /// <param name="item">The item.</param>
     /// <param name="character">The character. Weapon set 3 and the third ring are only listed when it uses them. Can be null.</param>

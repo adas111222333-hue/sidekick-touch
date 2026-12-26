@@ -31,6 +31,7 @@
         }
     </div>
     <div class="space-y-3">
+        <WeaponSetCheck Sets="Advice.WeaponSets" ShowsSkills="true" OnTickSkills="x => RunAsync(() => Session.TickSkillSetsAsync(x.Skills, x.IsDone))"/>
         <SpiritCard Spirit="Advice.Spirit" IsDetailed="true" OnSet="SetSpirit"/>
 
         <BuildCard Title="Attributes" Icon="Lucide.Dumbbell">

@@ -21,6 +21,7 @@ public static class StartupExtensions
         services.TryAddScoped<QuickPriceService>();
         services.TryAddSingleton<RecentItems>();
         services.TryAddTransient<UpgradeFinder>();
+        services.TryAddSingleton<UpgradeMemory>();
 
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
 

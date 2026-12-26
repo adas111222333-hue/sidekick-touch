@@ -25,7 +25,14 @@
     {
         <div class="text-sm text-stone-300 mt-1">@Passive.Passive.Note</div>
     }
-    <div class="text-sm mt-1.5 @Status.Color">@Status.Text</div>
+    @if (Wrong is { } wrong)
+    {
+        <div class="text-sm mt-1.5 text-orange-300">Wrong weapon set: you have it in @BuildStyles.GetSetName(BuildStyles.GetSets(wrong.WeaponSet)), the build @(wrong.WantedSet == 0 ? "takes it with a normal point, for both sets" : $"has it in {BuildStyles.GetSetName(BuildStyles.GetSets(wrong.WantedSet))}").</div>
+    }
+    else
+    {
+        <div class="text-sm mt-1.5 @Status.Color">@Status.Text</div>
+    }
     @if (Node.CostsPoint)
     {
         <button type="button" class="mt-2 w-full h-11 rounded-md @(IsTaken ? "bg-stone-700" : "bg-emerald-800 text-white")" @onclick="() => OnToggle.InvokeAsync(!IsTaken)">
@@ -63,7 +70,13 @@
     [Parameter]
     public EventCallback OnClose { get; set; }
 
-    private int Set => Passive?.Passive.WeaponSet ?? TakenInSet ?? 0;
+    /// <summary>
+    /// What is wrong with its weapon set, or null.
+    /// </summary>
+    [Parameter]
+    public PassiveInWrongSet? Wrong { get; set; }
+
+    private int Set => TakenInSet ?? Passive?.Passive.WeaponSet ?? 0;
 
     private bool IsTaken => TakenInSet != null || Passive?.State is AdviceState.Done or AdviceState.Remove;
 

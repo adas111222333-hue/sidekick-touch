@@ -16,17 +16,12 @@
     {
         <ButtonSecondary Class="shrink-0 whitespace-nowrap" OnClick="CopyShopText"><Icon Svg="Lucide.Search"/> Shop search</ButtonSecondary>
     }
-    <ButtonSecondary Class="shrink-0 whitespace-nowrap" Disabled="IsUpdating" OnClick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</ButtonSecondary>
+    <ButtonSecondary Class="shrink-0 whitespace-nowrap" OnClick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</ButtonSecondary>
     @if (Scanner != null)
     {
         <ButtonPrimary Class="shrink-0 whitespace-nowrap" OnClick="Scanner.Start"><Icon Svg="Lucide.ScanLine"/> Read my gear</ButtonPrimary>
     }
 </div>
-
-@if (IsUpdating || Result != null)
-{
-    <div class="mb-3 rounded-lg p-3 text-sm @(Result is { IsSuccess: false } ? "bg-amber-950 text-amber-100" : "bg-stone-950/60 text-stone-300")">@(IsUpdating ? "Reading your character on Mobalytics..." : Result!.Message)</div>
-}
 
 @if (IsCopied)
 {
@@ -139,7 +134,6 @@
 @inject IServiceProvider ServiceProvider
 @inject IClipboardProvider Clipboard
 @inject ICharacterTracker Tracker
-@inject GuideFollower Follower
 @inject CharacterCodeWatcher Watcher
 @inject NavigationManager NavigationManager
 
@@ -159,15 +153,6 @@
     /// </summary>
     private GearSlot? Opened { get; set; }
 
-    /// <summary>
-    /// The page in the app the character was loaded from, to load its gear again, or null when that was a copied code.
-    /// </summary>
-    private string? Profile => Follower.CanBrowse ? Tracker.Current?.ProfileUrl : null;
-
-    private bool IsUpdating { get; set; }
-
-    private FollowResult? Result { get; set; }
-
     private IGearScanner? Scanner => ServiceProvider.GetService<IGearScanner>();
 
     private bool IsCopied { get; set; }
@@ -184,21 +169,12 @@
     /// </summary>
     private string? ShopText => ShopSearch.Create(Advice.Gear.FurthestBehind.SelectMany(x => Advice.Stage.GetGear(x)).Concat(Advice.Stage.Gear));
 
-    private async Task UpdateAsync()
+    private Task UpdateAsync() => RunAsync(async () =>
     {
-        if (Profile is not { } profile)
-        {
-            // What to do in the browser is on that page, for when the player looks back.
-            NavigationManager.NavigateTo("/build/builds");
-            await Watcher.StartAsync();
-            return;
-        }
-
-        IsUpdating = true;
-        Result = null;
-        await RunAsync(async () => Result = await Follower.LoadCharacterAsync(profile));
-        IsUpdating = false;
-    }
+        // What to do in the browser is on that page, for when the player looks back.
+        NavigationManager.NavigateTo("/build/builds");
+        await Watcher.StartAsync();
+    });
 
     private Task CopyShopText() => RunAsync(async () =>
     {

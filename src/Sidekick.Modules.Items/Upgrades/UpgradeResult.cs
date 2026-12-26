@@ -11,6 +11,11 @@ public sealed record UpgradeResult
     public IReadOnlyList<UpgradeOffer> Offers { get; init; } = [];
 
     /// <summary>
+    /// How good the worn item is, on the same scale as the offers. Null when nothing is worn or known.
+    /// </summary>
+    public double? WornScore { get; init; }
+
+    /// <summary>
     /// How many there are on the trade site.
     /// </summary>
     public int Total { get; init; }
@@ -21,14 +26,14 @@ public sealed record UpgradeResult
     public string? QueryId { get; init; }
 
     /// <summary>
+    /// The search for the best of the budget, to open it in the player's own browser. Null when the trade site can't rate the items.
+    /// </summary>
+    public Uri? BestUri { get; init; }
+
+    /// <summary>
     /// What was looked for, short enough to read.
     /// </summary>
     public IReadOnlyList<string> LookedFor { get; init; } = [];
-
-    /// <summary>
-    /// Whether the trade site sorted by the best stats, and not only by the price. It only does that for players who signed in.
-    /// </summary>
-    public bool IsBestFirst { get; init; }
 
     /// <summary>
     /// Why there is nothing, or null.

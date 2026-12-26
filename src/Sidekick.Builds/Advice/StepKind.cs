@@ -52,4 +52,10 @@ public enum StepKind
 
     /// <summary>Something else that is good to know.</summary>
     Tip,
+
+    /// <summary>Passives or weapons are in the wrong weapon set.</summary>
+    WrongSet,
+
+    /// <summary>Bind skills to their weapon set.</summary>
+    SkillSets,
 }

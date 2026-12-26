@@ -56,6 +56,7 @@
 
 @inject NavigationManager NavigationManager
 @inject SafeJsRuntime JsRuntime
+@inject BuildPlace Place
 
 @code {
 
@@ -84,17 +85,56 @@
 
     private string? shown;
 
+    private DotNetObjectReference<BuildPage>? reference;
+
+    private string Page => $"/build/{Current}";
+
+    protected override void OnParametersSet()
+    {
+        if (Tab != null)
+        {
+            Place.Visit(Page);
+        }
+        else if (Place.Page is { } last)
+        {
+            // The button of the app leads here, and the player goes on where the last look ended.
+            NavigationManager.NavigateTo(last, replace: true);
+        }
+    }
+
+    /// <summary>
+    /// Called by the script when the page was scrolled.
+    /// </summary>
+    [JSInvokable]
+    public void OnScrolled(double top)
+    {
+        if (shown == Current)
+        {
+            Place.SetScroll(Page, top);
+        }
+    }
+
+    public override void Dispose()
+    {
+        reference?.Dispose();
+        base.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
         if (shown == Current) return;
 
-        // Each tab starts at its top, and not where the one before it was left. A step scrolls to its own place.
-        var isOther = shown != null;
+        // Without its advice, the page is too short to scroll.
+        if (Advice == null && Tab is not (null or "builds")) return;
+
+        // Each tab is where it was left. A step scrolls to its own place.
         shown = Current;
-        if (isOther && Target == null)
+        reference ??= DotNetObjectReference.Create(this);
+        if (Target == null)
         {
-            await JsRuntime.InvokeVoidAsync("sidekick.app.scrollToElement", Top, "start");
+            await JsRuntime.InvokeVoidAsync("sidekick.app.followScroll.start", Top, reference, Place.GetScroll(Page));
         }
     }
 

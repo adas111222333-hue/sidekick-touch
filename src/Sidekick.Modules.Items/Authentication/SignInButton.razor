@@ -1,4 +1,5 @@
 @using Sidekick.Apis.Poe.Trade.Authentication
+@using Sidekick.Common.Settings
 @implements IDisposable
 
 @* Whether the trade site knows the player, and a button big enough for a finger to sign in. *@
@@ -7,6 +8,11 @@
     <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-11 px-2 text-sm text-emerald-400" @onclick="SignInAsync">
         <span class="size-2 rounded-full bg-emerald-500"></span> Signed in to Path of Exile
     </button>
+}
+else if (IsBlocked && State != AuthenticationState.InProgress)
+{
+    @* Still there to try it again, but it doesn't look like something is missing. *@
+    <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center h-11 px-2 text-sm text-stone-400" @onclick="SignInAsync">Prices work without signing in</button>
 }
 else
 {
@@ -17,6 +23,7 @@ else
 
 @inject IAuthenticationService AuthenticationService
 @inject ILogger<SignInButton> Logger
+@inject ISettingsService SettingsService
 
 @code {
 
@@ -28,16 +35,23 @@ else
 
     private AuthenticationState State { get; set; }
 
+    /// <summary>
+    /// Whether the last try ended at the security check of the site.
+    /// </summary>
+    private bool IsBlocked { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         AuthenticationService.OnStateChanged += OnStateChanged;
         State = await AuthenticationService.GetCurrentState();
+        IsBlocked = await SettingsService.GetBoolAsync(TouchSettingKeys.SignInIsBlocked);
         await base.OnInitializedAsync();
     }
 
     private void OnStateChanged() => InvokeAsync(async () =>
     {
         State = await AuthenticationService.GetCurrentState();
+        IsBlocked = await SettingsService.GetBoolAsync(TouchSettingKeys.SignInIsBlocked);
         StateHasChanged();
     });
 

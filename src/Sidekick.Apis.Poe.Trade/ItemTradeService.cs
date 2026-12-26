@@ -84,17 +84,7 @@ public class ItemTradeService
 
             var uri = new Uri($"{currentGameLanguage.Language.GetTradeApiBaseUrl(game)}search/{leagueProvider.Current.Id}");
 
-            var request = new QueryRequest()
-            {
-                Query = query,
-            };
-            if (sort != null)
-            {
-                request.Sort.Clear();
-                foreach (var (key, direction) in sort) request.Sort.Add(key, direction);
-            }
-
-            var json = JsonSerializer.Serialize(request, JsonSerializerOptions);
+            var json = GetJson(query, sort);
 
             using var body = new StringContent(json, Encoding.UTF8, "application/json");
             using var httpClient = httpClientFactory.CreateClient(TradeApiHandler.ClientName);
@@ -114,6 +104,31 @@ public class ItemTradeService
         }
 
         throw new ApiErrorException();
+    }
+
+    /// <summary>
+    /// The pages of the trade site for Path of Exile 2 have the game in front of the league, its API doesn't.
+    /// </summary>
+    private static string GetRealm(GameType game) => game == GameType.Poe2 ? "poe2/" : string.Empty;
+
+    private static string GetJson(Query query, Dictionary<string, string>? sort)
+    {
+        var request = new QueryRequest()
+        {
+            Query = query,
+        };
+        if (sort != null)
+        {
+            request.Sort.Clear();
+            foreach (var (key, direction) in sort) request.Sort.Add(key, direction);
+        }
+
+        return JsonSerializer.Serialize(request, JsonSerializerOptions);
+    }
+
+    public Uri GetSearchUri(Query query, GameType game, Dictionary<string, string>? sort = null)
+    {
+        return new Uri($"{currentGameLanguage.Language.GetTradeBaseUrl(game)}search/{GetRealm(game)}{leagueProvider.Current.Id}?q={Uri.EscapeDataString(GetJson(query, sort))}");
     }
 
     public async Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids)
@@ -148,6 +163,6 @@ public class ItemTradeService
     public async Task<Uri> GetTradeUri(GameType game, string queryId)
     {
         var baseUri = new Uri(currentGameLanguage.Language.GetTradeBaseUrl(game) + "search/");
-        return new Uri(baseUri, $"{leagueProvider.Current.Id}/{queryId}");
+        return new Uri(baseUri, $"{GetRealm(game)}{leagueProvider.Current.Id}/{queryId}");
     }
 }

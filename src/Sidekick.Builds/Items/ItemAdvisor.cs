@@ -37,6 +37,9 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
     public CopiedItem? Parse(string? itemText) => parser.Parse(itemText);
 
     /// <inheritdoc/>
+    public IReadOnlyList<StatMatch> FindStats(IReadOnlyList<WantedStat> wanted, CopiedItem item) => ItemScore.Rate(wanted, item, item.RequiredLevel).Stats;
+
+    /// <inheritdoc/>
     public IReadOnlyList<GearSlot> GetSlots(CopiedItem item, CharacterState? character = null) => ItemSlots.Get(item.ItemClass)
         .Where(x => !ItemSlots.IsSpecial(x) || character?.Equipment.ContainsKey(x) == true)
         .ToList();

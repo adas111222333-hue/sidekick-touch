@@ -28,6 +28,8 @@ public static class BuildStyles
         StepKind.Gear => (Lucide.Shirt, "bg-stone-700 text-stone-100"),
         StepKind.Resistance => (Lucide.Shield, "bg-red-900 text-red-200"),
         StepKind.Stage => (Lucide.Flag, "bg-fuchsia-900 text-fuchsia-200"),
+        StepKind.WrongSet => (Lucide.TriangleExclamationPoint, "bg-red-900 text-red-200"),
+        StepKind.SkillSets => (Lucide.Swords, "bg-orange-900 text-orange-200"),
         StepKind.AreaLevel => (Lucide.MapPin, "bg-lime-900 text-lime-200"),
         _ => (Lucide.Lightbulb, "bg-stone-700 text-stone-100"),
     };
@@ -37,8 +39,8 @@ public static class BuildStyles
     /// </summary>
     public static string GetTab(StepKind kind) => kind switch
     {
-        StepKind.SkillGem or StepKind.GemUpgrade or StepKind.SupportGem or StepKind.SpiritGem or StepKind.Spirit or StepKind.Attributes => "gems",
-        StepKind.Passive or StepKind.WeaponSetPassive or StepKind.AscendancyPassive => "tree",
+        StepKind.SkillGem or StepKind.GemUpgrade or StepKind.SupportGem or StepKind.SpiritGem or StepKind.Spirit or StepKind.Attributes or StepKind.SkillSets => "gems",
+        StepKind.Passive or StepKind.WeaponSetPassive or StepKind.AscendancyPassive or StepKind.WrongSet => "tree",
         StepKind.Gear or StepKind.Resistance => "gear",
         StepKind.CampaignReward or StepKind.AscendancyTrial or StepKind.AreaLevel => "campaign",
         _ => "next",

@@ -92,6 +92,7 @@ class PassiveTree {
         const { tree } = this;
         this.states = new Map(data.passives.map(([id, state, set, order]) => [id, { state, set, order }]));
         this.next = data.next ?? [];
+        this.wrong = new Set(data.wrong ?? []);
         const key = `${data.className}|${data.ascendancies.join("|")}`;
         if (key !== this.key) {
             this.key = key;
@@ -157,6 +158,12 @@ class PassiveTree {
             scale: Math.min(maximumScale, Math.max(minimumScale, scale)),
         };
         this.draw();
+
+        // The app opens the tree here again.
+        clearTimeout(this.moved);
+        this.moved = setTimeout(() => {
+            if (!this.isClosed) this.dotNetRef.invokeMethodAsync("OnMoved", this.view.x, this.view.y, this.view.scale).catch(() => {});
+        }, 200);
     }
 
     /* Zooms so that the point under the fingers stays there. */
@@ -569,7 +576,8 @@ class PassiveTree {
     paintMark(context, node, state, grow, scale) {
         const size = (iconSizes[node.kind] ?? 37) * grow;
         context.globalAlpha = 1;
-        const color = state.state === "remove" ? "#e879f9" : state.state === "next" ? "#ffe08a" : state.set > 0 ? setColors[state.set] : null;
+        const isWrong = this.wrong.has(node.id);
+        const color = isWrong ? "#fb923c" : state.state === "remove" ? "#e879f9" : state.state === "next" ? "#ffe08a" : state.set > 0 ? setColors[state.set] : null;
         if (color) {
             context.beginPath();
             context.arc(node.x, node.y, size + 5, 0, Math.PI * 2);
@@ -578,7 +586,7 @@ class PassiveTree {
             context.stroke();
         }
 
-        if (state.state === "remove") {
+        if (isWrong || state.state === "remove") {
             context.beginPath();
             context.moveTo(node.x - size * 0.6, node.y - size * 0.6);
             context.lineTo(node.x + size * 0.6, node.y + size * 0.6);
@@ -702,7 +710,8 @@ const trees = new Map();
 const waiting = new Map();
 
 export default {
-    async open(id, dotNetRef, data, target) {
+    /* "last" is the part that was shown when the tree was open before. */
+    async open(id, dotNetRef, data, target, last) {
         const canvas = document.getElementById(id);
         if (!canvas) return;
 
@@ -719,8 +728,9 @@ export default {
         const view = new PassiveTree(canvas, dotNetRef, tree);
         trees.set(id, view);
         view.update(data);
-        view.show("next", true);
-        if (target) view.select(target, true);
+        if (last) view.setView(last.x, last.y, last.scale);
+        else view.show("next", true);
+        if (target) view.select(target, !last);
     },
     update(id, data) {
         if (waiting.has(id)) waiting.set(id, data);

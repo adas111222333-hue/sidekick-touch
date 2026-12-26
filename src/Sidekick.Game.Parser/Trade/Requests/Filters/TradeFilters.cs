@@ -4,4 +4,9 @@ public class TradeFilters
 {
     public StatFilterValue? Price { get; set; }
     public StatFilterValue? Indexed { get; set; }
+
+    /// <summary>
+    /// The seller.
+    /// </summary>
+    public TextFilterValue? Account { get; set; }
 }

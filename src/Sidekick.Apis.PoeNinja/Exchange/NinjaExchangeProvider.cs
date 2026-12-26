@@ -36,6 +36,24 @@ public class NinjaExchangeProvider(
         return exchanges.Where(x => x != null).Select(x => x!).ToList();
     }
 
+    public async Task<IReadOnlyDictionary<string, decimal>> GetRates(string currency)
+    {
+        var rates = new Dictionary<string, decimal> { [currency] = 1 };
+        var result = await GetExchangeResult("Currency");
+        if (result?.Core is not { Primary: { } primary } core) return rates;
+
+        var rate = 1m;
+        if (primary != currency && !core.Rates.TryGetValue(currency, out rate)) return rates;
+
+        rates[primary] = rate;
+        foreach (var line in result.Lines)
+        {
+            if (line.Id != null && line.Id != currency) rates[line.Id] = line.PrimaryValue * rate;
+        }
+
+        return rates;
+    }
+
     private async Task<NinjaCurrency?> FetchInfo(NinjaExchangeItem? exchange)
     {
         if (exchange == null) return null;

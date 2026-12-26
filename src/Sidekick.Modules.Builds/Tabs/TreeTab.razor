@@ -10,6 +10,7 @@
                 <PassiveInfo Node="selected"
                              Passive="Find(selected.Id)"
                              TakenInSet="@(Taken.TryGetValue(selected.Id, out var set) ? set : null)"
+                             Wrong="@(Advice.WeaponSets.WrongPassives.FirstOrDefault(x => x.Node.Id == selected.Id))"
                              Order="@(Orders.TryGetValue(selected.Id, out var order) ? order : null)"
                              OnToggle="isTaken => Toggle(selected, isTaken)"
                              OnClose="() => Select(null, false)"/>
@@ -49,12 +50,17 @@
             <span class="text-red-400">● set I</span>
             <span class="text-emerald-400">● set II</span>
             <span class="text-fuchsia-400">● refund</span>
+            @if (Advice.WeaponSets.WrongPassives.Count > 0)
+            {
+                <span class="text-orange-400 font-medium">✕ wrong set</span>
+            }
         </div>
     </div>
 
     @if (!IsWide)
     {
         <div class="space-y-3 overflow-y-auto min-h-0">
+            <WeaponSetCheck Sets="Advice.WeaponSets" Selected="Selected" OnSelect="id => Select(id, true)" OnFixed="FixAsync"/>
             <PassiveList Title="Take next" Passives="Advice.Passives.Next" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <PassiveList Title="Weapon set points" Passives="Advice.Passives.NextWeaponSet" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <PassiveList Title="Ascendancy" Passives="Advice.Passives.NextAscendancy" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
@@ -70,6 +76,7 @@
 
 @inject SafeJsRuntime JsRuntime
 @inject IBuildGameData GameData
+@inject BuildPlace Place
 
 @code {
 
@@ -88,12 +95,20 @@
 
     private DotNetObjectReference<TreeTab>? Reference { get; set; }
 
-    private int? Selected { get; set; }
+    private int? Selected
+    {
+        get => Place.Passive;
+        set => Place.Passive = value;
+    }
 
     /// <summary>
     /// True when the tree has all the room, without the list.
     /// </summary>
-    private bool IsWide { get; set; }
+    private bool IsWide
+    {
+        get => Place.IsTreeWide;
+        set => Place.IsTreeWide = value;
+    }
 
     private Dictionary<int, PassiveAdvice> All { get; set; } = [];
 
@@ -143,10 +158,14 @@
 
         var shownClass = GameData.FindClass(Advice.Character.ClassName) ?? GameData.FindClass(Advice.Guide.ClassName);
         var shown = All.Values.Select(x => (x.Node.Id, x.State, Set: x.Passive.WeaponSet))
-            .Concat(Taken.Where(x => !All.ContainsKey(x.Key)).Select(x => (Id: x.Key, State: AdviceState.Done, Set: x.Value)));
+            .Concat(Taken.Where(x => !All.ContainsKey(x.Key)).Select(x => (Id: x.Key, State: AdviceState.Done, Set: x.Value)))
+
+            // What the player really has is what counts for the color, not what the guide wants.
+            .Select(x => x.State == AdviceState.Done && Taken.TryGetValue(x.Id, out var own) ? x with { Set = own } : x);
         Data = new
         {
             ClassName = shownClass?.Name ?? string.Empty,
+            Wrong = Advice.WeaponSets.WrongPassives.Select(x => x.Node.Id).ToArray(),
             StartId = shownClass?.StartNodeId ?? 0,
             Ascendancies,
             Next = passives.Next.Concat(passives.Next.Count == 0 ? passives.NextWeaponSet : []).Take(4).Select(x => x.Node.Id).ToArray(),
@@ -170,7 +189,7 @@
         if (firstRender)
         {
             Reference = DotNetObjectReference.Create(this);
-            await JsRuntime.InvokeVoidAsync($"{Script}.open", Id, Reference, Data, target);
+            await JsRuntime.InvokeVoidAsync($"{Script}.open", Id, Reference, Data, target ?? Selected, target == null ? Place.Tree : null);
             return;
         }
 
@@ -197,6 +216,12 @@
         // The box has its size now, so it can go to its place.
         await JsRuntime.InvokeVoidAsync($"{Script}.select", Id, id, false);
     }
+
+    /// <summary>
+    /// Called by the script when another part of the tree is shown.
+    /// </summary>
+    [JSInvokable]
+    public void OnMoved(double x, double y, double scale) => Place.Tree = new BuildPlace.TreeView(x, y, scale);
 
     private async Task Select(int? id, bool isShown)
     {
@@ -285,6 +310,8 @@
     private PassiveAdvice? Find(int id) => All.GetValueOrDefault(id);
 
     private Task Toggle(PassiveNode node, bool isTaken) => RunAsync(() => Session.TickPassivesAsync([(node.Id, Find(node.Id)?.Passive.WeaponSet ?? 0)], isTaken));
+
+    private Task FixAsync(IReadOnlyList<PassiveInWrongSet> passives) => RunAsync(() => Session.TickPassivesAsync([.. passives.Select(x => (x.Node.Id, x.WantedSet))], true));
 
     private Task TakeAsync(IReadOnlyList<PassiveAdvice> passives) => RunAsync(() => Session.TickPassivesAsync(
         [.. passives.Select(x => (x.Node.Id, x.Passive.WeaponSet))],

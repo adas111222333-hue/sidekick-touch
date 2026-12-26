@@ -97,8 +97,12 @@
                 <div class="mt-3 rounded-lg border border-violet-600 bg-violet-950 p-3">
                     <div class="text-white mb-2">poe.ninja is open in your browser. There:</div>
                     <ol class="list-decimal pl-5 space-y-1 text-sm text-stone-200">
-                        <li>Only the first time: tap <b>Connect</b> and log in to Path of Exile like you always do.</li>
-                        <li>Open your character.</li>
+                        @if (Account == null)
+                        {
+                            <li>Only the first time: tap <b>Connect</b> and log in to Path of Exile like you always do.</li>
+                            <li>Open your character.</li>
+                        }
+                        <li>Tap the update button there if it shows old gear.</li>
                         <li>Tap the copy button at <b>Import code for Path of Building</b>.</li>
                     </ol>
                     <div class="text-sm text-violet-300 mt-2">That's all, I load it as soon as you copied it.</div>
@@ -116,6 +120,18 @@
                           ? $"Last loaded {loaded.LocalDateTime:d MMM HH:mm}."
                           : "Gear, gems and passives at once. Opens poe.ninja in your browser, and you only tap copy there.")
                 </div>
+                @if (Account == null || IsChangingAccount)
+                {
+                    <div class="text-sm text-stone-300 mt-2 mb-1">Your account name, so it opens your character right away:</div>
+                    <div class="flex gap-2">
+                        <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="Name#1234" @bind="AccountText" @bind:event="oninput"/>
+                        <ButtonSecondary Disabled="NinjaPage.Normalize(AccountText) == null" OnClick="SaveAccount">Save</ButtonSecondary>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="h-9 text-sm text-violet-300" @onclick="() => IsChangingAccount = true">Opens @Account on poe.ninja. Change</button>
+                }
             }
             @if (CharacterMessage != null)
             {
@@ -179,6 +195,7 @@
 @inject IGamePlanner Planner
 @inject GuideFollower Follower
 @inject CharacterCodeWatcher Watcher
+@inject Sidekick.Common.Settings.ISettingsService Settings
 @inject IGuideImporter Importer
 
 @code {
@@ -212,13 +229,30 @@
         Library.Changed += OnStatusChanged;
         Watcher.Changed += OnWatcherChanged;
         ShowWatched();
+        await LoadAccount();
         await base.OnInitializedAsync();
     }
 
     private void OnStatusChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
 
-    private void OnWatcherChanged() => InvokeAsync(() =>
+    private string? Account { get; set; }
+
+    private string? AccountText { get; set; }
+
+    private bool IsChangingAccount { get; set; }
+
+    private async Task LoadAccount() => Account = NinjaPage.Normalize(await Settings.GetStringAsync(Sidekick.Common.Settings.TouchSettingKeys.NinjaAccount));
+
+    private Task SaveAccount() => RunAsync(async () =>
     {
+        await Settings.SetAsync(Sidekick.Common.Settings.TouchSettingKeys.NinjaAccount, NinjaPage.Normalize(AccountText));
+        IsChangingAccount = false;
+        await LoadAccount();
+    });
+
+    private void OnWatcherChanged() => InvokeAsync(async () =>
+    {
+        await LoadAccount();
         ShowWatched();
         StateHasChanged();
     });

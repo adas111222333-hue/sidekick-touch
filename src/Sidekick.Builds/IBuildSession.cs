@@ -62,6 +62,11 @@ public interface IBuildSession
     /// <param name="isDone">Whether the character has them.</param>
     Task TickSkillAsync(SkillAdvice skill, bool isDone);
 
+    /// <summary>Ticks that skills are bound to their weapon set in the game.</summary>
+    /// <param name="skills">The skills with their weapon set.</param>
+    /// <param name="isDone">Whether they are bound like that.</param>
+    Task TickSkillSetsAsync(IReadOnlyList<SkillSet> skills, bool isDone);
+
     /// <summary>Changes several passives of the character at once.</summary>
     /// <param name="passives">The numbers of the passives with their weapon set, 0 for all sets.</param>
     /// <param name="isTaken">Whether the character has them.</param>

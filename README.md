@@ -17,7 +17,7 @@
 
 - The price of a rare or magic item shows up by itself: the app picks the stats that make it valuable and looks for items like it, and asks for less when there are none. Change the stats on the left and tap **Search** to look closer, or tap **Price it** to go back. You can turn this off in Settings > Touch.
 - **Checked lately** at the bottom has your last 30 price checks.
-- **Sign in to Path of Exile** at the bottom opens the trade site in the app. The trade site allows bigger searches then, which the upgrade search below uses. The sign-in stays on your device.
+- **Sign in to Path of Exile** at the bottom opens the trade site in the app. The trade site allows bigger searches then. You don't need it: prices and upgrades work without it, and when the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
 
 ### Keyboard
 
@@ -38,12 +38,14 @@ What it knows:
 - **Spirit**: what your build reserves, and when the next spirit reward comes.
 - **Passives**: the whole tree as it looks in the game. Pinch to zoom, drag to move, tap a passive to see what it does, or tap one in the list to fly to it. It shows the next points in order, what you have, weapon set points and refunds. The magnifying glass finds passives by name or stat.
 - **Gear** for both weapon sets, with the stats to look for. Price checks also say if an item is good for your build and better than what you wear.
-- **Upgrades**: tap **Find better** next to a slot in the Gear tab and pick what you want to spend. It looks on the trade site for the stats your build wants there and compares every item with yours.
+- **Upgrades**: tap **Find better** next to a slot in the Gear tab and pick what you want to spend. It looks on the trade site for the stats your build wants there and compares every item with yours, best for the price first. Under **Customize** you choose what counts: skip a stat, nice to have, or a must with the least you want. **Buy on the trade site** opens the item in your own browser.
+- **Weapon sets**: the Tree tab shows passives that are in the wrong weapon set, and whether the right weapons are in each set. The Gems tab lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
+- The build pages open where you left them, also the same part of the passive tree.
 - **Campaign rewards** that are permanent. Those of finished acts count as done until you say that you skipped one.
 - Tap any step to jump to its passive, gem or slot. Ticked the wrong one? **Undo** stays there for a few seconds.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.
 
-**Load your character**: tap **Load my character** in the Builds tab. It opens [poe.ninja](https://poe.ninja/account) in your normal browser.
+**Load your character**: tap **Load my character** in the Builds tab. It opens [poe.ninja](https://poe.ninja/account) in your normal browser. Type in your account name once (or copy a link to your page there), then **Update my character** goes straight to your character. Tap the update button there if it shows old gear, because poe.ninja doesn't let apps do that for you.
 
 1. Only the first time: tap **Connect** and log in to Path of Exile like you always do. Your profile there is public at first, you can change that in its settings.
 2. Open your character and tap the copy button at **Import code for Path of Building**.

@@ -93,6 +93,21 @@ public static class TouchSettingKeys
     public const string UpgradeBudget = "Touch_UpgradeBudget";
 
     /// <summary>
+    /// The name of the player's Path of Exile account like "Name#1234", to open the right page of poe.ninja. Empty when it isn't known.
+    /// </summary>
+    public const string NinjaAccount = "Touch_NinjaAccount";
+
+    /// <summary>
+    /// Whether the security check of the trade site didn't let the browser of the app through, so that signing in there isn't suggested any more.
+    /// </summary>
+    public const string SignInIsBlocked = "Touch_SignInIsBlocked";
+
+    /// <summary>
+    /// What the player chose for the upgrades of each gear slot, as JSON.
+    /// </summary>
+    public const string UpgradeOptions = "Touch_UpgradeOptions";
+
+    /// <summary>
     /// Gets the default values.
     /// </summary>
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
@@ -114,5 +129,7 @@ public static class TouchSettingKeys
         [BuildPanelY] = "0.22",
         [QuickPrice] = true,
         [UpgradeBudget] = "10",
+        [NinjaAccount] = string.Empty,
+        [SignInIsBlocked] = false,
     };
 }

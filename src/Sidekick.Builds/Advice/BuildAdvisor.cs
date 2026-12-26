@@ -21,6 +21,8 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
 
     private readonly ResistancesAdvisor resistances = new(campaign);
 
+    private readonly WeaponSetsAdvisor weaponSets = new(gameData);
+
     private readonly GearAdvisor gear = new();
 
     private readonly CampaignAdvisor checklist = new(campaign);
@@ -37,6 +39,15 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
         var facts = new CharacterFacts(gameData, campaign, items, guide, stage, character);
         var next = GetNextStage(guide, stage);
 
+        // Which set is called 1 makes no difference in the game. So the guide is turned around for those who have it the other way.
+        var isSwapped = weaponSets.IsSwapped(facts);
+        if (isSwapped)
+        {
+            stage = WeaponSetsAdvisor.Swap(stage);
+            next = next == null ? null : WeaponSetsAdvisor.Swap(next);
+            facts = new CharacterFacts(gameData, campaign, items, guide, stage, character);
+        }
+
         var skillsAdvice = skills.GetAdvice(facts);
         var passivesAdvice = passives.GetAdvice(facts, next, options);
         var advice = new BuildAdvice
@@ -52,6 +63,7 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
             Spirit = spirit.GetAdvice(facts, skillsAdvice, passivesAdvice),
             Attributes = attributes.GetAdvice(facts, skillsAdvice, passivesAdvice, options),
             Resistances = resistances.GetAdvice(facts, passivesAdvice),
+            WeaponSets = weaponSets.GetAdvice(facts, skillsAdvice, isSwapped),
             Gear = gear.GetAdvice(facts),
             Campaign = checklist.GetAdvice(facts),
         };

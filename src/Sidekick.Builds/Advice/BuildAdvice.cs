@@ -38,6 +38,9 @@ public sealed record BuildAdvice
     /// <summary>The passives.</summary>
     public required PassivesAdvice Passives { get; init; }
 
+    /// <summary>Whether everything is in the right weapon set.</summary>
+    public required WeaponSetsAdvice WeaponSets { get; init; }
+
     /// <summary>The gear per slot.</summary>
     public required GearAdvice Gear { get; init; }
 

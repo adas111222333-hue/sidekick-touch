@@ -20,6 +20,7 @@ public static class StartupExtensions
         services.AddSidekickModule(typeof(StartupExtensions).Assembly);
         services.AddSidekickBuilds(SidekickPaths.GetDataFilePath("builds"));
         services.AddTransient<GuideFollower>();
+        services.AddSingleton<BuildPlace>();
         services.AddSingleton<CharacterCodeWatcher>();
         services.AddSingleton<GameArtCache>();
         services.AddTransient<IStartupFilter, GameArtStartupFilter>();

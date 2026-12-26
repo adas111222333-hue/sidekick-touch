@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
+using Sidekick.Builds.Characters;
 using Sidekick.Builds.Import;
 using Sidekick.Common.Platform;
+using Sidekick.Common.Settings;
 
 namespace Sidekick.Modules.Builds.Characters;
 
@@ -17,6 +19,8 @@ namespace Sidekick.Modules.Builds.Characters;
 /// <param name="browser">Opens the player's browser.</param>
 /// <param name="importer">Knows what a text is.</param>
 /// <param name="follower">Loads the character.</param>
+/// <param name="tracker">Knows which character is played.</param>
+/// <param name="settings">The settings.</param>
 /// <param name="screens">Makes room for the browser, where that is possible.</param>
 /// <param name="logger">The logger.</param>
 public sealed class CharacterCodeWatcher
@@ -25,6 +29,8 @@ public sealed class CharacterCodeWatcher
     IBrowserProvider browser,
     IGuideImporter importer,
     GuideFollower follower,
+    ICharacterTracker tracker,
+    ISettingsService settings,
     IEnumerable<IPlayerScreen> screens,
     ILogger<CharacterCodeWatcher> logger
 ) : IDisposable
@@ -90,6 +96,7 @@ public sealed class CharacterCodeWatcher
             await clipboard.SetText(before);
         }
 
+        await LearnAccountAsync(before);
         await OpenAsync(page);
         _ = WaitAsync(before, cancellation);
     }
@@ -107,6 +114,8 @@ public sealed class CharacterCodeWatcher
 
         // Links are often copied without the start.
         page = page?.Trim();
+        await LearnAccountAsync(page);
+        page ??= NinjaPage.Get(await settings.GetStringAsync(TouchSettingKeys.NinjaAccount), tracker.Current?.Name, await settings.GetStringAsync(SettingKeys.LeagueId));
         page = page == null || page.Contains("://", StringComparison.Ordinal) ? page : $"https://{page}";
         browser.OpenUri(Uri.TryCreate(page, UriKind.Absolute, out var uri) && importer.Detect(page) == PastedTextKind.NinjaUrl ? uri : new Uri(Site));
     }
@@ -131,6 +140,17 @@ public sealed class CharacterCodeWatcher
 
     private bool IsCode(string? text) => importer.Detect(text) == PastedTextKind.PathOfBuildingCode;
 
+    /// <summary>
+    /// Remembers whose page a link leads to, so that the next time it opens right there.
+    /// </summary>
+    private async Task LearnAccountAsync(string? link)
+    {
+        if (importer.Detect(link) == PastedTextKind.NinjaUrl && NinjaPage.Normalize(link) is { } account)
+        {
+            await settings.SetAsync(TouchSettingKeys.NinjaAccount, account);
+        }
+    }
+
     private async Task WaitAsync(string? before, CancellationTokenSource cancellation)
     {
         try
@@ -148,6 +168,7 @@ public sealed class CharacterCodeWatcher
                 before = text;
                 if (!IsCode(text))
                 {
+                    await LearnAccountAsync(text);
                     continue;
                 }
 

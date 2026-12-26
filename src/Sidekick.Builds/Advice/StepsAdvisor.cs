@@ -20,12 +20,14 @@ internal sealed class StepsAdvisor
         StepKind.Tip,
         StepKind.CampaignReward,
         StepKind.AreaLevel,
+        StepKind.WrongSet,
         StepKind.Attributes,
         StepKind.SkillGem,
         StepKind.AscendancyPassive,
         StepKind.Passive,
         StepKind.AscendancyTrial,
         StepKind.WeaponSetPassive,
+        StepKind.SkillSets,
         StepKind.SupportGem,
         StepKind.SpiritGem,
         StepKind.Spirit,
@@ -48,6 +50,7 @@ internal sealed class StepsAdvisor
         AddSkills(steps, advice, facts, options);
         AddSpirit(steps, advice, facts);
         AddPassives(steps, advice);
+        AddWeaponSets(steps, advice);
         AddAttributes(steps, advice, facts, options);
         AddStage(steps, advice, facts, options);
         AddGear(steps, advice);
@@ -275,6 +278,37 @@ internal sealed class StepsAdvisor
             Detail = next == null ? spirit.Summary : $"Next: +{next.Reward.Values.Spirit} in {next.Reward.AreaName}{(next.Reward.Act > 0 ? $", act {next.Reward.Act}" : "")}. Or on an amulet or body armour.",
             Urgency = StepUrgency.Later,
         });
+    }
+
+    private static void AddWeaponSets(List<NextStep> steps, BuildAdvice advice)
+    {
+        var sets = advice.WeaponSets;
+        if (sets.WrongPassives.Count > 0)
+        {
+            var first = sets.WrongPassives[0];
+            steps.Add(new NextStep
+            {
+                Id = "wrong-set",
+                Kind = StepKind.WrongSet,
+                Title = sets.WrongPassives.Count == 1 ? $"{first.Node.Name} is in the wrong weapon set" : $"{sets.WrongPassives.Count} passives are in the wrong weapon set",
+                Detail = sets.PassivesAreSwapped ? "Those of set I and set II are mixed up." : $"{first.Node.Name} is in set {first.WeaponSet} and belongs {(first.WantedSet == 0 ? "to both, as a normal point" : $"in set {first.WantedSet}")}.",
+                Urgency = StepUrgency.Now,
+                NodeIds = sets.WrongPassives.Select(x => x.Node.Id).Reverse().ToList(),
+            });
+        }
+
+        var open = sets.Skills.Where(x => !x.IsDone && x.Skill.State == AdviceState.Done).ToList();
+        if (open.Count > 0)
+        {
+            steps.Add(new NextStep
+            {
+                Id = "skill-sets",
+                Kind = StepKind.SkillSets,
+                Title = "Check the weapon set of your skills",
+                Detail = string.Join(". ", open.GroupBy(x => x.WeaponSet).Select(x => $"Set {x.Key}: {string.Join(", ", x.Select(skill => skill.Skill.Skill.Name))}")),
+                Urgency = StepUrgency.Soon,
+            });
+        }
     }
 
     private static void AddPassives(List<NextStep> steps, BuildAdvice advice)

@@ -10,14 +10,15 @@
         CanMinimize="True">
     <Grid RowDefinitions="Auto,*">
         <Border Background="#0C0A09" Padding="8">
-            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
                 <Button Name="BackButton" Classes="secondary" Width="52" Height="48" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
                     <Path Data="M15,5 L8,12 L15,19" Stroke="White" StrokeThickness="2.5" StrokeLineCap="Round" StrokeJoin="Round" />
                 </Button>
                 <Button Name="KeyboardButton" Grid.Column="1" Classes="secondary" Width="52" Height="48" HorizontalContentAlignment="Center" VerticalContentAlignment="Center">
                     <Path Data="M4,5 H20 A2,2 0 0 1 22,7 V17 A2,2 0 0 1 20,19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z M6,9 L6.01,9 M10,9 L10.01,9 M14,9 L14.01,9 M18,9 L18.01,9 M8,15 H16" Stroke="White" StrokeThickness="2" StrokeLineCap="Round" />
                 </Button>
-                <TextBlock Name="Hint" Grid.Column="2" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" Foreground="#D6D3D1" />
+                <TextBlock Name="Hint" Grid.Column="2" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3" Foreground="#D6D3D1" />
+                <Button Name="LeaveButton" Grid.Column="3" Classes="primary" Height="48" IsVisible="False" VerticalContentAlignment="Center" />
             </Grid>
         </Border>
         <Grid Name="Grid" Grid.Row="1">
