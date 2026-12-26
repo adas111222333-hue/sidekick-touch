@@ -2,7 +2,7 @@
     var (icon, color) = BuildStyles.GetStep(Step.Kind);
 }
 
-<div class="flex items-center gap-3 rounded-lg p-2 @(Step.IsDone ? "opacity-50" : Step.Urgency == StepUrgency.Now ? "bg-stone-800 border-l-4 border-violet-500" : "bg-stone-800/60 border-l-4 border-stone-700")">
+<div class="flex items-center gap-3 rounded-xl p-2.5 @(Step.IsDone ? "opacity-50" : Step.Urgency == StepUrgency.Now ? "bg-stone-800 border-l-4 border-violet-500" : "bg-stone-800/60 border-l-4 border-stone-700")">
     <button type="button" class="flex items-center gap-3 grow min-w-0 text-left" @onclick="() => OnOpen.InvokeAsync(Step)">
         @if (Step.NodeIds.Count > 0)
         {

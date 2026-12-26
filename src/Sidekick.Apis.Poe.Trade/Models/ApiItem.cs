@@ -103,6 +103,22 @@ public class ApiItem : IJsonOnDeserialized
     [JsonConverter(typeof(StringOrModifierListConverter))]
     public List<ApiItemModifier> ExplicitMods { get; set; } = [];
 
+    [JsonPropertyName("fracturedMods")]
+    [JsonConverter(typeof(StringOrModifierListConverter))]
+    public List<ApiItemModifier> FracturedMods { get; set; } = [];
+
+    [JsonPropertyName("desecratedMods")]
+    [JsonConverter(typeof(StringOrModifierListConverter))]
+    public List<ApiItemModifier> DesecratedMods { get; set; } = [];
+
+    [JsonPropertyName("craftedMods")]
+    [JsonConverter(typeof(StringOrModifierListConverter))]
+    public List<ApiItemModifier> CraftedMods { get; set; } = [];
+
+    [JsonPropertyName("mutatedMods")]
+    [JsonConverter(typeof(StringOrModifierListConverter))]
+    public List<ApiItemModifier> MutatedMods { get; set; } = [];
+
     [JsonPropertyName("veiledMods")]
     [JsonConverter(typeof(StringOrModifierListConverter))]
     public List<ApiItemModifier> VeiledMods { get; set; } = [];

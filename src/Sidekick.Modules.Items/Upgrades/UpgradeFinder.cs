@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Sidekick.Apis.Poe.Trade;
@@ -73,6 +74,30 @@ public sealed partial class UpgradeFinder
     /// A stat far above the usual doesn't make up for everything else.
     /// </summary>
     private const double MostOfOneStat = 1.8;
+
+    /// <summary>
+    /// Stats with such small numbers, like levels of skills, have nothing useful in between.
+    /// </summary>
+    private const double FewLevels = 3;
+
+    private const int MostLevels = 7;
+
+    private const int MostFound = 8;
+
+    /// <summary>
+    /// How much a good roll of a missing resistance counts. Too little of it kills a character faster than anything else.
+    /// </summary>
+    private const double ResistanceWeight = 1.2;
+
+    /// <summary>
+    /// Chaos damage is rarer, and most characters live with little of it.
+    /// </summary>
+    private const double ChaosWeight = 0.6;
+
+    /// <summary>
+    /// Less than this is easy to get somewhere else.
+    /// </summary>
+    private const int SmallGap = 5;
 
     /// <summary>
     /// The damage of a weapon counts as much as this many stats.
@@ -154,6 +179,11 @@ public sealed partial class UpgradeFinder
     /// </summary>
     private static readonly string[] MoreStats = ["+# to maximum Life", "+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance", "+#% to Chaos Resistance", "+# to maximum Mana", "+# to maximum Energy Shield", "+# to Strength", "+# to Dexterity", "+# to Intelligence", "#% increased Rarity of Items found"];
 
+    /// <summary>
+    /// The levels of skills that items can add.
+    /// </summary>
+    private static readonly string[] SkillLevels = ["# to Level of all Melee Skills", "# to Level of all Projectile Skills", "# to Level of all Attack Skills", "# to Level of all Spell Skills", "# to Level of all Minion Skills"];
+
     private static readonly string[] MoreWeaponStats = ["#% increased Physical Damage", "#% increased Attack Speed", "#% increased Cast Speed", "+#% to Critical Hit Chance", "#% increased Spell Damage"];
 
     /// <summary>
@@ -213,11 +243,12 @@ public sealed partial class UpgradeFinder
             var best = isSignedIn ? await FindBestAsync(query) : null;
             var cheapest = await FindCheapestAsync(query, stats);
             var results = await GetOffersAsync(best, cheapest);
-            var offers = await RateAsync(results, stats, itemClass, slot, worn);
+            var offers = await RateAsync(results, stats, itemClass, slot, worn, options);
             return new UpgradeResult
             {
                 Offers = offers.Offers,
                 WornScore = offers.WornScore,
+                IsWornDamageUnknown = worn != null && slot.IsWeapon() && IsDamageUnknown(worn, offers.Offers.Select(x => x.Item?.Numbers.DamagePerSecond ?? 0).DefaultIfEmpty(0).Max()),
                 Total = Math.Max(best?.Total ?? 0, cheapest.Total),
                 QueryId = best?.Id ?? cheapest.Id,
                 LookedFor = stats.Select(x => x.Name).ToList(),
@@ -454,7 +485,7 @@ public sealed partial class UpgradeFinder
         }
     }
 
-    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn)
+    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn, UpgradeOptions options)
     {
         var rates = await GetRatesAsync();
         var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates)).ToList();
@@ -463,20 +494,37 @@ public sealed partial class UpgradeFinder
         // What good damage is depends on the kind of weapon and the level, so the best one here says it.
         var damage = slot.IsWeapon() ? offers.Max(x => x.Item?.Numbers.DamagePerSecond) ?? 0 : 0;
         var possible = stats.Sum(x => x.Weight) + (damage > 0 ? DamageWeight : 0);
-        var wornScore = worn == null ? (double?)null : GetScore(worn);
+        var swap = session.Advice is { } advice ? ResistanceSwap.Create(advice, slot) : null;
+        var resistances = swap == null ? [] : GetResistances(swap.Missing).Where(x => !options.IsSkipped(x.Name)).ToList();
+        if (swap != null)
+        {
+            // They are counted by what the character needs instead, and not by how high they are.
+            foreach (var stat in wanted.Where(x => GetResistance(x.Value.Text) != null).ToList())
+            {
+                wanted.Remove(stat.Key);
+                possible -= stat.Value.Weight;
+            }
+
+            possible += resistances.Sum(x => x.Weight * Math.Min(1, x.Value / x.Usual));
+        }
+
+        possible = Math.Max(1, possible);
+        var wornScore = worn == null || IsDamageUnknown(worn, damage) ? (double?)null : GetScore(worn);
         return (offers.Select(x =>
         {
             var score = x.Item == null ? 0 : GetScore(x.Item);
             return x with
             {
                 Score = score,
+                Resistances = swap,
                 IsBetter = wornScore == null ? null : score > wornScore + ClearDifference,
             };
         }).ToList(), wornScore);
 
         double GetScore(CopiedItem item)
         {
-            var points = items.FindStats([.. wanted.Keys], item).Where(x => x.IsMatch).Sum(x =>
+            // The levels of melee skills and those of fire melee skills have most words in common, but they aren't the same.
+            var points = items.FindStats([.. wanted.Keys], item).Where(x => x.IsMatch && (!IsLevel(x.Wanted.Text) || GetPlain(x.Wanted.Text) == GetPlain(x.ItemText!))).Sum(x =>
             {
                 var stat = wanted[x.Wanted];
                 return stat.Weight * Math.Min(MostOfOneStat, (x.ItemValue ?? stat.Usual) / stat.Usual);
@@ -486,9 +534,62 @@ public sealed partial class UpgradeFinder
                 points += DamageWeight * item.Numbers.DamagePerSecond / damage;
             }
 
-            return 100 * points / possible;
+            if (swap != null)
+            {
+                // Going below what the character has now is worse than not getting better: another item has to make up for it.
+                points += GetResistances(swap.GetUseful(item)).Where(IsCounted).Sum(x => x.Weight * x.Value / x.Usual);
+                points -= GetResistances(swap.GetLoss(item)).Where(IsCounted).Sum(x => x.Weight * x.Value / x.Usual);
+            }
+
+            return Math.Max(0, 100 * points / possible);
         }
+
+        bool IsCounted((string Name, double Value, double Weight, double Usual) resistance) => resistances.Any(x => x.Name == resistance.Name);
     }
+
+    private static bool IsDamageUnknown(CopiedItem worn, double best) => best > 0 && worn.Numbers.DamagePerSecond <= 0;
+
+    private static bool IsLevel(string text) => text.Contains("to Level of", StringComparison.OrdinalIgnoreCase);
+
+    private static string GetPlain(string text) => NumberExpression().Replace(text, "#").Replace("+", string.Empty).Trim().ToLowerInvariant();
+
+    /// <summary>
+    /// Searches all stats of the trade site.
+    /// </summary>
+    /// <param name="search">Words of the stat. A number in front is the least the player wants, like in "+2 melee skills".</param>
+    /// <returns>The texts of the stats, and that number or null.</returns>
+    public (IReadOnlyList<string> Stats, double? Minimum) SearchStats(string search)
+    {
+        var number = SearchedNumberExpression().Match(search);
+        var words = (number.Success ? search[number.Length..] : search).Split([' ', '+', '%', '#'], StringSplitOptions.RemoveEmptyEntries);
+        if (words.Sum(x => x.Length) < 3)
+        {
+            return ([], null);
+        }
+
+        double? minimum = number.Success && double.TryParse(number.Groups[1].Value, CultureInfo.InvariantCulture, out var value) ? value : null;
+        var found = statParser.SearchInvariant(words)
+            .Where(x => x.Text.Contains('#') && !x.Text.Contains('\n') && GetExplicitIds([x]).Count > 0)
+            .Select(x => x.Text)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+
+            // Only levels of skills have such small numbers, and nobody looks for less of something.
+            .OrderBy(x => minimum <= MostLevels && !IsLevel(x))
+            .ThenBy(x => x.Contains("reduced", StringComparison.OrdinalIgnoreCase))
+            .Take(MostFound)
+            .ToList();
+        return (found, minimum);
+    }
+
+    private static (string Name, double Value, double Weight, double Usual)[] GetResistances(ResistanceValues values) =>
+    [
+        .. values.GetAll().Select(x => (x.Name, (double)x.Value, x.Name == "Chaos" ? ChaosWeight : ResistanceWeight, UsualStatValues.Get($"{x.Name} Resistance"))),
+    ];
+
+    /// <summary>
+    /// Gets which resistance a stat gives: "Fire", "Cold", "Lightning", "Chaos" or "Elemental". Null for anything else, also for maximum resistances.
+    /// </summary>
+    private static string? GetResistance(string text) => ResistanceExpression().Match(text) is { Success: true } match ? match.Groups[1].Value : null;
 
     /// <summary>
     /// What currencies are worth. Without that, prices in other currencies can't be compared, but the search still works.
@@ -552,6 +653,7 @@ public sealed partial class UpgradeFinder
             : slot.IsWeapon()
                 ? []
                 : (slot == GearSlot.Boots ? UsualStats.Prepend("#% increased Movement Speed") : UsualStats).Select(x => new WantedStat { Text = x }).ToList();
+        var missing = session.Advice is { } advice ? ResistanceSwap.Create(advice, slot)?.Missing : null;
         var result = new List<WantedTradeStat>();
         foreach (var stat in fromGuide)
         {
@@ -564,17 +666,35 @@ public sealed partial class UpgradeFinder
         foreach (var text in slot switch
                  {
                      GearSlot.Boots => MoreStats.Prepend("#% increased Movement Speed"),
-                     GearSlot.BodyArmour or GearSlot.Amulet => MoreStats.Append("+# to Spirit"),
-                     GearSlot.Gloves => MoreStats.Append("#% increased Attack Speed"),
-                     GearSlot.Offhand1 or GearSlot.Offhand2 or GearSlot.Offhand3 => MoreStats.Concat(MoreWeaponStats),
-                     _ when slot.IsWeapon() => MoreWeaponStats,
+                     GearSlot.BodyArmour => MoreStats.Append("+# to Spirit"),
+                     GearSlot.Amulet => SkillLevels.Concat(MoreStats).Append("+# to Spirit"),
+                     GearSlot.Helmet => SkillLevels.Concat(MoreStats),
+                     GearSlot.Gloves => SkillLevels.Concat(MoreStats).Append("#% increased Attack Speed"),
+                     GearSlot.Offhand1 or GearSlot.Offhand2 or GearSlot.Offhand3 => SkillLevels.Concat(MoreStats).Concat(MoreWeaponStats),
+                     _ when slot.IsWeapon() => SkillLevels.Concat(MoreWeaponStats),
                      _ => MoreStats,
                  })
         {
             Add(text, 1, false);
         }
 
+        // Those the player searched for.
+        foreach (var text in options.Wishes.Keys)
+        {
+            Add(text, 1, false);
+        }
+
         return result;
+
+        // The character knows better than the guide which resistances are missing. Null for everything else.
+        bool? IsNeeded(string text) => missing is not { } gap || slot.IsWeapon() && !fromGuide.Any(x => x.Text == text) ? null : GetResistance(text) switch
+        {
+            "Fire" => gap.Fire > SmallGap,
+            "Cold" => gap.Cold > SmallGap,
+            "Lightning" => gap.Lightning > SmallGap,
+            "Elemental" => Math.Max(gap.Fire, Math.Max(gap.Cold, gap.Lightning)) > SmallGap,
+            _ => null,
+        };
 
         void Add(string text, double importance, bool isFromGuide)
         {
@@ -587,13 +707,13 @@ public sealed partial class UpgradeFinder
 
             // What the player adds is as important as what the guide starts with, or adding it would change nothing.
             var weight = isFromGuide ? importance / (1 + (result.Count * WeightStep)) : importance;
-            var wish = options.Wishes.TryGetValue(text, out var chosen) ? chosen : isFromGuide ? UpgradeWish.Nice : UpgradeWish.Skip;
+            var wish = options.Wishes.TryGetValue(text, out var chosen) ? chosen : IsNeeded(text) ?? isFromGuide ? UpgradeWish.Nice : UpgradeWish.Skip;
             if (wish == UpgradeWish.Must)
             {
                 weight = Math.Max(weight, 1);
             }
 
-            var minimum = options.Minimums.TryGetValue(text, out var least) ? least : Math.Max(1, Math.Floor(usual * UsualShare));
+            var minimum = options.Minimums.TryGetValue(text, out var least) ? least : usual <= FewLevels ? usual : Math.Max(1, Math.Floor(usual * UsualShare));
             result.Add(new WantedTradeStat(text, StatName.Get(NumberExpression().Replace(text, "#")), ids, usual, weight, wish, minimum, isFromGuide));
         }
     }
@@ -616,6 +736,12 @@ public sealed partial class UpgradeFinder
             .Distinct()
             .ToList();
     }
+
+    [GeneratedRegex(@"^\s*\+?\s*(\d+(?:\.\d+)?)\s*%?")]
+    private static partial Regex SearchedNumberExpression();
+
+    [GeneratedRegex(@"^\+?[^a-z]*to (?:all )?(Fire|Cold|Lightning|Chaos|Elemental) Resistances?$", RegexOptions.IgnoreCase)]
+    private static partial Regex ResistanceExpression();
 
     [GeneratedRegex(@"#|\([\d.]+\s*[-–]\s*[\d.]+\)|\d+(\.\d+)?")]
     private static partial Regex NumberExpression();

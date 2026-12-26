@@ -48,8 +48,20 @@ internal static class TradeItemText
         AddSection(GetStats(item.EnchantMods, " (enchant)"));
         AddSection(GetStats(item.RuneMods, " (rune)"));
         AddSection(GetStats(item.ImplicitMods, " (implicit)"));
-        AddSection(item.Identified ? GetStats(item.ExplicitMods, string.Empty) : ["Unidentified"]);
-        AddSection(item.Corrupted ? ["Corrupted"] : []);
+        AddSection(item.GrantedSkills.SelectMany(GetProperty).Select(x => x.StartsWith("Grants Skill", StringComparison.Ordinal) ? x : $"Grants Skill: {x}"));
+        AddSection(item.Identified
+                       ?
+                       [
+                           .. GetStats(item.FracturedMods, " (fractured)"),
+                           .. GetStats(item.ExplicitMods, string.Empty),
+                           .. GetStats(item.MutatedMods, string.Empty),
+                           .. GetStats(item.CraftedMods, " (crafted)"),
+                           .. GetStats(item.DesecratedMods, " (desecrated)"),
+                       ]
+                       : ["Unidentified"]);
+        AddSection(item.TwiceCorrupted ? ["Twice Corrupted"] : item.Corrupted ? ["Corrupted"] : []);
+        AddSection(item.Sanctified ? ["Sanctified"] : []);
+        AddSection(item.Mirrored ? ["Mirrored"] : []);
         return text.ToString().TrimEnd();
 
         void AddSection(IEnumerable<string> lines)
@@ -66,7 +78,7 @@ internal static class TradeItemText
     /// Gets the stats of an item as text.
     /// </summary>
     /// <param name="item">The item.</param>
-    public static IEnumerable<string> GetStats(ApiItem item) => GetStats([.. item.ImplicitMods, .. item.ExplicitMods], string.Empty);
+    public static IEnumerable<string> GetStats(ApiItem item) => GetStats([.. item.ImplicitMods, .. item.FracturedMods, .. item.ExplicitMods, .. item.MutatedMods, .. item.CraftedMods, .. item.DesecratedMods], string.Empty);
 
     private static IEnumerable<string> GetStats(IEnumerable<ApiItemModifier> modifiers, string ending) => modifiers
         .Select(x => x.Description?.RemoveSquareBrackets())

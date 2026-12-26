@@ -1,25 +1,30 @@
 @inherits BuildComponent
 @using Microsoft.Extensions.DependencyInjection
 
-<div class="flex items-center gap-3 mb-3 rounded-lg bg-stone-950/60 p-3">
-    <div class="grow text-sm text-stone-300">
+<div class="flex items-center gap-2 mb-3">
+    <div class="grow min-w-0 text-sm">
         @if (Advice.Gear.NoGearKnown)
         {
-            <span>Show me what you wear and I can tell which slot needs an upgrade first, and compare every item you price check with it.</span>
+            <span class="text-stone-300">Show me what you wear and I can tell which slot needs an upgrade first.</span>
         }
-        else
+        else if (Advice.Resistances.IsKnown)
         {
-            <span>Furthest behind: @string.Join(", ", Advice.Gear.FurthestBehind.Take(3).Select(x => x.GetName()))</span>
+            <div class="segments justify-around text-center py-1.5!">
+                @foreach (var (name, value) in Advice.Resistances.WithSet1.GetAll())
+                {
+                    <span class="leading-tight"><span class="block text-lg @(value >= Advice.Resistances.Limit ? "text-emerald-400" : name == "Chaos" && value >= 0 ? "text-stone-200" : "text-orange-300")">@value%</span><span class="block text-xs text-stone-400">@name</span></span>
+                }
+            </div>
         }
     </div>
     @if (ShopText != null)
     {
-        <ButtonSecondary Class="shrink-0 whitespace-nowrap" OnClick="CopyShopText"><Icon Svg="Lucide.Search"/> Shop search</ButtonSecondary>
+        <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="CopyShopText"><Icon Svg="Lucide.Search"/> Shop search</button>
     }
-    <ButtonSecondary Class="shrink-0 whitespace-nowrap" OnClick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</ButtonSecondary>
+    <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</button>
     @if (Scanner != null)
     {
-        <ButtonPrimary Class="shrink-0 whitespace-nowrap" OnClick="Scanner.Start"><Icon Svg="Lucide.ScanLine"/> Read my gear</ButtonPrimary>
+        <button type="button" class="shrink-0 h-12 px-4 rounded-xl bg-violet-700 text-white text-sm inline-flex items-center gap-2" @onclick="Scanner.Start"><Icon Svg="Lucide.ScanLine"/> Read my gear</button>
     }
 </div>
 
@@ -34,80 +39,67 @@
 <div class="grid grid-cols-2 gap-3">
     @foreach (var slot in Advice.Gear.Slots)
     {
-        <Spotlight IsOn="slot.Slot == Target">
-        <div class="h-full rounded-lg bg-stone-800 p-3">
-            <div class="flex items-center gap-2">
-                <span class="font-caps text-white">@slot.Slot.GetName()</span>
-                <span class="grow"></span>
+        var worn = slot.Equipped;
+        <Spotlight IsOn="slot.Slot == Target" @key="slot.Slot">
+        <div class="h-full rounded-xl bg-stone-800 border border-stone-700/60 overflow-hidden">
+            <div class="h-1 bg-stone-950"><div class="h-full @GetBar(slot.Score)" style="width: @(slot.Score ?? 0)%"></div></div>
+            <div class="flex items-center gap-3 p-3">
+                <button type="button" class="flex items-center gap-3 grow min-w-0 text-left" disabled="@(worn == null)" @onclick="() => Opened = Opened == slot.Slot ? null : slot.Slot">
+                    <ItemTile UniqueName="@(worn?.IsUnique == true ? worn.Name : null)" BaseType="@worn?.BaseType" Rarity="@worn?.Rarity" Fallback="BuildStyles.GetSlotIcon(slot.Slot)" Class="w-14 h-16"/>
+                    <span class="grow min-w-0 leading-snug">
+                        <span class="flex items-center gap-1.5 text-xs text-stone-400">@slot.Slot.GetName()@(slot.Score is { } score ? $" · {score}%" : "")@if (worn != null) {<Icon Svg="@(Opened == slot.Slot ? Lucide.ChevronUp : Lucide.ChevronDown)" Size="UiIconSize.Small"/>}</span>
+                        <span class="block truncate @(worn == null ? "text-stone-500" : GetColor(worn))">@(worn?.Name ?? "Not read yet")</span>
+                        <span class="block text-sm text-stone-400">@slot.Summary</span>
+                    </span>
+                </button>
                 @if (!slot.Slot.IsFlaskOrCharm())
                 {
-                    <button type="button" class="h-11 px-3 -my-2 rounded-md bg-stone-700 text-sm inline-flex items-center gap-1.5" @onclick="@(() => NavigationManager.NavigateTo($"/upgrade/{slot.Slot}"))"><Icon Svg="Lucide.Search"/> Find better</button>
-                }
-                @if (slot.Score is { } score)
-                {
-                    <span class="text-sm @(score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-300" : "text-red-400")">@score%</span>
+                    <button type="button" class="shrink-0 h-12 px-3 rounded-xl text-sm inline-flex items-center gap-1.5 @(slot.Score is null or < 70 ? "bg-violet-700 text-white" : "bg-stone-700")" @onclick="@(() => NavigationManager.NavigateTo($"/upgrade/{slot.Slot}"))"><Icon Svg="Lucide.Search"/> Find better</button>
                 }
             </div>
+            @if (Opened == slot.Slot && worn != null)
+            {
+                <div class="page-in mx-3 mb-3 px-3 py-1 rounded-lg bg-stone-950/60"><ItemDetails Item="worn"/></div>
+            }
             @foreach (var wanted in slot.Wanted)
             {
-                <div class="mt-1 flex gap-3">
-                    <ItemTile UniqueName="@wanted.UniqueName" BaseType="@wanted.BaseType" Rarity="Rare" Fallback="BuildStyles.GetSlotIcon(slot.Slot)"/>
+                <div class="flex items-start gap-3 px-3 py-2 bg-stone-950/40">
+                    @if (wanted.UniqueName != null)
+                    {
+                        <ItemTile UniqueName="@wanted.UniqueName" BaseType="@wanted.BaseType" Rarity="Rare" Fallback="BuildStyles.GetSlotIcon(slot.Slot)" Class="w-10 h-11"/>
+                    }
                     <div class="min-w-0 grow">
-                    <span class="@(wanted.UniqueName != null ? "text-orange-400" : "text-yellow-200") font-medium">@wanted.GetTitle()</span>
-                    @if (wanted.FromLevel is { } level && level > Advice.Character.Level)
-                    {
-                        <span class="text-xs text-stone-400">from level @level</span>
-                    }
-                    <div class="flex flex-wrap gap-1 mt-1">
-                        @foreach (var stat in wanted.Stats)
+                        <div class="text-sm"><span class="text-stone-400">Build:</span> <span class="@(wanted.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@wanted.GetTitle()</span>
+                            @if (wanted.FromLevel is { } level && level > Advice.Character.Level)
+                            {
+                                <span class="text-xs text-stone-400">from level @level</span>
+                            }
+                        </div>
+                        @if (wanted.Stats.Count > 0)
                         {
-                            var isMissing = slot.Missing.Contains(stat.Text);
-                            <span class="px-2 py-0.5 rounded text-xs @(slot.Equipped == null ? "bg-stone-700" : isMissing ? "bg-red-950 text-red-200" : "bg-emerald-950 text-emerald-200")">@StatName.Get(stat.Text)</span>
+                            <div class="flex flex-wrap gap-1 mt-1">
+                                @foreach (var stat in wanted.Stats)
+                                {
+                                    var isMissing = slot.Missing.Contains(stat.Text);
+                                    <span class="px-2 py-0.5 rounded-md text-xs @(worn == null ? "bg-stone-700" : isMissing ? "bg-red-950 text-red-200" : "bg-emerald-950 text-emerald-200")">@StatName.Get(stat.Text)</span>
+                                }
+                            </div>
                         }
-                    </div>
-                    @if (wanted.Runes.Count > 0)
-                    {
-                        <div class="text-xs text-stone-400 mt-1">Runes: @string.Join(", ", wanted.Runes)</div>
-                    }
-                    @if (wanted.Anointment != null)
-                    {
-                        <div class="text-xs text-stone-400 mt-1">Anoint: @wanted.Anointment</div>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(wanted.Note))
-                    {
-                        <div class="text-sm text-stone-300 mt-1 whitespace-pre-line">@wanted.Note</div>
-                    }
+                        @if (wanted.Runes.Count > 0)
+                        {
+                            <div class="text-xs text-stone-400 mt-1">Runes: @string.Join(", ", wanted.Runes)</div>
+                        }
+                        @if (wanted.Anointment != null)
+                        {
+                            <div class="text-xs text-stone-400 mt-1">Anoint: @wanted.Anointment</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(wanted.Note))
+                        {
+                            <div class="text-sm text-stone-300 mt-1 whitespace-pre-line">@wanted.Note</div>
+                        }
                     </div>
                 </div>
             }
-            <div class="flex items-center gap-3 text-sm text-stone-400 mt-2 pt-2 border-t border-stone-700">
-                @if (slot.Equipped is { } worn)
-                {
-                    <ItemTile UniqueName="@(worn.IsUnique ? worn.Name : null)" BaseType="@worn.BaseType" Rarity="@worn.Rarity" Fallback="BuildStyles.GetSlotIcon(slot.Slot)" Class="w-16 h-14"/>
-                    <button type="button" class="grow min-w-0 min-h-14 text-left" @onclick="() => Opened = Opened == slot.Slot ? null : slot.Slot">
-                        <div>You wear: <span class="@GetColor(worn)">@worn.Name</span></div>
-                        @if (Opened == slot.Slot)
-                        {
-                            @foreach (var stat in worn.Stats)
-                            {
-                                <div class="text-sky-200">@stat</div>
-                            }
-                            @if (worn.Stats.Count == 0)
-                            {
-                                <div>It has no stats.</div>
-                            }
-                        }
-                        else
-                        {
-                            <div>@slot.Summary</div>
-                        }
-                    </button>
-                }
-                else
-                {
-                    <div>Not read yet@(string.IsNullOrEmpty(slot.Summary) ? "" : $". {slot.Summary}")</div>
-                }
-            </div>
         </div>
         </Spotlight>
     }
@@ -156,6 +148,13 @@
     private IGearScanner? Scanner => ServiceProvider.GetService<IGearScanner>();
 
     private bool IsCopied { get; set; }
+
+    private static string GetBar(int? score) => score switch
+    {
+        >= 70 => "bg-emerald-500",
+        >= 40 => "bg-amber-400",
+        _ => "bg-red-500",
+    };
 
     private static string GetColor(CopiedItem item) => item.IsUnique ? "text-orange-400" : item.Rarity switch
     {

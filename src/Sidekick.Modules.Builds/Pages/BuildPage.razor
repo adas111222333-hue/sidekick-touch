@@ -13,20 +13,20 @@
 
             <CopiedBuild OnFollowed="@(() => Open("next"))"/>
 
-            <div class="sticky top-0 z-10 grid grid-cols-6 gap-1 px-3 py-2 bg-stone-900">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-6">
                 @foreach (var (id, label, icon) in Tabs)
                 {
                     <button type="button"
                             disabled="@(Advice == null && id != "builds")"
                             @onclick="() => Open(id)"
-                            class="flex items-center justify-center gap-2 h-11 rounded-md font-caps text-base transition-colors disabled:opacity-40 @(id == Current ? "bg-violet-700 text-white" : "bg-stone-800 hover:enabled:bg-stone-700")">
+                            class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-base disabled:opacity-40 @(id == Current ? "is-on" : "")">
                         <Icon Svg="icon"/>
                         <span>@label</span>
                     </button>
                 }
-            </div>
+            </div></div>
 
-            <div class="grow px-3 pb-3 min-h-0">
+            <div class="page-in grow px-3 pb-3 min-h-0" @key="Current">
                 @if (Advice is { } current && Current != "builds")
                 {
                     @switch (Current)

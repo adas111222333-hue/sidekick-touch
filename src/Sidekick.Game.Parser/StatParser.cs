@@ -90,6 +90,15 @@ public class StatParser
         return InvariantDefinitions.Where(x => string.Equals(x.Text.Replace("+", string.Empty), name, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Searches English stats by words in any order.
+    /// </summary>
+    /// <param name="words">The words. Each one can also be only a part.</param>
+    /// <returns>The stats that have all of them, the shortest first.</returns>
+    public IEnumerable<StatDefinition> SearchInvariant(IReadOnlyList<string> words) => InvariantDefinitions
+        .Where(x => words.All(word => x.Text.Contains(word, StringComparison.OrdinalIgnoreCase)))
+        .OrderBy(x => x.Text.Length);
+
     public void Parse(Item item)
     {
         foreach (var block in item.Text.Blocks)

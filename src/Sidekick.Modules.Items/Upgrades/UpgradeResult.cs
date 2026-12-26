@@ -16,6 +16,11 @@ public sealed record UpgradeResult
     public double? WornScore { get; init; }
 
     /// <summary>
+    /// Whether the worn weapon can't be compared, because the character was loaded from a page that doesn't say its damage.
+    /// </summary>
+    public bool IsWornDamageUnknown { get; init; }
+
+    /// <summary>
     /// How many there are on the trade site.
     /// </summary>
     public int Total { get; init; }

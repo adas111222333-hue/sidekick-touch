@@ -197,7 +197,7 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
     {
         var differences = new (int Value, string Unit, int Weight)[]
         {
-            ((int)Math.Round(item.DamagePerSecond - worn.DamagePerSecond), " damage per second", 3),
+            (item.DamagePerSecond > 0 && worn.DamagePerSecond > 0 ? (int)Math.Round(item.DamagePerSecond - worn.DamagePerSecond) : 0, " damage per second", 3),
             (item.Life - worn.Life, " life", 1),
             (item.Spirit - worn.Spirit, " spirit", 3),
             (item.MovementSpeed - worn.MovementSpeed, "% movement speed", 4),

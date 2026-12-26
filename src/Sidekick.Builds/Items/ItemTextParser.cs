@@ -100,7 +100,7 @@ internal sealed partial class ItemTextParser(BuildGameData gameData)
         return sections.Skip(Math.Max(start, 0) + 1)
             .Where(x => !HelpTexts.Any(help => x[0].StartsWith(help, StringComparison.Ordinal)))
             .SelectMany(x => x)
-            .Where(x => x[0] is not ('{' or '(') && x is not ("Corrupted" or "Mirrored" or "Unidentified" or "Sanctified") && !x.StartsWith("Bonded:", StringComparison.Ordinal))
+            .Where(x => x[0] is not ('{' or '(') && x is not ("Corrupted" or "Twice Corrupted" or "Mirrored" or "Unidentified" or "Sanctified") && !x.StartsWith("Bonded:", StringComparison.Ordinal) && !x.StartsWith("Grants Skill:", StringComparison.Ordinal))
             .Select(x => new StatText(x))
             .Where(x => x.Text.Length > 0)
             .ToList();

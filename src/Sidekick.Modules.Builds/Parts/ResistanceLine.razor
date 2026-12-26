@@ -1,0 +1,27 @@
+@* The resistances of the character with another item, short enough for a list. *@
+<span class="flex flex-wrap items-center gap-x-2 text-xs">
+    <span class="text-stone-300">Your res:</span>
+    @foreach (var (now, after) in Swap.Before.GetAll().Zip(Swap.With(Item).GetAll()))
+    {
+        <span class="whitespace-nowrap @GetColor(now.Value, after.Value, now.Name == "Chaos")">@now.Name @(now.Value == after.Value ? $"{after.Value}%" : $"{now.Value}→{after.Value}%")</span>
+    }
+</span>
+
+@code {
+
+    [Parameter]
+    public required ResistanceSwap Swap { get; set; }
+
+    [Parameter]
+    public CopiedItem? Item { get; set; }
+
+    /// <summary>
+    /// Chaos resistance is rarely at the limit, so it only stands out when it gets better or worse.
+    /// </summary>
+    private string GetColor(int now, int after, bool isChaos) => after >= Swap.Limit ? "text-emerald-400"
+        : after < now ? "text-orange-300"
+        : after > now ? "text-sky-300"
+        : isChaos ? "text-stone-400"
+        : "text-red-300";
+
+}

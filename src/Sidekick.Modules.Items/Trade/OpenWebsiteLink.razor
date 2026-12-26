@@ -24,7 +24,7 @@
 
 @inject IStringLocalizer<TradeResources> Resources
 @inject IItemTradeService ItemTradeService
-@inject IBrowserProvider BrowserProvider
+@inject Sidekick.Modules.Builds.Characters.OutsideBrowser BrowserProvider
 
 @code {
 
@@ -53,7 +53,7 @@
             return;
         }
 
-        BrowserProvider.OpenUri(TradeUri);
+        _ = BrowserProvider.OpenAsync(TradeUri);
     }
 
 }

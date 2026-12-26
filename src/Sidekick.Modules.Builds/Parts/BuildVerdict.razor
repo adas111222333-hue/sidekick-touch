@@ -29,6 +29,14 @@
                 <div class="text-sm mt-1">@(slot.IsUpgrade == true ? "Better" : slot.IsUpgrade == false ? "Not better" : "Similar") than @worn.Name: @string.Join(", ", slot.Differences)</div>
             }
         }
+        @if (!IsWorn && verdict.Best is { } place && Advice is { } advice && ResistanceSwap.Create(advice, place.Slot) is { } swap)
+        {
+            <div class="mt-1.5 px-2 py-1 rounded bg-stone-950/70"><ResistanceLine Swap="swap" Item="verdict.Item"/></div>
+            @if (swap.IsLosing(verdict.Item))
+            {
+                <div class="text-sm mt-1 text-amber-300">You lose resistance you need, so get it somewhere else first.</div>
+            }
+        }
         @foreach (var problem in verdict.Problems)
         {
             <div class="text-sm mt-1 text-amber-300">@problem</div>

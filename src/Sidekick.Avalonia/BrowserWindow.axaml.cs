@@ -263,8 +263,7 @@ public partial class BrowserWindow : BaseWindow
     {
         if (isForTrade)
         {
-            await ServiceProvider.GetRequiredService<IPlayerScreen>().MakeRoomAsync();
-            ServiceProvider.GetRequiredService<IBrowserProvider>().OpenUri(args.Uri);
+            await ServiceProvider.GetRequiredService<OutsideBrowser>().OpenAsync(args.Uri);
         }
 
         Close();

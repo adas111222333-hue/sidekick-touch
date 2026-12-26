@@ -12,21 +12,10 @@
     <ChildContent>
         <AppContainer>
             <AppLogo/>
-            @if (Configuration.Value.ApplicationType.SupportsKeybinds())
-            {
-                <div class="mx-auto text-center">
-                    <TouchTip/>
-                    <TextBase>
-                        <TextWithKeybinds Format="@Resources.Price_Check_Tip" Keybind="@KeyOpenPriceCheck"/>
-                    </TextBase>
-                    <TextBase Class="my-3">
-                        <TextWithKeybinds Format="@Resources.Close_Overlay_Tip" Keybind="@KeyClose"/>
-                    </TextBase>
-                    <TextCaption>@Resources.Close_Notification</TextCaption>
-                </div>
+            <div class="mx-auto text-center"><TouchTip/></div>
 
-                <LayoutDivider/>
-            }
+            @* What was checked lately is what a player looks for here. Typing in an item is for the rare case. *@
+            <RecentItemList/>
 
             <FormFieldset Legend="@Resources.Item_Box_Legend">
                 <TextBase Class="mb-1">
@@ -38,7 +27,14 @@
                 </div>
             </FormFieldset>
 
-            <RecentItemList/>
+            @if (Configuration.Value.ApplicationType.SupportsKeybinds())
+            {
+                <div class="mx-auto text-center text-sm">
+                    <TextWithKeybinds Format="@Resources.Price_Check_Tip" Keybind="@KeyOpenPriceCheck"/>
+                    <TextWithKeybinds Format="@Resources.Close_Overlay_Tip" Keybind="@KeyClose"/>
+                    <TextCaption>@Resources.Close_Notification</TextCaption>
+                </div>
+            }
         </AppContainer>
     </ChildContent>
 </LayoutMenu>

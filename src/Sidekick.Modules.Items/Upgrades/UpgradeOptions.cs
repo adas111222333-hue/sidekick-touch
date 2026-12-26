@@ -28,6 +28,11 @@ public sealed class UpgradeOptions
     public bool IsBetterOnly { get; set; } = true;
 
     /// <summary>
+    /// Whether items are left out that take a resistance below the limit.
+    /// </summary>
+    public bool IsKeepingResistances { get; set; }
+
+    /// <summary>
     /// The stats with another wish than usual, by their text.
     /// </summary>
     public Dictionary<string, UpgradeWish> Wishes { get; set; } = [];
@@ -36,4 +41,10 @@ public sealed class UpgradeOptions
     /// The least number of stats the items must have, by their text.
     /// </summary>
     public Dictionary<string, double> Minimums { get; set; } = [];
+
+    /// <summary>
+    /// Whether the player said that a resistance doesn't matter.
+    /// </summary>
+    /// <param name="resistance">Its name, e.g. "Fire".</param>
+    public bool IsSkipped(string resistance) => Wishes.Any(x => x.Value == UpgradeWish.Skip && x.Key.EndsWith($"to {resistance} Resistance", StringComparison.OrdinalIgnoreCase));
 }

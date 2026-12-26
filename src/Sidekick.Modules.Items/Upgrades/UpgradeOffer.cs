@@ -1,4 +1,5 @@
 using Sidekick.Apis.Poe.Trade.Results;
+using Sidekick.Builds.Advice;
 using Sidekick.Builds.Items;
 
 namespace Sidekick.Modules.Items.Upgrades;
@@ -18,4 +19,9 @@ public sealed record UpgradeOffer(TradeResult Result, string Text, CopiedItem? I
     /// Whether it is better than the worn item, or null when nothing is worn or known.
     /// </summary>
     public bool? IsBetter { get; init; }
+
+    /// <summary>
+    /// The resistances of the character without the worn item, or null when they aren't known.
+    /// </summary>
+    public ResistanceSwap? Resistances { get; init; }
 }

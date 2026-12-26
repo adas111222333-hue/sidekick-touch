@@ -36,13 +36,24 @@ public static class XdgOpen
             return;
         }
 
-        var startInfo = new ProcessStartInfo("xdg-open")
+        using var process = Process.Start(CreateStartInfo("xdg-open", [target]));
+    }
+
+    /// <summary>
+    /// Prepares the start of a program of the desktop, without everything that is only for Sidekick.
+    /// </summary>
+    /// <param name="program">The program.</param>
+    /// <param name="arguments">Its arguments.</param>
+    /// <param name="isRead">Whether its output is read.</param>
+    internal static ProcessStartInfo CreateStartInfo(string program, string[] arguments, bool isRead = false)
+    {
+        var startInfo = new ProcessStartInfo(program, arguments)
         {
             UseShellExecute = false,
+            RedirectStandardOutput = isRead,
             // The AppImage runs from its mount folder, which disappears when Sidekick quits, while the opened program keeps running.
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         };
-        startInfo.ArgumentList.Add(target);
 
         // Avalonia replaces WAYLAND_DISPLAY with a fake value, see WaylandSession. The web host never reads the real one.
         if (WaylandSession.Display != null)
@@ -56,7 +67,7 @@ public static class XdgOpen
             RemoveAppImageVariables(startInfo.Environment, appDir);
         }
 
-        using var process = Process.Start(startInfo);
+        return startInfo;
     }
 
     /// <summary>

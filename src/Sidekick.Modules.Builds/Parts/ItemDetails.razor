@@ -1,0 +1,51 @@
+@* Everything about an item, in the order and the colors of the game. *@
+<span class="block text-xs leading-snug">
+    @foreach (var (section, index) in Sections.Select((x, i) => (x, i)))
+    {
+        <span class="block py-1 @(index > 0 ? "border-t border-stone-600/60" : "")">
+            @foreach (var line in section)
+            {
+                <span class="block @ItemLines.GetColor(line)">@ItemLines.Clean(line)</span>
+                @foreach (var stat in GetPassive(line)?.Stats ?? [])
+                {
+                    <span class="block pl-3 text-amber-100/90">@stat</span>
+                }
+            }
+        </span>
+    }
+</span>
+
+@inject IBuildGameData GameData
+
+@code {
+
+    [Parameter]
+    public required CopiedItem Item { get; set; }
+
+    /// <summary>
+    /// Whether the needed level and attributes are listed, for places that don't show them on their own.
+    /// </summary>
+    [Parameter]
+    public bool ShowsRequirements { get; set; } = true;
+
+    private List<List<string>> Sections { get; set; } = [];
+
+    protected override void OnParametersSet()
+    {
+        // The first part is the name, which is there already.
+        Sections = Item.Text.Split("--------").Skip(1)
+            .Select(x => x.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList())
+            .Where(x => x.Count > 0 && (ShowsRequirements || !x[0].StartsWith("Requirements", StringComparison.Ordinal)))
+            .ToList();
+        if (Item.Numbers.DamagePerSecond > 0 && Sections.Count > 0)
+        {
+            Sections[0].Add($"Damage per second: {Item.Numbers.DamagePerSecond:0}");
+        }
+    }
+
+    /// <summary>
+    /// The passive that an item gives, like an anointed amulet. What it does isn't written on the item.
+    /// </summary>
+    private PassiveNode? GetPassive(string line) => ItemLines.GetPassive(line) is { } name ? GameData.Passives.Values.FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase)) : null;
+
+}

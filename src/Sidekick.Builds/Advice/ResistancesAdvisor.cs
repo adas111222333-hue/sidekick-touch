@@ -20,46 +20,48 @@ internal sealed partial class ResistancesAdvisor(ICampaignData campaign)
     public ResistancesAdvice GetAdvice(CharacterFacts facts, PassivesAdvice passives)
     {
         var penalty = campaign.ResistancePenalties.LastOrDefault(x => x.AfterAct <= facts.ActsDone);
-        int fire = penalty?.ElementalTotal ?? 0, cold = fire, lightning = fire, chaos = penalty?.ChaosTotal ?? 0;
-        foreach (var (_, values, _) in facts.Rewards)
-        {
-            fire += values.FireResistance;
-            cold += values.ColdResistance;
-            lightning += values.LightningResistance;
-            chaos += values.ChaosResistance;
-        }
+        var elemental = penalty?.ElementalTotal ?? 0;
+        var start = new ResistanceValues(elemental, elemental, elemental, penalty?.ChaosTotal ?? 0);
+        foreach (var (_, values, _) in facts.Rewards) start += new ResistanceValues(values.FireResistance, values.ColdResistance, values.LightningResistance, values.ChaosResistance);
 
-        var items = facts.Items.Where(x => !x.Key.IsFlaskOrCharm() && x.Key.GetWeaponSet() is WeaponSets.None or WeaponSets.Set1).Select(x => x.Value.Numbers).ToList();
-        foreach (var item in items)
-        {
-            fire += item.FireResistance;
-            cold += item.ColdResistance;
-            lightning += item.LightningResistance;
-            chaos += item.ChaosResistance;
-        }
-
-        foreach (var match in passives.All.Where(x => x.State == AdviceState.Done && x.Passive.WeaponSet == 0).SelectMany(x => x.Node.Stats).Select(x => ResistanceExpression().Match(x)).Where(x => x.Success))
-        {
-            var amount = CharacterFacts.ToInt(match);
-            var kind = match.Groups[2].Value;
-            if (kind is "Fire" or "all Elemental") fire += amount;
-            if (kind is "Cold" or "all Elemental") cold += amount;
-            if (kind is "Lightning" or "all Elemental") lightning += amount;
-            if (kind is "Chaos") chaos += amount;
-        }
-
-        var isKnown = items.Count >= MinItems;
+        var first = start + GetGear(facts, WeaponSets.Set1) + GetPassives(facts, passives, 1);
+        var second = start + GetGear(facts, WeaponSets.Set2) + GetPassives(facts, passives, 2);
+        var isKnown = facts.Items.Keys.Count(x => !x.IsFlaskOrCharm() && x.GetWeaponSet() is WeaponSets.None or WeaponSets.Set1) >= MinItems;
         return new ResistancesAdvice
         {
             IsKnown = isKnown,
-            Fire = fire,
-            Cold = cold,
-            Lightning = lightning,
-            Chaos = chaos,
+            WithSet1 = first,
+            WithSet2 = second,
             Limit = Limit,
-            Penalty = penalty?.ElementalTotal ?? 0,
-            Summary = isKnown ? GetSummary((fire, "fire"), (cold, "cold"), (lightning, "lightning"), (chaos, "chaos")) : "Read your gear in the Gear tab to see your resistances.",
+            Penalty = elemental,
+            Summary = isKnown ? GetSummary((first.Fire, "fire"), (first.Cold, "cold"), (first.Lightning, "lightning"), (first.Chaos, "chaos")) : "Read your gear in the Gear tab to see your resistances.",
         };
+    }
+
+    private static ResistanceValues GetGear(CharacterFacts facts, WeaponSets set) => facts.Items
+        .Where(x => !x.Key.IsFlaskOrCharm() && (x.Key.GetWeaponSet() == WeaponSets.None || x.Key.GetWeaponSet() == set))
+        .Aggregate(default(ResistanceValues), (sum, x) => sum + ResistanceValues.Of(x.Value));
+
+    /// <summary>What passives give with a weapon set. Those that the guide doesn't have count as well, as long as the character has them.</summary>
+    private static ResistanceValues GetPassives(CharacterFacts facts, PassivesAdvice passives, int set)
+    {
+        var sum = default(ResistanceValues);
+        var taken = passives.All.Where(x => x.State == AdviceState.Done).Concat(passives.ToRefund).DistinctBy(x => x.Node.Id)
+            .Where(x => (facts.Character.Passives.TryGetValue(x.Node.Id, out var own) ? own : x.Passive.WeaponSet) is var used && (used == 0 || used == set));
+        foreach (var match in taken.SelectMany(x => x.Node.Stats).Select(x => ResistanceExpression().Match(x)).Where(x => x.Success))
+        {
+            var amount = CharacterFacts.ToInt(match);
+            sum += match.Groups[2].Value switch
+            {
+                "Fire" => new ResistanceValues(amount, 0, 0, 0),
+                "Cold" => new ResistanceValues(0, amount, 0, 0),
+                "Lightning" => new ResistanceValues(0, 0, amount, 0),
+                "Chaos" => new ResistanceValues(0, 0, 0, amount),
+                _ => new ResistanceValues(amount, amount, amount, 0),
+            };
+        }
+
+        return sum;
     }
 
     private static string GetSummary(params (int Value, string Name)[] resistances)

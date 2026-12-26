@@ -26,7 +26,7 @@ namespace Sidekick.Modules.Builds.Characters;
 public sealed class CharacterCodeWatcher
 (
     IClipboardProvider clipboard,
-    IBrowserProvider browser,
+    OutsideBrowser browser,
     IGuideImporter importer,
     GuideFollower follower,
     ICharacterTracker tracker,
@@ -107,17 +107,12 @@ public sealed class CharacterCodeWatcher
     /// <param name="page">The page to open, or null for the one to connect an account.</param>
     public async Task OpenAsync(string? page = null)
     {
-        if (screen != null)
-        {
-            await screen.MakeRoomAsync();
-        }
-
         // Links are often copied without the start.
         page = page?.Trim();
         await LearnAccountAsync(page);
         page ??= NinjaPage.Get(await settings.GetStringAsync(TouchSettingKeys.NinjaAccount), tracker.Current?.Name, await settings.GetStringAsync(SettingKeys.LeagueId));
         page = page == null || page.Contains("://", StringComparison.Ordinal) ? page : $"https://{page}";
-        browser.OpenUri(Uri.TryCreate(page, UriKind.Absolute, out var uri) && importer.Detect(page) == PastedTextKind.NinjaUrl ? uri : new Uri(Site));
+        await browser.OpenAsync(Uri.TryCreate(page, UriKind.Absolute, out var uri) && importer.Detect(page) == PastedTextKind.NinjaUrl ? uri : new Uri(Site));
     }
 
     /// <summary>

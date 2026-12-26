@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
+using Sidekick.Common.Platform.Linux.Wayland;
 
 namespace Sidekick.Common.Platform.Linux;
 
@@ -17,10 +18,23 @@ public class LinuxBrowserProvider(ILogger<LinuxBrowserProvider> logger) : IBrows
         try
         {
             XdgOpen.Start(uri.AbsoluteUri);
+            _ = RaiseAsync();
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "[Browser] Failed to open URL: {uri}", uri.AbsoluteUri);
+        }
+    }
+
+    private async Task RaiseAsync()
+    {
+        try
+        {
+            await KWinBrowserRaiser.RaiseAsync();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "[Browser] The link is open, but the browser could not be brought to the front.");
         }
     }
 }

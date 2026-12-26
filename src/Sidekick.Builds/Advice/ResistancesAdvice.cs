@@ -8,17 +8,23 @@ public sealed record ResistancesAdvice
     /// <summary>False when too little gear is known to say anything.</summary>
     public bool IsKnown { get; init; }
 
-    /// <summary>Fire resistance in percent, can be over the limit or below zero.</summary>
-    public int Fire { get; init; }
+    /// <summary>All resistances with the first weapon set. They can be over the limit or below zero.</summary>
+    public ResistanceValues WithSet1 { get; init; }
+
+    /// <summary>All resistances with the second weapon set.</summary>
+    public ResistanceValues WithSet2 { get; init; }
+
+    /// <summary>Fire resistance with the first weapon set.</summary>
+    public int Fire => WithSet1.Fire;
 
     /// <summary>Cold resistance.</summary>
-    public int Cold { get; init; }
+    public int Cold => WithSet1.Cold;
 
     /// <summary>Lightning resistance.</summary>
-    public int Lightning { get; init; }
+    public int Lightning => WithSet1.Lightning;
 
     /// <summary>Chaos resistance.</summary>
-    public int Chaos { get; init; }
+    public int Chaos => WithSet1.Chaos;
 
     /// <summary>The normal limit of a resistance.</summary>
     public int Limit { get; init; } = 75;
