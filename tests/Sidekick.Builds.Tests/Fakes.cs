@@ -18,9 +18,14 @@ internal static class Fakes
     public static GuideImporter CreateImporter(Func<string, HttpResponseMessage>? respond = null) => new(
         new WebLoader(new FakeClientFactory(respond ?? (_ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden))), NullLogger<WebLoader>.Instance),
         new MobalyticsParser(GameData, new RewardMatcher(Campaign)),
+        new MobalyticsCharacterParser(GameData),
         new BuildFileParser(GameData),
         new PobParser(GameData),
         new GuideFinisher(GameData, Campaign),
+        new BuildsOptions
+        {
+            DataFolder = Path.Combine(Path.GetTempPath(), "sidekick-builds-tests"),
+        },
         NullLogger<GuideImporter>.Instance);
 
     private sealed class FakeClientFactory(Func<string, HttpResponseMessage> respond) : IHttpClientFactory

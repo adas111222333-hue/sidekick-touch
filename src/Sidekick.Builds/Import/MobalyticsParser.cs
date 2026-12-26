@@ -74,7 +74,8 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
     }
 
     /// <summary>Some browsers return the script's text once more as JSON, in quotes.</summary>
-    private static string Unwrap(string content)
+    /// <param name="content">What the browser returned.</param>
+    internal static string Unwrap(string content)
     {
         if (!content.StartsWith('"')) return content;
 
@@ -88,7 +89,9 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
         }
     }
 
-    private static string? FindState(string html)
+    /// <summary>The data in the HTML of a page, or null.</summary>
+    /// <param name="html">The HTML.</param>
+    internal static string? FindState(string html)
     {
         var start = html.IndexOf("__PRELOADED_STATE__", StringComparison.Ordinal);
         if (start < 0) return null;

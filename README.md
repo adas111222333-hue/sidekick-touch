@@ -35,7 +35,9 @@ What it knows:
 - **Campaign rewards** that are permanent, and those you walked past.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.
 
-The game only lets approved apps read your account, so gear, gems and passives can't load by themselves. Use **Read my gear** and tap what you wear, or paste the Path of Building code of your character (poe.ninja has a button for it).
+**Load your character**: connect your account on [Mobalytics](https://mobalytics.gg/poe-2/top-characters) once ("Add Your Characters"), in any browser. Then copy the link of your character there and open the Build page, or tap **Load my character from Mobalytics** in the Builds tab, pick "All Characters" and search it by name. That gets your gear for both weapon sets, gems, passives, attributes and spirit. Later, **Update** loads it again with one tap. It is as new as Mobalytics has it. Sidekick Touch only reads the page of the character and never sees your password.
+
+Without Mobalytics, use **Read my gear** and tap what you wear, or paste the Path of Building code of your character (poe.ninja has a button for it).
 
 ### Get out of the game
 

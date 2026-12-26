@@ -49,6 +49,7 @@ public static class StartupExtensions
         services.TryAddSingleton<RewardMatcher>();
         services.TryAddSingleton<GuideFinisher>();
         services.TryAddSingleton<MobalyticsParser>();
+        services.TryAddSingleton<MobalyticsCharacterParser>();
         services.TryAddSingleton<BuildFileParser>();
         services.TryAddSingleton<PobParser>();
         services.TryAddSingleton<IGuideImporter, GuideImporter>();

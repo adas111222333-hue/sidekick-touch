@@ -83,6 +83,9 @@ public sealed record CharacterState
     /// <summary>When the last import of the character was, or null.</summary>
     public DateTimeOffset? ImportedAt { get; init; }
 
+    /// <summary>The page the character can be read from again, or null.</summary>
+    public string? ProfileUrl { get; init; }
+
     /// <summary>"Level 12 Duelist", for a label.</summary>
     [JsonIgnore]
     public string Summary => $"Level {Level} {Ascendancy ?? ClassName ?? "character"}";

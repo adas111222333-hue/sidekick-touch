@@ -14,6 +14,9 @@ public enum PastedTextKind
     /// <summary>A link to a Mobalytics build guide.</summary>
     MobalyticsGuideUrl,
 
+    /// <summary>A link to the page of a character on Mobalytics.</summary>
+    MobalyticsCharacterUrl,
+
     /// <summary>Another Mobalytics page, e.g. the list of builds. The in-app browser can open it.</summary>
     MobalyticsOtherUrl,
 

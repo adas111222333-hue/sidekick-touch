@@ -26,7 +26,7 @@ internal sealed class MobalyticsPassives(BuildGameData gameData)
     /// <param name="variant">The variant.</param>
     public void Read(JsonElement variant)
     {
-        var tree = variant.At("passiveTree") ?? default;
+        var tree = variant.At("passiveTree") ?? (variant.At("mainTree") != null ? variant : default);
         var attributes = tree.Items("attributeNodes")
             .Select(x => (Node: gameData.FindPassive(x.Text("nodeSlug")), Attribute: MobalyticsValues.ToAttribute(x.Text("attribute"))))
             .Where(x => x.Node != null)

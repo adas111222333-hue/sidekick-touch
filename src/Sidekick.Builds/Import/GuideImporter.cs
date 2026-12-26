@@ -10,25 +10,39 @@ namespace Sidekick.Builds.Import;
 internal sealed class GuideImporter(
     WebLoader web,
     MobalyticsParser mobalytics,
+    MobalyticsCharacterParser characters,
     BuildFileParser buildFiles,
     PobParser pob,
     GuideFinisher finisher,
+    BuildsOptions options,
     ILogger<GuideImporter> logger) : IGuideImporter
 {
     /// <summary>Files that are bigger are no builds.</summary>
     private const long MaxFileSize = 32 * 1024 * 1024;
 
+    /// <summary>Holds the names in the data of a character's page, when a part of it could not be read.</summary>
+    private const string OutlineFile = "mobalytics-character.txt";
+
     /// <inheritdoc/>
     public string PageScript => MobalyticsPageScript.Text;
 
     /// <inheritdoc/>
+    public string CharacterScript => MobalyticsCharacterScript.Text;
+
+    /// <inheritdoc/>
     public string BrowseUrl => MobalyticsUrl.Browse;
+
+    /// <inheritdoc/>
+    public string BrowseCharactersUrl => MobalyticsUrl.BrowseCharacters;
 
     /// <inheritdoc/>
     public PastedTextKind Detect(string? text) => TextDetector.Detect(text);
 
     /// <inheritdoc/>
     public bool IsGuideUrl(string? url) => MobalyticsUrl.IsGuide(url);
+
+    /// <inheritdoc/>
+    public bool IsCharacterUrl(string? url) => MobalyticsUrl.IsCharacter(url);
 
     /// <inheritdoc/>
     public Task<GuideImportResult> ImportAsync(string text, CancellationToken cancellationToken = default) => GuardAsync(async () =>
@@ -40,6 +54,9 @@ internal sealed class GuideImporter(
 
             case PastedTextKind.MobalyticsPage:
                 return ImportPage("", text);
+
+            case PastedTextKind.MobalyticsCharacterUrl:
+                return Fail(ImportStatus.NotSupported, "This is a character, not a build. If it is yours, load it as your character.", TextDetector.GetUrl(text));
 
             case PastedTextKind.PathOfBuildingUrl:
                 var url = TextDetector.GetUrl(text)!;
@@ -120,12 +137,45 @@ internal sealed class GuideImporter(
     });
 
     /// <inheritdoc/>
+    public CharacterImportResult ImportCharacterPage(string url, string content)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(content)) return FailCharacter(ImportStatus.NoGuideOnPage, "The page isn't loaded yet. Wait a moment, then try again.", url);
+
+            var (character, status, outline) = characters.Parse(url, content);
+            if (outline != null) SaveOutline(outline);
+            if (character == null)
+            {
+                return FailCharacter(status, status switch
+                {
+                    ImportStatus.NeedsReload => "Reload the page once, then try again.",
+                    ImportStatus.NoGuideOnPage => "There is no character on this page. Open the page of your character, wait until it is loaded, then try again.",
+                    _ => "The character on this page could not be read. The site may have changed.",
+                }, url);
+            }
+
+            var message = $"Loaded {character.Name}, level {character.Level} {character.Ascendancy ?? character.ClassName}".TrimEnd();
+            if (character.Updated != null) message += $" (Mobalytics saw it {character.Updated})";
+            if (character.Warnings.Count > 0) message += $". Not found on the page: {string.Join(" and ", character.Warnings)}";
+            return new CharacterImportResult(ImportStatus.Success, character, message + ".", url);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Builds] The character on {Url} could not be read.", url);
+            return FailCharacter(ImportStatus.Failed, "The character on this page could not be read. The site may have changed.", url);
+        }
+    }
+
+    /// <inheritdoc/>
     public async Task<CharacterImportResult> ImportCharacterAsync(string text, CancellationToken cancellationToken = default)
     {
         try
         {
             var kind = Detect(text);
             string? url = null;
+            if (kind == PastedTextKind.MobalyticsCharacterUrl) return await ImportCharacterFromSiteAsync(MobalyticsUrl.NormalizeCharacter(TextDetector.GetUrl(text)!), cancellationToken);
+
             if (kind == PastedTextKind.FilePath)
             {
                 var path = TextDetector.GetPath(text);
@@ -146,7 +196,7 @@ internal sealed class GuideImporter(
             }
 
             if (kind == PastedTextKind.PathOfExile1) return FailCharacter(ImportStatus.NotSupported, "This character is from the first Path of Exile.");
-            if (kind != PastedTextKind.PathOfBuildingCode) return FailCharacter(ImportStatus.NotSupported, "Paste a Path of Building 2 code of your character, or a link to one (pobb.in, poe.ninja/poe2/pob).");
+            if (kind != PastedTextKind.PathOfBuildingCode) return FailCharacter(ImportStatus.NotSupported, "Paste the link of your character on Mobalytics, or a Path of Building 2 code of it (a pobb.in link works too).");
             if (PobCode.Decode(text) is not { } root) return FailCharacter(ImportStatus.Failed, "This code is damaged. Copy it again, all of it.", url);
             if (PobParser.IsFirstGame(root)) return FailCharacter(ImportStatus.NotSupported, "This character is from the first Path of Exile.", url);
 
@@ -157,6 +207,31 @@ internal sealed class GuideImporter(
         {
             logger.LogError(e, "[Builds] A character could not be imported.");
             return FailCharacter(ImportStatus.Failed, "The character could not be read.");
+        }
+    }
+
+    private async Task<CharacterImportResult> ImportCharacterFromSiteAsync(string url, CancellationToken cancellationToken)
+    {
+        var (content, status) = await web.LoadAsync(url, cancellationToken);
+        if (content == null) return FailCharacter(status, status == ImportStatus.NotFound ? "This character isn't on Mobalytics any more, or the link is not complete." : GetSiteMessage(status, url), url);
+
+        // Without a browser, only the data in the page can be read and not what it shows. If something is missing, the browser can do better.
+        var result = ImportCharacterPage(url, content);
+        return result is { IsSuccess: true, Character: { Warnings.Count: 0, Level: > 1 } } ? result : FailCharacter(ImportStatus.NeedsBrowser, GetSiteMessage(ImportStatus.NeedsBrowser, url), url);
+    }
+
+    private void SaveOutline(string outline)
+    {
+        try
+        {
+            Directory.CreateDirectory(options.DataFolder);
+            var path = Path.Combine(options.DataFolder, OutlineFile);
+            File.WriteAllText(path, outline);
+            logger.LogWarning("[Builds] A part of the character's page could not be read. The names in its data are in {Path}.", path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(e, "[Builds] Could not write down what is on the character's page.");
         }
     }
 

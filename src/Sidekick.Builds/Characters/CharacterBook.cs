@@ -174,12 +174,7 @@ internal sealed partial class CharacterBook(IBuildGameData gameData, ICampaignDa
         foreach (var earlier in sessionEvents) (next, _) = Apply(next, earlier);
 
         next = WithLevel(next, line);
-        if (characters.GetValueOrDefault(GetId(PlaceholderName)) is { } placeholder && next.GuideId == null)
-        {
-            next = TakeOver(next, placeholder);
-            characters.Remove(placeholder.Id);
-        }
-
+        next = TakePlaceholder(next);
         Set(next);
         CurrentId = id;
         stateAtLogin = next;
@@ -187,6 +182,16 @@ internal sealed partial class CharacterBook(IBuildGameData gameData, ICampaignDa
         stranger = default;
         DropOldCharacters();
         return CharacterChange.Selected | CharacterChange.Level;
+    }
+
+    /// <summary>Gives a new character the guide and everything else the player set before the app knew any character.</summary>
+    /// <param name="character">The real character.</param>
+    public CharacterState TakePlaceholder(CharacterState character)
+    {
+        if (character.Id == GetId(PlaceholderName) || character.GuideId != null || characters.GetValueOrDefault(GetId(PlaceholderName)) is not { } placeholder) return character;
+
+        characters.Remove(placeholder.Id);
+        return TakeOver(character, placeholder);
     }
 
     /// <summary>What the player set before the log showed the real character belongs to that one.</summary>

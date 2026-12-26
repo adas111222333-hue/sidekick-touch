@@ -1,12 +1,12 @@
 @inherits BuildComponent
 
-@* The quickest way to share a page with Sidekick: copy its link anywhere, then open the build page. *@
+@* The quickest way to share a page with Sidekick: copy its link anywhere, then open the build page. Links to characters work the same way. *@
 @if (Kind != null)
 {
     <div class="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-violet-600 bg-violet-950 p-2 pl-3">
         <Icon Svg="Lucide.ClipboardPaste"/>
         <div class="grow min-w-0">
-            <div class="text-white">@(IsBusy ? "Reading the build..." : Message ?? (IsCode ? "You copied a Path of Building code" : "You copied a link to a build"))</div>
+            <div class="text-white">@(IsBusy ? "Reading it..." : Message ?? (IsCharacter ? "You copied a link to a character" : IsCode ? "You copied a Path of Building code" : "You copied a link to a build"))</div>
             @if (!IsCode)
             {
                 <div class="truncate text-xs text-violet-300">@Text</div>
@@ -14,11 +14,18 @@
         </div>
         @if (Message == null)
         {
-            @if (Kind != PastedTextKind.MobalyticsGuideUrl && Tracker.Current != null)
+            @if (IsCharacter)
             {
-                <ButtonSecondary Disabled="IsBusy" OnClick="LoadCharacter">That's my character</ButtonSecondary>
+                <ButtonPrimary Disabled="IsBusy" OnClick="LoadCharacter">That's my character</ButtonPrimary>
             }
-            <ButtonPrimary Disabled="IsBusy" OnClick="Follow">Follow this build</ButtonPrimary>
+            else
+            {
+                @if (Kind != PastedTextKind.MobalyticsGuideUrl)
+                {
+                    <ButtonSecondary Disabled="IsBusy" OnClick="LoadCharacter">That's my character</ButtonSecondary>
+                }
+                <ButtonPrimary Disabled="IsBusy" OnClick="Follow">Follow this build</ButtonPrimary>
+            }
         }
         <button type="button" class="size-11 shrink-0 flex items-center justify-center text-violet-300" title="Close" @onclick="Dismiss"><Icon Svg="Lucide.X"/></button>
     </div>
@@ -27,7 +34,6 @@
 @inject IClipboardProvider Clipboard
 @inject IGuideImporter Importer
 @inject IBuildLibrary Library
-@inject ICharacterTracker Tracker
 @inject GuideFollower Follower
 
 @code {
@@ -51,6 +57,8 @@
 
     private bool IsBusy { get; set; }
 
+    private bool IsCharacter => Kind == PastedTextKind.MobalyticsCharacterUrl;
+
     private bool IsCode => Kind == PastedTextKind.PathOfBuildingCode;
 
     protected override async Task OnInitializedAsync()
@@ -64,7 +72,7 @@
                 return;
             }
 
-            Kind = Importer.Detect(Text) is var kind and (PastedTextKind.MobalyticsGuideUrl or PastedTextKind.PathOfBuildingUrl or PastedTextKind.PathOfBuildingCode) ? kind : null;
+            Kind = Importer.Detect(Text) is var kind and (PastedTextKind.MobalyticsGuideUrl or PastedTextKind.MobalyticsCharacterUrl or PastedTextKind.PathOfBuildingUrl or PastedTextKind.PathOfBuildingCode) ? kind : null;
         });
     }
 
@@ -80,16 +88,7 @@
         return result?.Message;
     });
 
-    private Task LoadCharacter() => Use(async () =>
-    {
-        var result = await Importer.ImportCharacterAsync(Text!);
-        if (result is { IsSuccess: true, Character: { } snapshot })
-        {
-            await Tracker.ApplySnapshotAsync(Tracker.Current?.Id, snapshot);
-        }
-
-        return result.Message;
-    });
+    private Task LoadCharacter() => Use(async () => (await Follower.LoadCharacterAsync(Text!))?.Message);
 
     private async Task Use(Func<Task<string?>> action)
     {

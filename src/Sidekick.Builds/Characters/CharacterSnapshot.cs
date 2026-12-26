@@ -10,6 +10,12 @@ public sealed record CharacterSnapshot
     /// <summary>The name, or null when the code has none (Path of Building codes don't).</summary>
     public string? Name { get; init; }
 
+    /// <summary>The page it is from, to read it again later, or null.</summary>
+    public string? Url { get; init; }
+
+    /// <summary>How old it is in the words of the site, e.g. "3 days ago", or null.</summary>
+    public string? Updated { get; init; }
+
     /// <summary>The class.</summary>
     public string? ClassName { get; init; }
 

@@ -292,21 +292,26 @@ internal sealed class CharacterTracker(
             if (target == null && snapshot.Name == null && book.Current is { } current && (current.ClassName == null || snapshot.ClassName == null || current.ClassName == snapshot.ClassName)) target = current;
 
             var name = snapshot.Name ?? $"My {snapshot.Ascendancy ?? snapshot.ClassName ?? "character"}";
-            target ??= new CharacterState
+            target ??= book.TakePlaceholder(new CharacterState
             {
                 Id = CharacterBook.GetId(name),
                 Name = name,
-            };
+            });
 
             character = target with
             {
                 ClassName = snapshot.ClassName ?? target.ClassName,
                 Ascendancy = snapshot.Ascendancy ?? target.Ascendancy,
-                Level = Math.Clamp(snapshot.Level, 1, 100),
+
+                // A site can be behind the game, and characters never lose a level. Codes have no name, so they can be another character.
+                Level = Math.Clamp(snapshot.Name != null ? Math.Max(target.Level, snapshot.Level) : snapshot.Level, 1, 100),
+                ProfileUrl = snapshot.Url ?? target.ProfileUrl,
                 Equipment = snapshot.Equipment.Count > 0 ? snapshot.Equipment : target.Equipment,
                 Passives = snapshot.Passives.Count > 0 ? snapshot.Passives : target.Passives,
                 PassivesAreComplete = snapshot.Passives.Count > 0 || target.PassivesAreComplete,
-                Gems = snapshot.Gems.Count > 0 ? snapshot.Gems.Where(x => x.GemId != null).GroupBy(x => x.GemId!).ToDictionary(x => x.Key, x => x.Max(gem => gem.Level)) : target.Gems,
+
+                // Not every site knows the levels. Then what was known before is better than nothing.
+                Gems = snapshot.Gems.Count > 0 ? snapshot.Gems.Where(x => x.GemId != null).GroupBy(x => x.GemId!).ToDictionary(x => x.Key, x => x.Max(gem => gem.Level) is > 0 and var level ? level : target.Gems.GetValueOrDefault(x.Key)) : target.Gems,
                 Attributes = snapshot.Attributes ?? target.Attributes,
                 Spirit = snapshot.Spirit ?? target.Spirit,
                 ImportedAt = DateTimeOffset.Now,

@@ -86,20 +86,39 @@
             }
             <div class="text-sm text-stone-400 mt-2">@(Tracker.Status.Message ?? "Level and zone come from the game by themselves while you play.")</div>
 
-            <details class="mt-2">
-                <summary class="cursor-pointer py-2">Load my gems, gear and passives</summary>
+            @if (Follower.CanBrowse)
+            {
+                <div class="flex gap-2 mt-3">
+                    @if (Tracker.Current?.ProfileUrl is { } profile)
+                    {
+                        <ButtonPrimary Class="grow h-14 text-lg" Disabled="IsBusy" OnClick="() => LoadCharacter(() => Follower.LoadCharacterAsync(profile))"><Icon Svg="Lucide.RefreshCw"/> Update @Tracker.Current.Name</ButtonPrimary>
+                        <ButtonSecondary Class="h-14" Disabled="IsBusy" OnClick="() => LoadCharacter(Follower.BrowseCharacterAsync)">Another one</ButtonSecondary>
+                    }
+                    else
+                    {
+                        <ButtonPrimary Class="w-full h-14 text-lg" Disabled="IsBusy" OnClick="() => LoadCharacter(Follower.BrowseCharacterAsync)"><Icon Svg="Lucide.UserSearch"/> Load my character from Mobalytics</ButtonPrimary>
+                    }
+                </div>
+                <div class="text-sm text-stone-400 mt-1">
+                    @(Tracker.Current is { ProfileUrl: not null, ImportedAt: { } loaded }
+                          ? $"Loaded {loaded.LocalDateTime:d MMM HH:mm}. It is as new as Mobalytics has it."
+                          : "Gear, gems and passives at once. Connect your account on Mobalytics first, then open your character there.")
+                </div>
+            }
+            @if (CharacterMessage != null)
+            {
+                <div class="mt-2 text-sm @(IsCharacterProblem ? "text-amber-300" : "text-emerald-300")">@CharacterMessage</div>
+            }
+
+            <details class="mt-1">
+                <summary class="cursor-pointer py-2">Use a link or a code instead</summary>
                 <div class="text-sm text-stone-300 mb-2">
-                    The game only lets approved apps read your account, so this takes one step from you: open your character on poe.ninja,
-                    copy its Path of Building code, and paste it here. Or just use "Read my gear" in the Gear tab.
+                    The link of your character on Mobalytics, or its Path of Building code (poe.ninja has a button for it).
                 </div>
                 <div class="flex gap-2">
-                    <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="Path of Building code or pobb.in link" @bind="CharacterText" @bind:event="oninput"/>
-                    <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(CharacterText))" OnClick="ImportCharacter">Load</ButtonPrimary>
+                    <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="https://mobalytics.gg/poe-2/profile/..." @bind="CharacterText" @bind:event="oninput"/>
+                    <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(CharacterText))" OnClick="() => LoadCharacter(() => Follower.LoadCharacterAsync(CharacterText!))">Load</ButtonPrimary>
                 </div>
-                @if (CharacterMessage != null)
-                {
-                    <div class="mt-2 text-sm text-amber-300">@CharacterMessage</div>
-                }
             </details>
 
             @if (!Tracker.Status.IsRunning)
@@ -133,7 +152,6 @@
 </div>
 
 @inject IBuildLibrary Library
-@inject IGuideImporter Importer
 @inject ICharacterTracker Tracker
 @inject IGamePlanner Planner
 @inject GuideFollower Follower
@@ -150,6 +168,8 @@
     private string? CharacterText { get; set; }
 
     private string? CharacterMessage { get; set; }
+
+    private bool IsCharacterProblem { get; set; }
 
     private string? LogPath { get; set; }
 
@@ -195,15 +215,23 @@
         }
     });
 
-    private async Task Import(Func<Task<GuideImportResult?>> import)
+    private async Task Import(Func<Task<FollowResult?>> import)
     {
         IsBusy = true;
         Message = null;
-        GuideImportResult? result = null;
+        CharacterMessage = null;
+        FollowResult? result = null;
         await RunAsync(async () => result = await import());
         IsBusy = false;
         if (result == null)
         {
+            return;
+        }
+
+        // Someone who looks for a build can come across the own character.
+        if (result.IsCharacter)
+        {
+            Show(result);
             return;
         }
 
@@ -236,24 +264,35 @@
 
     private Task RemovePlanner() => RunAsync(async () => PlannerMessage = (await Planner.RemoveAsync()).Message);
 
-    private Task ImportCharacter() => RunAsync(async () =>
+    private async Task LoadCharacter(Func<Task<FollowResult?>> load)
     {
         IsBusy = true;
-        try
+        Message = null;
+        CharacterMessage = null;
+        FollowResult? result = null;
+        await RunAsync(async () => result = await load());
+        IsBusy = false;
+        if (result is { IsCharacter: true })
         {
-            var result = await Importer.ImportCharacterAsync(CharacterText!);
-            CharacterMessage = result.Message;
-            if (result is { IsSuccess: true, Character: { } snapshot })
-            {
-                await Tracker.ApplySnapshotAsync(Tracker.Current?.Id, snapshot);
-                CharacterText = null;
-            }
+            Show(result);
         }
-        finally
+        else if (result != null)
         {
-            IsBusy = false;
+            // The browser is the same for both, so a build can be picked there as well.
+            await Import(() => Task.FromResult(result)!);
         }
-    });
+    }
+
+    private void Show(FollowResult result)
+    {
+        IsCharacterProblem = !result.IsSuccess;
+        CharacterMessage = result.Message;
+        if (result.IsSuccess)
+        {
+            Text = null;
+            CharacterText = null;
+        }
+    }
 
     public override void Dispose()
     {

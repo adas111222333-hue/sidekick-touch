@@ -32,6 +32,26 @@ internal sealed class MobalyticsGear(BuildGameData gameData)
 
     private static readonly GearSlot[] OffHands = [GearSlot.Offhand1, GearSlot.Offhand2, GearSlot.Offhand3];
 
+    /// <summary>All filled slots, with what the site has in them.</summary>
+    /// <param name="equipment">The equipment of a variant or a character.</param>
+    public static IEnumerable<(GearSlot Slot, JsonElement Entry)> GetEntries(JsonElement equipment)
+    {
+        var hands = new List<(GearSlot Slot, JsonElement Entry)>();
+        for (var set = 0; set < 3; set++)
+        {
+            if (equipment.At("mainHand", $"set{set + 1}") is { } main) hands.Add((MainHands[set], main));
+            if (equipment.At("offHand", $"set{set + 1}") is { } off) hands.Add((OffHands[set], off));
+        }
+
+        if (hands.Count == 0)
+        {
+            if (equipment.At("mainHand") is { } main) hands.Add((GearSlot.Weapon1, main));
+            if (equipment.At("offHand") is { } off) hands.Add((GearSlot.Offhand1, off));
+        }
+
+        return hands.Concat(Slots.Where(x => equipment.At(x.Name) != null).Select(x => (x.Slot, equipment.At(x.Name)!.Value)));
+    }
+
     /// <summary>Reads all slots.</summary>
     /// <param name="equipment">The equipment of the variant.</param>
     public IReadOnlyList<StageItem> Read(JsonElement equipment)

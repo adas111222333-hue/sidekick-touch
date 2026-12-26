@@ -52,6 +52,41 @@ public sealed class TrackerTests : IDisposable
     }
 
     [Fact]
+    public async Task CharacterOfASite_TakesOverWhatThePlayerSetBefore()
+    {
+        using var tracker = CreateTracker();
+        var placeholder = await tracker.AddAsync("My character", "Ranger", 1);
+        await tracker.UpdateAsync(placeholder.Id, x => x with
+        {
+            GuideId = "guide",
+        });
+
+        var character = await tracker.ApplySnapshotAsync(null, new CharacterSnapshot
+        {
+            Name = "SmukArrows",
+            Url = "https://mobalytics.gg/poe-2/profile/smuk/characters/SmukArrows",
+            Level = 14,
+            Gems = [new SnapshotGem("gem", "Gem", 5, 0, null)],
+        });
+
+        Assert.Equal("guide", character.GuideId);
+        Assert.Equal("SmukArrows", Assert.Single(tracker.Characters).Name);
+
+        // The site is behind the game: it knows an older level, and no levels of gems.
+        await tracker.SetLevelAsync(character.Id, 16);
+        character = await tracker.ApplySnapshotAsync(null, new CharacterSnapshot
+        {
+            Name = "SmukArrows",
+            Level = 15,
+            Gems = [new SnapshotGem("gem", "Gem", 0, 0, null)],
+        });
+
+        Assert.Equal(16, character.Level);
+        Assert.Equal(5, character.Gems["gem"]);
+        Assert.Equal("https://mobalytics.gg/poe-2/profile/smuk/characters/SmukArrows", character.ProfileUrl);
+    }
+
+    [Fact]
     public void HalfLinesWaitForTheirEnd()
     {
         var log = CreateLog();

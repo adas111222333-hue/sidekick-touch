@@ -17,6 +17,7 @@ internal static partial class TextDetector
         if (GetUrl(text) is { } url)
         {
             if (MobalyticsUrl.IsGuide(url)) return PastedTextKind.MobalyticsGuideUrl;
+            if (MobalyticsUrl.IsCharacter(url)) return PastedTextKind.MobalyticsCharacterUrl;
             if (PobCode.GetRawUrl(url) != null) return PastedTextKind.PathOfBuildingUrl;
             if (!MobalyticsUrl.IsSite(url)) return PastedTextKind.UnsupportedUrl;
 

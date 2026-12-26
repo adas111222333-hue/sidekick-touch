@@ -2,18 +2,17 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
-using Sidekick.Builds.Import;
 using Sidekick.Modules.Builds;
 
 namespace Sidekick.Avalonia.Builds;
 
 /// <inheritdoc/>
-public class GuideBrowser(IGuideImporter importer) : IGuideBrowser
+public class GuideBrowser : IGuideBrowser
 {
     /// <inheritdoc/>
-    public async Task<GuideImportResult?> BrowseAsync(string? url = null)
+    public async Task<BrowsedPage?> BrowseAsync(string url, bool readAtOnce = false)
     {
-        var completion = new TaskCompletionSource<GuideImportResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<BrowsedPage?>(TaskCreationOptions.RunContinuationsAsynchronously);
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             foreach (var open in GetWindows().OfType<GuideBrowserWindow>().ToList())
@@ -21,7 +20,7 @@ public class GuideBrowser(IGuideImporter importer) : IGuideBrowser
                 open.Close();
             }
 
-            new GuideBrowserWindow(new Uri(url ?? importer.BrowseUrl), completion).Show();
+            new GuideBrowserWindow(new Uri(url), readAtOnce, completion).Show();
         });
         return await completion.Task;
     }
