@@ -44,7 +44,9 @@
             </div>
             @foreach (var wanted in slot.Wanted)
             {
-                <div class="mt-1">
+                <div class="mt-1 flex gap-3">
+                    <ItemTile UniqueName="@wanted.UniqueName" BaseType="@wanted.BaseType" Rarity="Rare" Fallback="BuildStyles.GetSlotIcon(slot.Slot)"/>
+                    <div class="min-w-0 grow">
                     <span class="@(wanted.UniqueName != null ? "text-orange-400" : "text-yellow-200") font-medium">@wanted.GetTitle()</span>
                     @if (wanted.FromLevel is { } level && level > Advice.Character.Level)
                     {
@@ -69,10 +71,22 @@
                     {
                         <div class="text-sm text-stone-300 mt-1 whitespace-pre-line">@wanted.Note</div>
                     }
+                    </div>
                 </div>
             }
-            <div class="text-sm text-stone-400 mt-2">
-                @(slot.Equipped is { } worn ? $"You wear: {worn.Name}" : "Not read yet")@(string.IsNullOrEmpty(slot.Summary) ? "" : $". {slot.Summary}")
+            <div class="flex items-center gap-3 text-sm text-stone-400 mt-2 pt-2 border-t border-stone-700">
+                @if (slot.Equipped is { } worn)
+                {
+                    <ItemTile UniqueName="@(worn.IsUnique ? worn.Name : null)" BaseType="@worn.BaseType" Rarity="@worn.Rarity" Fallback="BuildStyles.GetSlotIcon(slot.Slot)" Class="w-16 h-14"/>
+                    <div class="min-w-0">
+                        <div>You wear: <span class="@GetColor(worn)">@worn.Name</span></div>
+                        <div>@slot.Summary</div>
+                    </div>
+                }
+                else
+                {
+                    <div>Not read yet@(string.IsNullOrEmpty(slot.Summary) ? "" : $". {slot.Summary}")</div>
+                }
             </div>
         </div>
     }
@@ -84,9 +98,12 @@
         <div class="grid grid-cols-2 gap-2 text-sm">
             @foreach (var jewel in Advice.Stage.Jewels)
             {
-                <div>
-                    <div class="@(jewel.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@(jewel.UniqueName ?? jewel.BaseType ?? "Jewel")</div>
-                    <div class="text-stone-300">@string.Join(", ", jewel.Stats.Select(x => BuildStyles.GetStatName(x.Text)))</div>
+                <div class="flex items-center gap-3">
+                    <ItemTile UniqueName="@jewel.UniqueName" BaseType="@jewel.BaseType" Rarity="Rare" Fallback="Lucide.Diamond" Class="size-12"/>
+                    <div class="min-w-0">
+                        <div class="@(jewel.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@(jewel.UniqueName ?? jewel.BaseType ?? "Jewel")</div>
+                        <div class="text-stone-300">@string.Join(", ", jewel.Stats.Select(x => BuildStyles.GetStatName(x.Text)))</div>
+                    </div>
                 </div>
             }
         </div>
@@ -104,6 +121,13 @@
     private IGearScanner? Scanner => ServiceProvider.GetService<IGearScanner>();
 
     private bool IsCopied { get; set; }
+
+    private static string GetColor(CopiedItem item) => item.IsUnique ? "text-orange-400" : item.Rarity switch
+    {
+        "Rare" => "text-yellow-200",
+        "Magic" => "text-blue-300",
+        _ => "text-stone-200",
+    };
 
     /// <summary>
     /// The slots that need something the most come first, because the search box of the game only takes a short text.

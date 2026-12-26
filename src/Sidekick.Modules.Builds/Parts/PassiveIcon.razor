@@ -1,0 +1,32 @@
+@* The icon of a passive, cut out of the sheet the tree uses. *@
+<span @ref="Element" class="shrink-0 rounded-full bg-black ring-2 @(IsBig ? "size-10 ring-amber-600" : "size-8 ring-stone-600") @Class"></span>
+
+@inject SafeJsRuntime JsRuntime
+
+@code {
+
+    [Parameter]
+    public required int NodeId { get; set; }
+
+    /// <summary>
+    /// True for notables and keystones, which are bigger in the tree too.
+    /// </summary>
+    [Parameter]
+    public bool IsBig { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private ElementReference Element { get; set; }
+
+    private (int Id, bool IsBig)? painted;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (painted == (NodeId, IsBig)) return;
+
+        painted = (NodeId, IsBig);
+        await JsRuntime.InvokeVoidAsync("sidekick.app.passiveTree.paintIcon", Element, NodeId);
+    }
+
+}

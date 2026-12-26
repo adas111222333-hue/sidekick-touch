@@ -12,8 +12,6 @@ namespace Sidekick.Builds.Advice;
 /// </remarks>
 internal sealed class PassivesAdvisor(IBuildGameData gameData)
 {
-    private readonly PassiveGraphBuilder graphs = new(gameData);
-
     /// <summary>Works out the passives.</summary>
     /// <param name="facts">The character.</param>
     /// <param name="next">The stage after this one, for points that are left over.</param>
@@ -95,7 +93,7 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
 
         // Nobody gives a passive back that the next stage takes again.
         var wanted = all.Select(x => x.Passive.NodeId).Concat(next == null ? [] : next.Passives.Concat(next.AscendancyPassives).Select(x => x.NodeId)).ToHashSet();
-        var advice = new PassivesAdvice
+        return new PassivesAdvice
         {
             PointsFromLevels = facts.Level - 1,
             PointsFromRewards = facts.ExtraPoints,
@@ -117,12 +115,6 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
                     WeaponSet = facts.Character.Passives.GetValueOrDefault(x.Id),
                 }, AdviceState.Remove, null))
                 .ToList(),
-        };
-
-        return advice with
-        {
-            Graph = graphs.BuildAround(advice, options.TreeRadius, start),
-            AscendancyGraph = graphs.BuildAscendancy(advice),
         };
 
         // All but the last point are spent, or even that one, when the player ticked a passive that far in the guide.
@@ -149,13 +141,6 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
             return result;
         }
     }
-
-    /// <summary>All passives of any stage with their states, for a view of the whole tree.</summary>
-    /// <param name="facts">The character with the stage to show.</param>
-    public PassiveGraph GetFullGraph(CharacterFacts facts) => graphs.BuildWhole(GetAdvice(facts, null, new AdviceOptions
-    {
-        TreeRadius = 0,
-    }));
 
     /// <summary>The passives of the stage. While leveling, a tree of the author for the level counts instead of the final one.</summary>
     private (List<StagePassive> Shared, Dictionary<int, List<StagePassive>> Sets, List<StagePassive> Ascendancy) GetWanted(CharacterFacts facts)

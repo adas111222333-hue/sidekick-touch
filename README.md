@@ -30,7 +30,7 @@ What it knows:
 - **Your level and area**, from the log file the game writes. The stage of the build changes with it, or pick one yourself.
 - **Gems**: what to cut next, which supports go in, and which weapon set each skill belongs to.
 - **Spirit**: what your build reserves, and when the next spirit reward comes.
-- **Passives**: the next points in order, with weapon set points and refunds, drawn as a tree.
+- **Passives**: the whole tree as it looks in the game. Pinch to zoom, drag to move, tap a passive to see what it does, or tap one in the list to fly to it. It shows the next points in order, what you have, weapon set points and refunds.
 - **Gear** for both weapon sets, with the stats to look for. Price checks also say if an item is good for your build and better than what you wear.
 - **Campaign rewards** that are permanent, and those you walked past.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.
@@ -60,4 +60,4 @@ The small button with the two arrows minimizes the game. On the desktop, the pur
 
 All the price checking is the work of the [Sidekick team](https://github.com/Sidekick-Poe/Sidekick). Problems with the touch button or the build helper belong here, not with them. MIT license, like the original.
 
-The build helper uses gem, passive and item data of [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) and others, see [NOTICE.md](src/Sidekick.Builds/NOTICE.md). Builds belong to their authors, the app only reads the one page you open. Not affiliated with Grinding Gear Games or Mobalytics.
+The build helper uses gem, passive and item data of [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) and others, see [NOTICE.md](src/Sidekick.Builds/NOTICE.md). Pictures of items and gems are the game's own. They are loaded from [repoe-fork](https://repoe-fork.github.io/poe2/) the first time they are shown and kept after that. Builds belong to their authors, the app only reads the one page you open. Not affiliated with Grinding Gear Games or Mobalytics.

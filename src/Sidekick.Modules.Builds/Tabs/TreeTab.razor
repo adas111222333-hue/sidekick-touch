@@ -1,190 +1,178 @@
 @inherits BuildComponent
-@using System.Globalization
 
-<div class="grid grid-cols-3 gap-3 h-full min-h-112">
-    <div class="col-span-2 relative rounded-lg bg-stone-950 overflow-hidden">
-        <div id="@Id" class="absolute inset-0 overflow-auto" data-no-drag-scroll>
-            <svg width="@Show(Width * Zoom)" height="@Show(Height * Zoom)" viewBox="@Show(Graph.MinX) @Show(Graph.MinY) @Show(Width) @Show(Height)">
-                @foreach (var edge in Graph.Edges)
-                {
-                    if (Positions.TryGetValue(edge.From, out var from) && Positions.TryGetValue(edge.To, out var to))
-                    {
-                        <line x1="@Show(from.X)" y1="@Show(from.Y)" x2="@Show(to.X)" y2="@Show(to.Y)" stroke="@GetLineColor(edge)" stroke-width="@(edge.State == AdviceState.Outside ? 6 : 16)"/>
-                    }
-                }
-                @foreach (var node in Graph.Nodes)
-                {
-                    var (fill, line) = GetColors(node);
-                    <g @key="node.Node.Id" @onclick="() => Select(node)" class="cursor-pointer">
-                        <circle cx="@Show(node.Node.X)" cy="@Show(node.Node.Y)" r="@Show(Math.Max(GetSize(node.Node), 70))" fill="transparent"/>
-                        @if (Selected == node.Node.Id)
-                        {
-                            <circle cx="@Show(node.Node.X)" cy="@Show(node.Node.Y)" r="@Show(GetSize(node.Node) + 26)" fill="none" stroke="#fff" stroke-width="10"/>
-                        }
-                        <circle cx="@Show(node.Node.X)" cy="@Show(node.Node.Y)" r="@Show(GetSize(node.Node))" fill="@fill" stroke="@line" stroke-width="@(node.State == AdviceState.Outside ? 5 : 12)"/>
-                        @if (node.Order is { } order && node.State == AdviceState.Next)
-                        {
-                            @GetNumber(node.Node, order)
-                        }
-                    </g>
-                }
-            </svg>
+<div class="grid gap-3 h-full min-h-112 @(IsWide ? "grid-cols-1" : "grid-cols-3")">
+    <div class="relative rounded-lg overflow-hidden border border-stone-800 bg-black @(IsWide ? "" : "col-span-2")" data-no-drag-scroll>
+        <canvas id="@Id" class="absolute inset-0 w-full h-full touch-none select-none"></canvas>
+
+        <div id="@($"{Id}-card")" class="absolute z-10 top-0 left-0 w-80 max-w-[92%] rounded-lg border border-violet-500 bg-stone-950/95 shadow-xl" style="visibility: hidden">
+            @if (SelectedNode is { } selected)
+            {
+                <PassiveInfo Node="selected"
+                             Passive="Find(selected.Id)"
+                             TakenInSet="@(Taken.TryGetValue(selected.Id, out var set) ? set : null)"
+                             Order="@(Orders.TryGetValue(selected.Id, out var order) ? order : null)"
+                             OnToggle="isTaken => Toggle(selected, isTaken)"
+                             OnClose="() => Select(null, false)"/>
+            }
         </div>
 
         <div class="absolute top-2 left-2 flex gap-1">
-            <button type="button" class="h-11 px-3 rounded-md @(IsAscendancy ? "bg-stone-800" : "bg-violet-700 text-white")" @onclick="() => Switch(false)">Passives</button>
-            <button type="button" class="h-11 px-3 rounded-md @(IsAscendancy ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => Switch(true)">Ascendancy</button>
-            <button type="button" class="h-11 px-3 rounded-md @(IsWhole ? "bg-violet-700 text-white" : "bg-stone-800") @(IsAscendancy ? "hidden" : "")" @onclick="SwitchWhole">Whole tree</button>
+            <button type="button" class="h-11 px-3 rounded-md bg-stone-800/90" @onclick="@(() => Show("next"))">Next</button>
+            <button type="button" class="h-11 px-3 rounded-md bg-stone-800/90" @onclick="@(() => Show("all"))">Whole build</button>
+            @if (Ascendancies.Count > 0)
+            {
+                <button type="button" class="h-11 px-3 rounded-md bg-stone-800/90" @onclick="@(() => Show("ascendancy"))">Ascendancy</button>
+            }
         </div>
         <div class="absolute top-2 right-2 flex flex-col gap-1">
-            <button type="button" class="size-11 rounded-md bg-stone-800 flex items-center justify-center" @onclick="() => ChangeZoom(1.35)"><Icon Svg="Lucide.Plus"/></button>
-            <button type="button" class="size-11 rounded-md bg-stone-800 flex items-center justify-center" @onclick="() => ChangeZoom(1 / 1.35)"><Icon Svg="Lucide.Minus"/></button>
-            <button type="button" class="size-11 rounded-md bg-stone-800 flex items-center justify-center" @onclick="Center"><Icon Svg="Lucide.LocateFixed"/></button>
+            <button type="button" class="size-11 rounded-md bg-stone-800/90 flex items-center justify-center" aria-label="@(IsWide ? "Show the list" : "Only the tree")" @onclick="() => IsWide = !IsWide"><Icon Svg="@(IsWide ? Lucide.Minimize2 : Lucide.Maximize2)"/></button>
+            <button type="button" class="size-11 rounded-md bg-stone-800/90 flex items-center justify-center" aria-label="Closer" @onclick="() => ZoomAsync(1.5)"><Icon Svg="Lucide.Plus"/></button>
+            <button type="button" class="size-11 rounded-md bg-stone-800/90 flex items-center justify-center" aria-label="Further away" @onclick="() => ZoomAsync(1 / 1.5)"><Icon Svg="Lucide.Minus"/></button>
         </div>
-        <div class="absolute bottom-2 left-2 flex gap-3 text-xs rounded bg-stone-950/80 px-2 py-1">
-            <span class="text-emerald-400">● have</span>
-            <span class="text-amber-400">● next</span>
-            <span class="text-stone-300">● later</span>
+        <div class="absolute bottom-2 left-2 flex gap-3 text-xs rounded bg-stone-950/80 px-2 py-1 pointer-events-none">
+            <span class="text-amber-400">● have</span>
+            <span class="text-yellow-100">● next</span>
+            <span class="text-stone-300">┅ later</span>
             <span class="text-red-400">● set I</span>
-            <span class="text-teal-400">● set II</span>
+            <span class="text-emerald-400">● set II</span>
             <span class="text-fuchsia-400">● refund</span>
         </div>
     </div>
 
-    <div class="space-y-3 overflow-y-auto">
-        @if (SelectedNode is { } selected)
-        {
-            <BuildCard Title="@selected.Node.Name">
-                <div class="text-sm text-sky-200 space-y-0.5">
-                    @foreach (var stat in selected.Node.Stats)
-                    {
-                        <div>@stat</div>
-                    }
-                </div>
-                @if (selected.Attribute is { } picked)
-                {
-                    <div class="text-sm text-amber-300 mt-1">Pick @picked</div>
-                }
-                @if (Find(selected.Node.Id)?.Passive.Note is { } note)
-                {
-                    <div class="text-sm text-stone-300 mt-1">@note</div>
-                }
-                <button type="button" class="mt-2 w-full h-11 rounded-md @(selected.State is AdviceState.Done or AdviceState.Remove ? "bg-stone-700" : "bg-emerald-800 text-white")" @onclick="() => Toggle(selected)">
-                    @(selected.State is AdviceState.Done or AdviceState.Remove ? "I don't have this one" : "I have this one")
-                </button>
-            </BuildCard>
-        }
-
-        <PassiveList Title="Take next" Passives="IsAscendancy ? Advice.Passives.NextAscendancy : Advice.Passives.Next" BestPick="Advice.Attributes.BestPick" OnSelect="SelectId" OnTake="TakeAsync"/>
-        @if (!IsAscendancy)
-        {
-            <PassiveList Title="Weapon set points" Passives="Advice.Passives.NextWeaponSet" BestPick="Advice.Attributes.BestPick" OnSelect="SelectId" OnTake="TakeAsync"/>
-            <PassiveList Title="Refund" Passives="Advice.Passives.ToRefund" OnSelect="SelectId" OnTake="TakeAsync"/>
-        }
-        <div class="text-xs text-stone-400">Tick the last one you took, those before it are ticked too.</div>
-        @if (Advice.Stage.PassiveOrderIsGuessed)
-        {
-            <div class="text-xs text-stone-400">The guide has no order, so this goes for the closest notables first.</div>
-        }
-    </div>
+    @if (!IsWide)
+    {
+        <div class="space-y-3 overflow-y-auto min-h-0">
+            <PassiveList Title="Take next" Passives="Advice.Passives.Next" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
+            <PassiveList Title="Weapon set points" Passives="Advice.Passives.NextWeaponSet" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
+            <PassiveList Title="Ascendancy" Passives="Advice.Passives.NextAscendancy" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
+            <PassiveList Title="Refund" Passives="Advice.Passives.ToRefund" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
+            <div class="text-xs text-stone-400">Tap one to see it in the tree. Tick the last one you took, those before it are ticked too.</div>
+            @if (Advice.Stage.PassiveOrderIsGuessed)
+            {
+                <div class="text-xs text-stone-400">The guide has no order, so this goes for the closest notables first.</div>
+            }
+        </div>
+    }
 </div>
 
 @inject SafeJsRuntime JsRuntime
-@inject IBuildAdvisor Advisor
+@inject IBuildGameData GameData
 @inject ICharacterTracker Tracker
 
 @code {
+
+    private const string Script = "sidekick.app.passiveTree";
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
 
     private string Id { get; } = UiUtilities.GenerateId();
 
-    private double Zoom { get; set; } = 0.22;
-
-    private bool IsAscendancy { get; set; }
-
-    private bool IsWhole { get; set; }
+    private DotNetObjectReference<TreeTab>? Reference { get; set; }
 
     private int? Selected { get; set; }
 
-    private PassiveGraph Graph { get; set; } = new();
+    /// <summary>
+    /// True when the tree has all the room, without the list.
+    /// </summary>
+    private bool IsWide { get; set; }
 
-    private Dictionary<int, PassiveNode> Positions { get; set; } = [];
+    private Dictionary<int, PassiveAdvice> All { get; set; } = [];
 
-    private float Width => Math.Max(1, Graph.MaxX - Graph.MinX);
+    private Dictionary<int, int> Orders { get; set; } = [];
 
-    private float Height => Math.Max(1, Graph.MaxY - Graph.MinY);
+    private IReadOnlyDictionary<int, int> Taken => Advice.Character.Passives;
 
-    private PassiveGraphNode? SelectedNode => Graph.Nodes.FirstOrDefault(x => x.Node.Id == Selected);
+    private List<string> Ascendancies { get; set; } = [];
 
-    private bool isCentered;
+    /// <summary>
+    /// What the script draws, and the same as a text to notice changes.
+    /// </summary>
+    private object? Data { get; set; }
+
+    private string? dataText;
+
+    private string? drawnText;
+
+    private PassiveNode? SelectedNode => Selected is { } id && GameData.FindPassive(id) is { } node ? GameData.GetPassiveFor(node, Advice.Guide.ClassName) : null;
 
     protected override void OnParametersSet()
     {
-        Load();
-        base.OnParametersSet();
-    }
+        var passives = Advice.Passives;
+        All = passives.All.Concat(passives.ToRefund).GroupBy(x => x.Node.Id).ToDictionary(x => x.Key, x => x.MinBy(item => item.State)!);
+        Orders = [];
+        foreach (var list in new[] { passives.Next, passives.NextWeaponSet, passives.NextAscendancy })
+        {
+            for (var i = 0; i < list.Count; i++)
+            {
+                Orders.TryAdd(list[i].Node.Id, i + 1);
+            }
+        }
 
-    private void Load()
-    {
-        Graph = IsAscendancy ? Advice.Passives.AscendancyGraph
-            : IsWhole ? Advisor.GetFullGraph(Advice.Guide, Advice.Stage, Advice.Character)
-            : Advice.Passives.Graph;
-        Positions = Graph.Nodes.DistinctBy(x => x.Node.Id).ToDictionary(x => x.Node.Id, x => x.Node);
+        // The guide can be for another ascendancy than the character has, then both are there to see.
+        Ascendancies = All.Values.Select(x => x.Node.Ascendancy)
+            .Concat([GameData.FindAscendancy(Advice.Character.Ascendancy)?.Name, GameData.FindAscendancy(Advice.Guide.Ascendancy)?.Name])
+            .OfType<string>()
+            .Distinct()
+            .ToList();
+
+        var shownClass = GameData.FindClass(Advice.Character.ClassName) ?? GameData.FindClass(Advice.Guide.ClassName);
+        var shown = All.Values.Select(x => (x.Node.Id, x.State, Set: x.Passive.WeaponSet))
+            .Concat(Taken.Where(x => !All.ContainsKey(x.Key)).Select(x => (Id: x.Key, State: AdviceState.Done, Set: x.Value)));
+        Data = new
+        {
+            ClassName = shownClass?.Name ?? string.Empty,
+            StartId = shownClass?.StartNodeId ?? 0,
+            Ascendancies,
+            Next = passives.Next.Concat(passives.Next.Count == 0 ? passives.NextWeaponSet : []).Take(4).Select(x => x.Node.Id).ToArray(),
+            Passives = shown.Select(x => new object?[] { x.Id, x.State.ToString().ToLowerInvariant(), x.Set, Orders.TryGetValue(x.Id, out var order) ? order : null }).ToArray(),
+        };
+        dataText = System.Text.Json.JsonSerializer.Serialize(Data);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!isCentered)
+        if (dataText == drawnText) return;
+
+        drawnText = dataText;
+        if (firstRender)
         {
-            isCentered = true;
-            await Center();
+            Reference = DotNetObjectReference.Create(this);
+            await JsRuntime.InvokeVoidAsync($"{Script}.open", Id, Reference, Data);
+        }
+        else
+        {
+            await JsRuntime.InvokeVoidAsync($"{Script}.update", Id, Data);
         }
     }
 
-    private Task Center() => CenterOn(Graph.FocusX, Graph.FocusY);
-
-    private Task CenterOn(float x, float y) => JsRuntime.InvokeVoidAsync("sidekick.app.scrollCenter", Id, (x - Graph.MinX) * Zoom, (y - Graph.MinY) * Zoom);
-
-    private async Task ChangeZoom(double factor)
-    {
-        var before = Zoom;
-        Zoom = Math.Clamp(Zoom * factor, 0.03, 0.8);
-        await JsRuntime.InvokeVoidAsync("sidekick.app.scrollCenter.keep", Id, Zoom / before);
-    }
-
-    private void Switch(bool isAscendancy)
-    {
-        IsAscendancy = isAscendancy;
-        Zoom = isAscendancy ? 0.35 : 0.22;
-        Selected = null;
-        isCentered = false;
-        Load();
-    }
-
-    private void SwitchWhole()
-    {
-        IsWhole = !IsWhole;
-        Zoom = IsWhole ? 0.05 : 0.22;
-        isCentered = false;
-        Load();
-    }
-
-    private void Select(PassiveGraphNode node) => Selected = Selected == node.Node.Id ? null : node.Node.Id;
-
-    private async Task SelectId(int id)
+    /// <summary>
+    /// Called by the script when a passive was tapped, or nothing.
+    /// </summary>
+    [JSInvokable]
+    public async Task OnTapped(int? id)
     {
         Selected = id;
-        if (Positions.TryGetValue(id, out var node))
-        {
-            await CenterOn(node.X, node.Y);
-        }
+        StateHasChanged();
+
+        // The box has its size now, so it can go to its place.
+        await JsRuntime.InvokeVoidAsync($"{Script}.select", Id, id, false);
     }
 
-    private PassiveAdvice? Find(int id) => Advice.Passives.All.FirstOrDefault(x => x.Node.Id == id);
+    private async Task Select(int? id, bool isShown)
+    {
+        Selected = id;
+        StateHasChanged();
+        await JsRuntime.InvokeVoidAsync($"{Script}.select", Id, id, isShown);
+    }
 
-    private Task Toggle(PassiveGraphNode node) => SetAsync(node.Node.Id, node.State is not (AdviceState.Done or AdviceState.Remove), node.WeaponSet);
+    private Task Show(string target) => JsRuntime.InvokeVoidAsync($"{Script}.show", Id, target);
+
+    private Task ZoomAsync(double factor) => JsRuntime.InvokeVoidAsync($"{Script}.zoom", Id, factor);
+
+    private PassiveAdvice? Find(int id) => All.GetValueOrDefault(id);
+
+    private Task Toggle(PassiveNode node, bool isTaken) => SetAsync(node.Id, isTaken, Find(node.Id)?.Passive.WeaponSet ?? 0);
 
     private async Task TakeAsync(IReadOnlyList<PassiveAdvice> passives)
     {
@@ -200,48 +188,12 @@
         await Tracker.SetPassiveAsync(character.Id, id, isTaken, weaponSet);
     });
 
-    private static float GetSize(PassiveNode node) => node.Kind switch
+    public override void Dispose()
     {
-        PassiveKind.Keystone => 82,
-        PassiveKind.Notable or PassiveKind.AscendancyNotable => 58,
-        PassiveKind.JewelSocket => 52,
-        PassiveKind.ClassStart or PassiveKind.AscendancyStart => 70,
-        _ => 36,
-    };
-
-    private static (string Fill, string Line) GetColors(PassiveGraphNode node) => node.State switch
-    {
-        AdviceState.Done => (GetSetColor(node.WeaponSet) ?? "#059669", "#6ee7b7"),
-        AdviceState.Next => ("#fbbf24", GetSetColor(node.WeaponSet) ?? "#fef3c7"),
-        AdviceState.Later => ("#44403c", GetSetColor(node.WeaponSet) ?? "#d6d3d1"),
-        AdviceState.Remove => ("#a21caf", "#f0abfc"),
-        _ => ("#1c1917", "#57534e"),
-    };
-
-    private static string? GetSetColor(int weaponSet) => weaponSet switch
-    {
-        1 => "#dc2626",
-        2 => "#0d9488",
-        3 => "#2563eb",
-        _ => null,
-    };
-
-    private static string GetLineColor(PassiveGraphEdge edge) => edge.State switch
-    {
-        AdviceState.Done => GetSetColor(edge.WeaponSet) ?? "#059669",
-        AdviceState.Next => "#fbbf24",
-        AdviceState.Later => GetSetColor(edge.WeaponSet) ?? "#a8a29e",
-        AdviceState.Remove => "#a21caf",
-        _ => "#292524",
-    };
-
-    /// <summary>
-    /// Razor has its own meaning for a text tag, so the one of SVG has to be written as a string.
-    /// </summary>
-    private static MarkupString GetNumber(PassiveNode node, int order) => (MarkupString)
-        $"<text x=\"{Show(node.X)}\" y=\"{Show(node.Y)}\" text-anchor=\"middle\" dominant-baseline=\"central\" font-size=\"{Show(GetSize(node) * 1.3)}\" font-weight=\"700\" fill=\"#1c1917\">{order}</text>";
-
-    private static string Show(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
-
+        _ = JsRuntime.InvokeVoidAsync($"{Script}.close", Id);
+        Reference?.Dispose();
+        base.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
 }

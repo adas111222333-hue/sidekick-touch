@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Sidekick.Builds.Characters;
+using Sidekick.Builds.Data;
 using Sidekick.Builds.Import;
 using Sidekick.Builds.Items;
 using Sidekick.Builds.Models;
@@ -177,6 +178,54 @@ public class MobalyticsCharacterTests
 
         Assert.Equal(2, passives.Count);
         Assert.Equal(1, passives[4]);
+    }
+
+    /// <summary>The names are made up, since nobody knows those of the site.</summary>
+    [Fact]
+    public void Passives_AreFoundWithoutKnowingTheirName()
+    {
+        var game = Fakes.GameData;
+        var start = game.FindClass("Ranger")!.StartNodeId;
+        var main = Walk(start, 30, []);
+        var first = Walk(main[^1], 5, main);
+        var second = Walk(main[^1], 4, [.. main, .. first]);
+        var keystones = game.Passives.Values.Where(x => x.Kind == PassiveKind.Keystone).Select(x => x.Id).ToList();
+        var lists = JsonSerializer.Serialize(new object[]
+        {
+            new { path = "props.tree.keystones", ids = keystones },
+            new { path = "props.tree.hoveredPath", ids = main.Take(20) },
+            new { path = "props.tree.notables", ids = main.Take(4) },
+            new { path = "props.allocated", ids = main.Concat(first).Concat(second).Select(x => $"node-{x}") },
+            new { path = "state.weaponSet1", ids = first },
+            new { path = "state.byWeapon.set_two", ids = second },
+            new { path = "props.sizes", ids = new[] { 1, 2, 3 } },
+        });
+
+        var passives = Fakes.CreateImporter().ImportCharacterPage(Url, Page("{}")[..^1] + $", \"lists\": {lists} }}").Character!.Passives;
+
+        Assert.Equal(39, passives.Count);
+        Assert.All(main, x => Assert.Equal(0, passives[x]));
+        Assert.All(first, x => Assert.Equal(1, passives[x]));
+        Assert.All(second, x => Assert.Equal(2, passives[x]));
+
+        // Passives that hang together, like those of a character.
+        List<int> Walk(int from, int count, IReadOnlyList<int> known)
+        {
+            var result = new List<int>();
+            var open = new Queue<int>(known.Append(from).Reverse());
+            while (result.Count < count && open.TryDequeue(out var id))
+            {
+                foreach (var next in game.FindPassive(id)!.Connections.Where(x => !known.Contains(x) && !result.Contains(x) && game.FindPassive(x) is { IsAscendancy: false, CostsPoint: true, OnlyForAscendancy: null }))
+                {
+                    if (result.Count == count) break;
+
+                    result.Add(next);
+                    open.Enqueue(next);
+                }
+            }
+
+            return result;
+        }
     }
 
     /// <summary>All gems of a real page, by the names in its pictures.</summary>

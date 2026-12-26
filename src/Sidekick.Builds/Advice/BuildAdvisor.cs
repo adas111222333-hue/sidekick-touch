@@ -70,8 +70,6 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
     /// <inheritdoc/>
     public StageChange Compare(BuildStage from, BuildStage to, CharacterState? character = null) => comparer.Compare(from, to, character);
 
-    /// <inheritdoc/>
-    public PassiveGraph GetFullGraph(BuildGuide guide, BuildStage stage, CharacterState character) => passives.GetFullGraph(new CharacterFacts(gameData, campaign, items, guide, stage, character));
 
     /// <summary>The stage after one, without those that are only other ways to play at the same level.</summary>
     private static BuildStage? GetNextStage(BuildGuide guide, BuildStage stage)

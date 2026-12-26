@@ -12,6 +12,10 @@ Gems, passives, items and areas in `Resources` are made from the data of [Path o
 
 Names of runes, a few gems, and the names of classes and item classes in other languages are from [repoe-fork/poe2](https://github.com/repoe-fork/poe2). Its license file names no copyright holder.
 
+## Pictures
+
+The passive tree in `Sidekick.Common.Ui/wwwroot/images/passive-tree` is made from the tree files of Path of Building. Pictures of items and gems are not in this repository, the app loads them from [repoe-fork.github.io/poe2](https://repoe-fork.github.io/poe2/) when it shows them. All of these pictures belong to Grinding Gear Games, the license below doesn't cover them.
+
 ## MIT license
 
 Both are under this license:
@@ -26,4 +30,4 @@ Both are under this license:
 
 How Mobalytics pages and `.build` files are made up was learned from [guide2pob](https://github.com/maxrenke/guide2pob), [Poe2-Build-Overlay](https://github.com/AlexOnGidhup/Poe2-Build-Overlay) and [poe2-build-overlay](https://github.com/Inlandhysteria/poe2-build-overlay). No code of them is used.
 
-The names, numbers and texts of the game belong to Grinding Gear Games. This project is not affiliated with or endorsed by Grinding Gear Games, Mobalytics or the projects above.
+The names, numbers, texts and pictures of the game belong to Grinding Gear Games. This project is not affiliated with or endorsed by Grinding Gear Games, Mobalytics or the projects above.

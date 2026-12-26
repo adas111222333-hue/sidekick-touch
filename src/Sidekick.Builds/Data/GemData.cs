@@ -91,6 +91,7 @@ internal sealed class GemData
         Spirit = row.Spirit ?? [],
         IsSpiritPerMinion = row.IsPerMinion,
         ReservationMorePercent = row.Reservation,
+        Art = row.Art == null ? null : "Art/2DArt/SkillIcons/" + row.Art,
     };
 
     private sealed record GemFile(int[] SupportLevels, IReadOnlyList<int[]> Levels, IReadOnlyList<GemRow> Gems);
@@ -141,5 +142,8 @@ internal sealed class GemData
 
         [JsonPropertyName("r")]
         public int Reservation { get; init; }
+
+        [JsonPropertyName("p")]
+        public string? Art { get; init; }
     }
 }

@@ -8,7 +8,7 @@ internal static class MobalyticsCharacterScript
     /// <summary>
     /// Returns a promise of a JSON text. "character" is what the page shows as text. "items" is what it shows when the mouse points at the gear: the script
     /// points at each item of both weapon sets and notes the text that appears, along with the place of the item. "props" is the data the page made its gear
-    /// and passive tree from, and "state" the data that came with the page.
+    /// and passive tree from, "lists" everything in it that could be a list of passives, and "state" the data that came with the page.
     /// </summary>
     public const string Text = """
                                (async function () {
@@ -21,7 +21,7 @@ internal static class MobalyticsCharacterScript
                                    url: location.href,
                                    loaded: navigation ? navigation.name : null,
                                    title: heading ? heading.textContent.trim() : document.title,
-                                   character: null, items: [], props: [], problems: [], state: null
+                                   character: null, items: [], props: [], lists: [], problems: [], state: null
                                  };
                                  var attempt = async function (name, action) { try { return await action(); } catch (e) { result.problems.push(name + ': ' + e); } };
 
@@ -153,11 +153,44 @@ internal static class MobalyticsCharacterScript
                                    choose(section, 'Set 1');
                                  };
 
+                                 // The tree is only made when it comes into view.
+                                 var wakeTree = async function () {
+                                   var title = Array.prototype.find.call(document.querySelectorAll('h2, h3'), function (x) { return x.textContent.trim().toLowerCase() === 'passive tree'; });
+                                   if (!title) return;
+                                   for (var waited = 0; waited < 7000; waited += 200) {
+                                     title.scrollIntoView({ block: 'start' });
+                                     await sleep(200);
+                                     var section = findSection('passive tree');
+                                     if (section && section.querySelector('canvas')) break;
+                                   }
+                                   await sleep(800);
+                                 };
+
+                                 // Everything the tree was made from that could be a list of passives. What the site calls them isn't known.
+                                 var readLists = function (path, x, depth, seen) {
+                                   if (!x || typeof x !== 'object' || x.$$typeof || x.nodeType || depth > 7 || seen.has(x) || result.lists.length >= 80) return;
+                                   seen.add(x);
+                                   var isList = Array.isArray(x) || x instanceof Set || x instanceof Map;
+                                   if (isList) {
+                                     var items = x instanceof Map ? Array.from(x.keys()) : Array.from(x);
+                                     if (!items.length || items.length > 400) return;
+                                     var ids = items.map(function (y) { return y && typeof y === 'object' ? [y.slug, y.nodeSlug, y.id, y.nodeId, y.skill, y.hash].find(function (z) { return z != null; }) : y; });
+                                     if (ids.every(function (y) { return typeof y === 'string' || typeof y === 'number'; })) result.lists.push({ path: path, ids: ids });
+                                     if (!(x instanceof Set) && items.length <= 60) items.forEach(function (y) { readLists(path + '[]', y, depth + 1, seen); });
+                                     return;
+                                   }
+                                   if ([Object.prototype, null].indexOf(Object.getPrototypeOf(x)) < 0) return;
+                                   var keys = Object.keys(x);
+                                   if (keys.length > 1 && keys.length <= 400 && keys.every(function (key) { return /^(node-)?\d+$/.test(key); })) result.lists.push({ path: path, ids: keys.filter(function (key) { return x[key]; }) });
+                                   keys.slice(0, 80).forEach(function (key) { if (key !== 'children') readLists(path + '.' + key, x[key], depth + 1, seen); });
+                                 };
+
                                  // React keeps what a part of the page was made from right at its elements.
                                  var readProps = function () {
                                    var names = ['equipment', 'passiveTree', 'skillGems', 'passives', 'mainTree', 'selectedSlugs', 'mainHand'];
                                    var isPlain = function (x) { return !!x && typeof x === 'object' && !x.$$typeof && !x.nodeType && (Array.isArray(x) || [Object.prototype, null].indexOf(Object.getPrototypeOf(x)) >= 0); };
                                    var seen = new Set();
+                                   var seenInLists = new Set();
                                    var budget = 80000;
                                    var copy = function (x, depth) {
                                      if (x === null || ['string', 'number', 'boolean'].indexOf(typeof x) >= 0) return x;
@@ -188,8 +221,13 @@ internal static class MobalyticsCharacterScript
                                          if (seen.has(fiber)) break;
                                          seen.add(fiber);
                                          look('data', fiber.memoizedProps, 0);
+                                         var isTree = title === 'passive tree' && level < 12;
+                                         if (isTree) readLists('props', fiber.memoizedProps, 0, seenInLists);
                                          var hook = fiber.memoizedState;
-                                         for (var i = 0; hook && typeof hook === 'object' && 'next' in hook && i < 30; i++, hook = hook.next) look('data', hook.memoizedState, 1);
+                                         for (var i = 0; hook && typeof hook === 'object' && 'next' in hook && i < 30; i++, hook = hook.next) {
+                                           look('data', hook.memoizedState, 1);
+                                           if (isTree) readLists('state', hook.memoizedState, 1, seenInLists);
+                                         }
                                        }
                                      });
                                    });
@@ -200,10 +238,12 @@ internal static class MobalyticsCharacterScript
                                  // Nothing to wait for yet when the page is still loading.
                                  if (heading && result.character.gems.length) {
                                    await attempt('items', readItems);
+                                   await attempt('tree', wakeTree);
                                    await attempt('props', readProps);
 
                                    // More of the names are there once the page is awake.
                                    await attempt('text', readText);
+                                   scrollTo(0, 0);
                                  }
 
                                  result.state = window.__PRELOADED_STATE__ || null;

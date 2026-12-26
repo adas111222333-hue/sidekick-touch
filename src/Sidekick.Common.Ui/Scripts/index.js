@@ -1,6 +1,6 @@
 import intersectionObserver from "./app/intersectionObserver";
 import navigationManager from "./app/navigationManager";
-import scrollCenter from "./app/scrollCenter";
+import passiveTree from "./app/passiveTree";
 import scrollToBottom from "./app/scrollToBottom";
 import touchMode from "./app/touchMode";
 import zoomHandler from "./app/zoomHandler";
@@ -18,7 +18,7 @@ window.sidekick = {
     app: {
         intersectionObserver,
         navigationManager,
-        scrollCenter,
+        passiveTree,
         scrollToBottom,
         touchMode,
         zoomHandler,

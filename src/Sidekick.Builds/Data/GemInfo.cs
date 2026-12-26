@@ -53,6 +53,9 @@ public sealed record GemInfo
     /// <summary>Supports of the same family can't be in the same skill (e.g. "Rapid Attacks"). Null for skills.</summary>
     public string? Family { get; init; }
 
+    /// <summary>The icon in the game's files without the ending, e.g. "Art/2DArt/SkillIcons/BirthofFury", or null.</summary>
+    public string? Art { get; init; }
+
     /// <summary>What it does, one or two sentences from the game.</summary>
     public string? Description { get; init; }
 

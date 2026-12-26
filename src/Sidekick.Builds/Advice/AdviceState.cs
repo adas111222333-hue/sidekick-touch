@@ -14,9 +14,6 @@ public enum AdviceState
     /// <summary>It belongs to this stage, but comes later (higher level, more points).</summary>
     Later,
 
-    /// <summary>It is not in the current stage, only in a later one, or it is only shown to find the way.</summary>
-    Outside,
-
     /// <summary>The character has it, but the stage doesn't use it (any more).</summary>
     Remove,
 }

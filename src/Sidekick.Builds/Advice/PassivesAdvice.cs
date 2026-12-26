@@ -43,10 +43,4 @@ public sealed record PassivesAdvice
 
     /// <summary>Passives the character has that the stage doesn't use.</summary>
     public IReadOnlyList<PassiveAdvice> ToRefund { get; init; } = [];
-
-    /// <summary>The part of the tree around the next passives, to draw.</summary>
-    public PassiveGraph Graph { get; init; } = new();
-
-    /// <summary>The ascendancy tree, to draw. Empty when the stage has no ascendancy passives.</summary>
-    public PassiveGraph AscendancyGraph { get; init; } = new();
 }

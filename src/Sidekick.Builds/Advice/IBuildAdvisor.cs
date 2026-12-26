@@ -24,10 +24,4 @@ public interface IBuildAdvisor
     /// <param name="to">The stage after.</param>
     /// <param name="character">The character, to only list passives to give back that it has. Can be null.</param>
     StageChange Compare(BuildStage from, BuildStage to, CharacterState? character = null);
-
-    /// <summary>All passives of a stage to draw as a whole, e.g. for a full screen view of the tree.</summary>
-    /// <param name="guide">The guide.</param>
-    /// <param name="stage">The stage, can be another one than the current.</param>
-    /// <param name="character">The character.</param>
-    PassiveGraph GetFullGraph(BuildGuide guide, BuildStage stage, CharacterState character);
 }

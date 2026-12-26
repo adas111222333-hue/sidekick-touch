@@ -1,0 +1,27 @@
+@* A picture from the game. Shows its content instead when there is no picture, or no connection the first time. *@
+@if (Art == null || Art == Broken)
+{
+    @ChildContent
+}
+else
+{
+    <img src="@($"{GameArtStartupFilter.Address}/{Art}.webp")" alt="" draggable="false" class="@Class" @onerror="@(() => Broken = Art)"/>
+}
+
+@code {
+
+    /// <summary>
+    /// The picture in the game's files without the ending.
+    /// </summary>
+    [Parameter]
+    public string? Art { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private string? Broken { get; set; }
+
+}

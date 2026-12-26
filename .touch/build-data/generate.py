@@ -59,6 +59,17 @@ def write_lines(name, head, key, rows):
     print(f"{name}: {len(rows)} entries, {path.stat().st_size // 1024} KB")
 
 
+def art_of(path, folder):
+    """The place of a picture in the game's files, without the parts that all of them have."""
+    return path.removeprefix(folder).removesuffix(".dds") if path and path.startswith(folder) else None
+
+
+def old_art(name, key, id_key):
+    """The pictures from the last run. They stay when there is no export."""
+    path = OUT / name
+    return {row[id_key]: row["p"] for row in json.loads(read(path))[key] if "p" in row} if path.exists() else {}
+
+
 # ------------------------------------------------------------------ gems
 def skill_effects(data):
     """The granted effect of every gem: description, level requirements and what it reserves."""
@@ -164,6 +175,10 @@ def make_gems(data, export):
     elif (OUT / "gems.json").exists():
         # Keep the few gems Path of Building doesn't have, like the runes below. The next run with the export cleans them up.
         rows += [row for row in json.loads(read(OUT / "gems.json"))["gems"] if row["i"] not in known]
+    art = {key: art_of(gem.get("icon_dds_file"), "Art/2DArt/SkillIcons/") for key, gem in json.loads(read(export / "data" / "skill_gems.json")).items()} if export else old_art("gems.json", "gems", "i")
+    for row in rows:
+        if art.get(row["i"]):
+            row["p"] = art[row["i"]]
     rows.sort(key=lambda row: (row["i"], row["e"]))
     if len(rows) < 900 or not any(row["k"] == "Spirit" for row in rows):
         sys.exit("The gem data has another form than expected, nothing was written.")
@@ -252,6 +267,21 @@ def make_passives(tree_folder, version):
 
 
 # ------------------------------------------------------------------ items
+def add_item_art(rows, key, file, export):
+    art = {}
+    if export:
+        for item in json.loads(read(export / "data" / file)).values():
+            place = art_of((item.get("visual_identity") or {}).get("dds_file"), "Art/2DItems/")
+            # Some have a second look, the first one is what drops.
+            if place and not item.get("is_alternate_art"):
+                art.setdefault(item["name"], place)
+    else:
+        art = old_art("items.json", key, "n")
+    for row in rows:
+        if art.get(row["n"]):
+            row["p"] = art[row["n"]]
+
+
 def make_items(data, export):
     bases, uniques, by_name = [], [], {}
     for path in sorted((data / "Bases").glob("*.lua")):
@@ -306,6 +336,9 @@ def make_items(data, export):
             if item["item_class"] == "SoulCore" and item["release_state"] == "released" and item["name"]:
                 runes[key.rsplit("/", 1)[-1].lower()] = item["name"]
         runes = dict(sorted(runes.items()))
+
+    add_item_art(bases, "bases", "base_items.json", export)
+    add_item_art(uniques, "uniques", "uniques.json", export)
 
     if len(bases) < 1000 or len(uniques) < 300:
         sys.exit("The item data has another form than expected, nothing was written.")

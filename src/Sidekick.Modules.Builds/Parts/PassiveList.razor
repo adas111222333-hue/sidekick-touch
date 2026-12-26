@@ -5,18 +5,20 @@
         <div class="space-y-1">
             @foreach (var (passive, index) in Passives.Take(12).Select((x, i) => (x, i)))
             {
-                <div class="flex items-center gap-2 rounded-lg bg-stone-800 pl-2">
-                    <button type="button" class="grow min-w-0 text-left py-2" @onclick="() => OnSelect.InvokeAsync(passive.Node.Id)">
-                        <div class="flex items-center gap-2">
-                            <span class="text-amber-300 text-sm w-4 text-right">@(index + 1)</span>
-                            <span class="truncate @(passive.Node.Kind is PassiveKind.Notable or PassiveKind.Keystone or PassiveKind.AscendancyNotable ? "text-white font-medium" : "text-stone-300")">
-                                @(passive.Node.Kind == PassiveKind.Attribute && (passive.Passive.Attribute ?? BestPick) is { } pick ? $"{passive.Node.Name}: {pick}" : passive.Node.Name)
+                <div @key="(passive.Node.Id, passive.Passive.WeaponSet)" class="flex items-center rounded-lg pl-2 @(passive.Node.Id == Selected ? "bg-violet-950 ring-1 ring-violet-500" : "bg-stone-800")">
+                    <button type="button" class="grow min-w-0 min-h-14 text-left py-1.5 flex items-center gap-2.5" @onclick="() => OnSelect.InvokeAsync(passive.Node.Id)">
+                        <PassiveIcon NodeId="passive.Node.Id" IsBig="IsBig(passive.Node)"/>
+                        <span class="min-w-0 grow">
+                            <span class="flex items-center gap-1.5">
+                                <span class="truncate @(IsBig(passive.Node) ? "text-white font-medium" : "text-stone-200")">
+                                    <span class="text-amber-300 text-sm">@(index + 1).</span> @(passive.Node.Kind == PassiveKind.Attribute && (passive.Passive.Attribute ?? BestPick) is { } pick ? pick.ToString() : passive.Node.Name)
+                                </span>
+                                <SetChip Sets="BuildStyles.GetSets(passive.Passive.WeaponSet)"/>
                             </span>
-                            <SetChip Sets="GetSets(passive.Passive.WeaponSet)"/>
-                        </div>
-                        <div class="text-xs text-stone-400 truncate pl-6">@(passive.Goal is { } goal && goal.Id != passive.Node.Id ? $"on the way to {goal.Name}" : string.Join(", ", passive.Node.Stats))</div>
+                            <span class="block text-xs text-stone-400 truncate">@(passive.Goal is { } goal && goal.Id != passive.Node.Id ? $"on the way to {goal.Name}" : string.Join(", ", passive.Node.Stats))</span>
+                        </span>
                     </button>
-                    <button type="button" class="size-11 shrink-0 flex items-center justify-center text-stone-400" @onclick="() => OnTake.InvokeAsync(Passives.Take(index + 1).ToList())">
+                    <button type="button" class="w-11 self-stretch shrink-0 flex items-center justify-center text-stone-400" aria-label="Taken" @onclick="() => OnTake.InvokeAsync(Passives.Take(index + 1).ToList())">
                         <Icon Svg="Lucide.Check"/>
                     </button>
                 </div>
@@ -39,6 +41,12 @@
     [Parameter]
     public GameAttribute? BestPick { get; set; }
 
+    /// <summary>
+    /// The passive that is marked in the tree.
+    /// </summary>
+    [Parameter]
+    public int? Selected { get; set; }
+
     [Parameter]
     public EventCallback<int> OnSelect { get; set; }
 
@@ -48,12 +56,6 @@
     [Parameter]
     public EventCallback<IReadOnlyList<PassiveAdvice>> OnTake { get; set; }
 
-    private static WeaponSets GetSets(int weaponSet) => weaponSet switch
-    {
-        1 => WeaponSets.Set1,
-        2 => WeaponSets.Set2,
-        3 => WeaponSets.Set3,
-        _ => WeaponSets.None,
-    };
+    private static bool IsBig(PassiveNode node) => node.Kind is PassiveKind.Notable or PassiveKind.Keystone or PassiveKind.AscendancyNotable or PassiveKind.JewelSocket;
 
 }

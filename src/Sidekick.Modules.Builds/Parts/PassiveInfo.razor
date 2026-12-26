@@ -1,0 +1,89 @@
+@* What a passive does, in the box next to it in the tree. *@
+<div class="p-3">
+    <div class="flex items-center gap-3">
+        <PassiveIcon NodeId="Node.Id" IsBig="true"/>
+        <div class="min-w-0 grow">
+            <div class="text-white font-medium leading-tight">@Node.Name</div>
+            <div class="flex items-center gap-1.5 text-xs text-stone-400">
+                @KindName
+                <SetChip Sets="BuildStyles.GetSets(Set)"/>
+            </div>
+        </div>
+        <button type="button" class="size-11 -m-1 shrink-0 flex items-center justify-center text-stone-400" aria-label="Close" @onclick="OnClose"><Icon Svg="Lucide.X"/></button>
+    </div>
+    <div class="mt-2 text-sm text-sky-200 space-y-0.5">
+        @foreach (var stat in Node.Stats)
+        {
+            <div>@stat</div>
+        }
+    </div>
+    @if (Passive?.Passive.Attribute is { } pick)
+    {
+        <div class="text-sm text-amber-300 mt-1">Pick @pick</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Passive?.Passive.Note))
+    {
+        <div class="text-sm text-stone-300 mt-1">@Passive.Passive.Note</div>
+    }
+    <div class="text-sm mt-1.5 @Status.Color">@Status.Text</div>
+    @if (Node.CostsPoint)
+    {
+        <button type="button" class="mt-2 w-full h-11 rounded-md @(IsTaken ? "bg-stone-700" : "bg-emerald-800 text-white")" @onclick="() => OnToggle.InvokeAsync(!IsTaken)">
+            @(IsTaken ? "I don't have this one" : "I have this one")
+        </button>
+    }
+</div>
+
+@code {
+
+    [Parameter]
+    public required PassiveNode Node { get; set; }
+
+    /// <summary>
+    /// Where it stands, or null when it isn't part of the build.
+    /// </summary>
+    [Parameter]
+    public PassiveAdvice? Passive { get; set; }
+
+    /// <summary>
+    /// The weapon set the character has it in, when it has it.
+    /// </summary>
+    [Parameter]
+    public int? TakenInSet { get; set; }
+
+    /// <summary>
+    /// 1 for the next one to take, or null.
+    /// </summary>
+    [Parameter]
+    public int? Order { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnToggle { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private int Set => Passive?.Passive.WeaponSet ?? TakenInSet ?? 0;
+
+    private bool IsTaken => TakenInSet != null || Passive?.State is AdviceState.Done or AdviceState.Remove;
+
+    private string KindName => Node.Kind switch
+    {
+        PassiveKind.Keystone => "Keystone",
+        PassiveKind.Notable or PassiveKind.AscendancyNotable => "Notable",
+        PassiveKind.JewelSocket => "Jewel socket",
+        PassiveKind.ClassStart or PassiveKind.AscendancyStart => "Start",
+        _ => "Small passive",
+    };
+
+    private (string Text, string Color) Status => Passive?.State switch
+    {
+        AdviceState.Done => ("You have it.", "text-emerald-400"),
+        AdviceState.Next => (Order is { } order ? $"Take it next, number {order}." : "Take it next.", "text-amber-300"),
+        AdviceState.Later => ("In your build, later.", "text-stone-300"),
+        AdviceState.Remove => ("Not in your build, give it back.", "text-fuchsia-300"),
+        _ when IsTaken => ("You have it.", "text-emerald-400"),
+        _ => ("Not in your build.", "text-stone-400"),
+    };
+
+}

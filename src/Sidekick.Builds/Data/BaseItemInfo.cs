@@ -21,4 +21,7 @@ public sealed record BaseItemInfo
 
     /// <summary>Spirit the base gives (sceptres and some others), 0 for most.</summary>
     public int Spirit { get; init; }
+
+    /// <summary>The picture in the game's files without the ending, e.g. "Art/2DItems/Rings/Basetypes/RubyRing", or null.</summary>
+    public string? Art { get; init; }
 }

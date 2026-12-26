@@ -79,12 +79,38 @@ public static partial class BuildStyles
     };
 
     /// <summary>
+    /// Gets the weapon set of a passive, which has 0 when it counts for all of them.
+    /// </summary>
+    public static WeaponSets GetSets(int weaponSet) => weaponSet switch
+    {
+        1 => WeaponSets.Set1,
+        2 => WeaponSets.Set2,
+        3 => WeaponSets.Set3,
+        _ => WeaponSets.None,
+    };
+
+    /// <summary>
+    /// Gets the icon of a gear slot, for items without a picture.
+    /// </summary>
+    public static SvgIcon GetSlotIcon(GearSlot slot) => slot switch
+    {
+        GearSlot.Weapon1 or GearSlot.Weapon2 or GearSlot.Weapon3 => Lucide.Sword,
+        GearSlot.Offhand1 or GearSlot.Offhand2 or GearSlot.Offhand3 => Lucide.Shield,
+        GearSlot.Helmet => Lucide.HardHat,
+        GearSlot.Gloves => Lucide.Hand,
+        GearSlot.Boots => Lucide.Footprints,
+        GearSlot.Ring1 or GearSlot.Ring2 or GearSlot.Ring3 or GearSlot.Amulet => Lucide.Gem,
+        GearSlot.LifeFlask or GearSlot.ManaFlask => Lucide.FlaskRound,
+        _ => Lucide.Shirt,
+    };
+
+    /// <summary>
     /// Gets the color classes of a weapon set. The tree uses the same colors.
     /// </summary>
     public static string GetSetColor(WeaponSets sets) => sets switch
     {
         WeaponSets.Set1 => "bg-red-900 text-red-100",
-        WeaponSets.Set2 => "bg-teal-900 text-teal-100",
+        WeaponSets.Set2 => "bg-emerald-900 text-emerald-100",
         WeaponSets.Set3 => "bg-blue-900 text-blue-100",
         _ => "bg-stone-700 text-stone-200",
     };

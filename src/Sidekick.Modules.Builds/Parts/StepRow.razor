@@ -4,7 +4,16 @@
 
 <div class="flex items-center gap-3 rounded-lg p-2 @(Step.IsDone ? "opacity-50" : Step.Urgency == StepUrgency.Now ? "bg-stone-800 border-l-4 border-violet-500" : "bg-stone-800/60 border-l-4 border-stone-700")">
     <button type="button" class="flex items-center gap-3 grow min-w-0 text-left" @onclick="() => OnOpen.InvokeAsync(Step)">
-        <span class="size-10 shrink-0 rounded-full flex items-center justify-center @color"><Icon Svg="icon"/></span>
+        @if (Step.NodeIds.Count > 0)
+        {
+            <PassiveIcon NodeId="Step.NodeIds[^1]" IsBig="true"/>
+        }
+        else
+        {
+            <GameIcon Art="@GameData.FindGem(Step.GemId)?.Art" Class="size-10 shrink-0 rounded-full border border-stone-600">
+                <span class="size-10 shrink-0 rounded-full flex items-center justify-center @color"><Icon Svg="icon"/></span>
+            </GameIcon>
+        }
         <span class="min-w-0 grow">
             <span class="block font-medium text-white leading-snug @(Step.IsDone ? "line-through" : "")">@Step.Title</span>
             @if (Step.Detail != null)
@@ -27,6 +36,8 @@
         </button>
     }
 </div>
+
+@inject IBuildGameData GameData
 
 @code {
 

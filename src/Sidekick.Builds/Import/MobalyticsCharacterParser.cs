@@ -77,7 +77,11 @@ internal sealed partial class MobalyticsCharacterParser(BuildGameData gameData)
         var equipment = new MobalyticsTooltips(gameData).Read(root.Items("items"));
         foreach (var (slot, item) in data.Select(ReadEquipment).FirstOrDefault(x => x.Count > 0, [])) equipment.TryAdd(slot, item);
 
+        // The site makes the tree late, and what is there before can be only a part of it.
         var passives = data.Select(ReadPassives).FirstOrDefault(x => x.Count > 0, []);
+        var listed = new MobalyticsPassiveLists(gameData).Read(root.Items("lists"));
+        if (listed.Count > passives.Count) passives = listed;
+
         var gems = data.Select(ReadGems).FirstOrDefault(x => x.Count > 0, []);
 
         // The names on the page are always right, the data knows the levels as well.
@@ -390,6 +394,8 @@ internal sealed partial class MobalyticsCharacterParser(BuildGameData gameData)
         var lines = new List<string>();
         var owners = name == null ? [] : root.Objects().Where(x => IsNamed(x, name)).Take(3).ToList();
         foreach (var owner in owners) Add(owner, "character", 0, true);
+
+        foreach (var list in root.Items("lists")) lines.Add($"list {list.Text("path")} ({list.Items("ids").Count()}): {string.Join(", ", list.Items("ids").Take(3))}");
 
         Add(root, "page", 0, false);
         return string.Join('\n', lines);

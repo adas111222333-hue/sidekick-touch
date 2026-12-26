@@ -8,6 +8,8 @@ namespace Sidekick.Builds.Data;
 /// </summary>
 internal sealed class ItemData
 {
+    private const string ArtFolder = "Art/2DItems/";
+
     private readonly Dictionary<string, BaseItemInfo> bases = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, UniqueItemInfo> uniques = new(StringComparer.Ordinal);
@@ -35,12 +37,13 @@ internal sealed class ItemData
                 Level = Math.Max(1, row.Level),
                 Requirements = row.Attributes is { Length: 3 } values ? new AttributeValues(values[0], values[1], values[2]) : default,
                 Spirit = row.Spirit,
+                Art = row.Art == null ? null : ArtFolder + row.Art,
             });
         }
 
         foreach (var row in file.Uniques)
         {
-            uniques.TryAdd(NameKey.Of(row.Name), new UniqueItemInfo(row.Name, row.BaseType, bases.GetValueOrDefault(row.BaseType)?.ItemClass ?? "", Math.Max(1, row.Level)));
+            uniques.TryAdd(NameKey.Of(row.Name), new UniqueItemInfo(row.Name, row.BaseType, bases.GetValueOrDefault(row.BaseType)?.ItemClass ?? "", Math.Max(1, row.Level), row.Art == null ? null : ArtFolder + row.Art));
         }
     }
 
@@ -106,6 +109,9 @@ internal sealed class ItemData
 
         [JsonPropertyName("s")]
         public int Spirit { get; init; }
+
+        [JsonPropertyName("p")]
+        public string? Art { get; init; }
     }
 
     private sealed record UniqueRow
@@ -118,5 +124,8 @@ internal sealed class ItemData
 
         [JsonPropertyName("l")]
         public int Level { get; init; }
+
+        [JsonPropertyName("p")]
+        public string? Art { get; init; }
     }
 }

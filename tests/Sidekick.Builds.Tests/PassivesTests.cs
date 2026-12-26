@@ -149,34 +149,14 @@ public class PassivesTests
     }
 
     [Fact]
-    public void TheTreeIsReadyToDraw()
+    public void EveryPassiveOfTheStageHasAState()
     {
         var advice = GetAdvice(Sample.Character(40, 4));
-        var graph = advice.Graph;
-        var ids = graph.Nodes.Select(x => x.Node.Id).ToHashSet();
 
-        Assert.Equal(ids.Count, graph.Nodes.Count);
-        Assert.True(graph.Edges.All(x => ids.Contains(x.From) && ids.Contains(x.To)));
-        Assert.Equal(1, graph.Nodes.Single(x => x.Node.Id == advice.Next[0].Node.Id).Order);
-        Assert.Contains(graph.Nodes, x => x.State == AdviceState.Outside);
-        Assert.Contains(graph.Nodes, x => x.State == AdviceState.Done);
-        Assert.InRange(graph.FocusX, graph.MinX, graph.MaxX);
-        Assert.InRange(graph.FocusY, graph.MinY, graph.MaxY);
-        Assert.NotEmpty(advice.AscendancyGraph.Edges);
-        Assert.True(advice.AscendancyGraph.Nodes.All(x => x.Node.Ascendancy == Sample.Guide.Ascendancy));
-    }
-
-    [Fact]
-    public void TheWholeTreeOfAStageCanBeDrawn()
-    {
-        var stage = Sample.Guide.Stages[1];
-        var graph = Sample.Advisor.GetFullGraph(Sample.Guide, stage, Sample.Character(10));
-
-        Assert.True(stage.Passives.All(x => graph.Nodes.Any(node => node.Node.Id == x.NodeId)));
-        Assert.Equal([1, 2], graph.Nodes.Select(x => x.WeaponSet).Where(x => x > 0).Distinct().Order());
-
-        // Each passive hangs on another one, up to the class start.
-        Assert.True(graph.Nodes.All(x => graph.Edges.Any(edge => edge.From == x.Node.Id || edge.To == x.Node.Id)));
+        Assert.Contains(advice.All, x => x.State == AdviceState.Done);
+        Assert.Contains(advice.All, x => x.State == AdviceState.Next && x.Node.Id == advice.Next[0].Node.Id);
+        Assert.Contains(advice.All, x => x.State == AdviceState.Later);
+        Assert.Contains(advice.All, x => x.Node.Ascendancy == Sample.Guide.Ascendancy);
     }
 
     [Fact]

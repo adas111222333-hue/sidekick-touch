@@ -1,15 +1,18 @@
 # Data of the build helper
 
-`generate.py` writes the files in `src/Sidekick.Builds/Resources`. Run it from the root of the repository, with Python 3.10 or newer and nothing else installed:
+`generate.py` writes the files in `src/Sidekick.Builds/Resources`. Run it from the root of the repository, with Python 3.10 or newer:
 
 ```sh
 git clone --depth 1 https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2 pob
-git clone --depth 1 https://github.com/repoe-fork/poe2 export
+git clone --depth 1 --filter=blob:none --sparse https://github.com/repoe-fork/poe2 export
+git -C export sparse-checkout set --no-cone '/data/*.json' '/data/*/characters.json' '/data/*/ascendancies.json' '/data/*/item_classes.json'
 python3 -I .touch/build-data/generate.py --pob pob --export export
+pip install pillow zstandard
+python3 -I .touch/build-data/tree_art.py --pob pob
 dotnet test tests/Sidekick.Builds.Tests
 ```
 
-It only reads the two checkouts, nothing in them is run. Without `--export` the runes, the class names in other languages and a few gems stay as they are. When a source has another form than expected it stops and writes nothing for that file.
+It only reads the two checkouts, nothing in them is run. Without `--export` the runes, the class names in other languages, a few gems and the places of the pictures stay as they are. When a source has another form than expected it stops and writes nothing for that file.
 
 | File | What is in it | From |
 | --- | --- | --- |
@@ -19,6 +22,8 @@ It only reads the two checkouts, nothing in them is run. Without `--export` the 
 | `areas.json` | Areas with act and level | Path of Building |
 | `languages.json` | Classes, ascendancies and item classes in other languages | The export |
 | `campaign.json` | Permanent rewards, trials and acts | **By hand**, see below |
+
+`tree_art.py` makes the art of the passive tree in `src/Sidekick.Common.Ui/wwwroot/images/passive-tree`: the icons, frames and portraits as small sheets, and `tree.json` with the shape of the tree. Pictures of items and gems are not in the repository. The app loads those it shows from https://repoe-fork.github.io/poe2 and keeps them. All of this art belongs to Grinding Gear Games.
 
 `version` is the version of Path of Building the data is from. `../sync-build-data.sh` compares it with the newest one and does all of the above.
 
