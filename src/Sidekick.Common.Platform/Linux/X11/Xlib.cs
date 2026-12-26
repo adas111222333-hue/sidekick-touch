@@ -91,6 +91,53 @@ internal static class Xlib
     /// </summary>
     public const int RevertToParent = 2;
 
+    /// <summary>
+    /// The type of <see cref="XClientMessageEvent"/>.
+    /// </summary>
+    public const int ClientMessage = 33;
+
+    /// <summary>
+    /// Sends an event of the root window to the window manager.
+    /// </summary>
+    public const nint SubstructureMask = (1 << 19) | (1 << 20);
+
+    [DllImport(LibX11)]
+    public static extern int XSendEvent(nint display, nint window, bool propagate, nint eventMask, ref XClientMessageEvent message);
+
+    /// <summary>
+    /// A request to the window manager. As big as the largest X11 event, since Xlib copies that much.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Size = 192)]
+    public struct XClientMessageEvent
+    {
+        public int Type;
+        public nuint Serial;
+        public int SendEvent;
+        public nint Display;
+        public nint Window;
+        public nint MessageType;
+        public int Format;
+        public nint Data0;
+        public nint Data1;
+        public nint Data2;
+    }
+
+    /// <summary>
+    /// The part of a window that gets the mouse and touches, for <see cref="XShapeCombineRectangles"/>.
+    /// </summary>
+    public const int ShapeInput = 2;
+
+    /// <summary>
+    /// Replaces the shape a window had.
+    /// </summary>
+    public const int ShapeSet = 0;
+
+    [DllImport("libXext.so.6")]
+    public static extern void XShapeCombineRectangles(nint display, nint window, int kind, int x, int y, nint rectangles, int count, int operation, int ordering);
+
+    [DllImport("libXext.so.6")]
+    public static extern void XShapeCombineMask(nint display, nint window, int kind, int x, int y, nint mask, int operation);
+
     [DllImport(LibX11)]
     public static extern int XGetInputFocus(nint display, out nint focus, out int revertTo);
 

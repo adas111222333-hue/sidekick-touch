@@ -1,4 +1,4 @@
-using Avalonia.Input;
+using Avalonia;
 using Avalonia.Threading;
 using Sidekick.Common.Platform;
 
@@ -50,9 +50,6 @@ public class TouchHintWindow : FloatingWindow
         }
     }
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
-    {
-        base.OnPointerReleased(e);
-        Dismiss();
-    }
+    /// <inheritdoc/>
+    protected override void OnFingerUp(int id, Point position) => Dismiss();
 }

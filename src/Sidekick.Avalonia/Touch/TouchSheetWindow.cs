@@ -1,5 +1,4 @@
 using Avalonia;
-using Avalonia.Input;
 using Sidekick.Common.Platform;
 
 namespace Sidekick.Avalonia.Touch;
@@ -59,25 +58,21 @@ public class TouchSheetWindow : FloatingWindow
         sheet.InvalidateVisual();
     }
 
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
-    {
-        base.OnPointerPressed(e);
-        Follow(e);
-        e.Handled = true;
-    }
+    /// <inheritdoc/>
+    protected override void OnFingerDown(int id, Point position) => Follow(position);
 
-    protected override void OnPointerMoved(PointerEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerMoved(int id, Point position)
     {
-        base.OnPointerMoved(e);
         if (sheet.Finger != null)
         {
-            Follow(e);
+            Follow(position);
         }
     }
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerUp(int id, Point position)
     {
-        base.OnPointerReleased(e);
         if (!isPicking || sheet.Finger == null)
         {
             return;
@@ -85,28 +80,27 @@ public class TouchSheetWindow : FloatingWindow
 
         // The place where the finger is lifted counts, so the player can slide onto a small item first.
         isPicking = false;
-        var position = e.GetPosition(this);
         sheet.Finger = null;
         Picked?.Invoke(new PixelPoint(
             Area.X + (int)Math.Round(position.X * DesktopScaling),
             Area.Y + (int)Math.Round(position.Y * DesktopScaling)));
     }
 
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerLost(int id)
     {
-        base.OnPointerCaptureLost(e);
         sheet.Finger = null;
         sheet.InvalidateVisual();
     }
 
-    private void Follow(PointerEventArgs e)
+    private void Follow(Point position)
     {
         if (!isPicking)
         {
             return;
         }
 
-        sheet.Finger = e.GetPosition(this);
+        sheet.Finger = position;
         sheet.InvalidateVisual();
     }
 }

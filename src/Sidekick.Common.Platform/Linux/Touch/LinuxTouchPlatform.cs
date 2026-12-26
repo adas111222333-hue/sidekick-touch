@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using SharpHook;
 using SharpHook.Simulation;
+using Sidekick.Common.Platform.Linux.Wayland;
 using Sidekick.Common.Platform.Linux.X11;
 
 namespace Sidekick.Common.Platform.Linux.Touch;
@@ -37,6 +39,18 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
     private IEventSimulator? fallback;
 
     private int touchCopies;
+
+    private WaylandTouchCatcher? catcher;
+
+    private bool hasTriedCatcher;
+
+    /// <summary>
+    /// The floating windows, and whether touches go through them to the catcher.
+    /// </summary>
+    private readonly ConcurrentDictionary<nint, bool> floating = [];
+
+    /// <inheritdoc/>
+    public event Action<TouchContact>? Touched;
 
     /// <inheritdoc/>
     public bool HasVirtualInput => mouse != null && keyboard != null;
@@ -89,11 +103,69 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
     }
 
     /// <inheritdoc/>
+    public void CatchTouches(nint handle, string? handleDescriptor, TouchArea? area, TouchArea allScreens)
+    {
+        if (handleDescriptor != "XID")
+        {
+            return;
+        }
+
+        lock (sync)
+        {
+            if (!hasTriedCatcher && WaylandSession.Display is { } display)
+            {
+                hasTriedCatcher = true;
+                var created = new WaylandTouchCatcher(logger);
+                try
+                {
+                    created.Touched += contact => Touched?.Invoke(contact);
+                    created.ReadyChanged += UpdateClickThrough;
+                    created.Start(display);
+                    catcher = created;
+                }
+                catch (Exception e)
+                {
+                    created.Dispose();
+                    logger.LogWarning(e, "[Touch] Could not connect to the desktop, touches come through X11.");
+                }
+            }
+        }
+
+        catcher?.Catch(handle, area, allScreens);
+        floating.TryAdd(handle, false);
+        UpdateClickThrough();
+    }
+
+    /// <summary>
+    /// While touches are caught, the floating windows let them through.
+    /// </summary>
+    private void UpdateClickThrough()
+    {
+        var isCaught = catcher is { IsReady: true };
+        foreach (var (window, isClickThrough) in floating)
+        {
+            if (isClickThrough != isCaught && floating.TryUpdate(window, isCaught, isClickThrough))
+            {
+                x11.SetClickThrough(window, isCaught);
+            }
+        }
+    }
+
+    /// <inheritdoc/>
     public void Raise(nint handle, string? handleDescriptor)
     {
         if (handleDescriptor == "XID")
         {
             x11.RaiseWindow(handle);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Activate(nint handle, string? handleDescriptor)
+    {
+        if (handleDescriptor == "XID")
+        {
+            x11.ActivateWindow(handle);
         }
     }
 
@@ -224,6 +296,7 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
             mouse?.Dispose();
             keyboard?.Dispose();
             fallback?.Dispose();
+            catcher?.Dispose();
             mouse = null;
             keyboard = null;
             fallback = null;

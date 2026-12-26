@@ -13,6 +13,21 @@ public interface ITouchPlatform
     bool HasVirtualInput { get; }
 
     /// <summary>
+    /// Raised on a background thread for the fingers on the areas of <see cref="CatchTouches"/>.
+    /// </summary>
+    event Action<TouchContact>? Touched;
+
+    /// <summary>
+    /// Catches the touches on a floating window before a game gets them. Games lock the mouse to themselves, and X11 hands
+    /// them every touch then. Where the desktop doesn't support this, touches reach the window the regular way instead.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">The native handle descriptor as Avalonia reports it.</param>
+    /// <param name="area">Where the window is in screen pixels, or null when it is hidden.</param>
+    /// <param name="allScreens">The area of all screens together, in the same pixels.</param>
+    void CatchTouches(nint handle, string? handleDescriptor, TouchArea? area, TouchArea allScreens);
+
+    /// <summary>
     /// Creates the virtual mouse and keyboard. Called early, since the desktop needs a moment before it listens to them.
     /// </summary>
     void Prepare();
@@ -59,6 +74,13 @@ public interface ITouchPlatform
     /// <param name="keyCode">The key, as a Linux key code (linux/input-event-codes.h).</param>
     /// <param name="isDown">Whether the key goes down or up.</param>
     void SetKey(ushort keyCode, bool isDown);
+
+    /// <summary>
+    /// Gives a window the focus, so the game lets go of the mouse and touches reach the window.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">The native handle descriptor as Avalonia reports it.</param>
+    void Activate(nint handle, string? handleDescriptor);
 
     /// <summary>
     /// Makes sure that keys reach the page in a window that has the focus, and not only the window around it.

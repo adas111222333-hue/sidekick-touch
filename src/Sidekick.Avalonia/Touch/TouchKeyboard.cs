@@ -19,6 +19,7 @@ namespace Sidekick.Avalonia.Touch;
 public sealed class TouchKeyboard(
     IServiceProvider serviceProvider,
     ISettingsService settingsService,
+    IProcessProvider processProvider,
     ILogger<TouchKeyboard> logger) : ITouchKeyboard, IDisposable
 {
     /// <summary>
@@ -35,6 +36,11 @@ public sealed class TouchKeyboard(
     private TouchSheetWindow? sheet;
 
     private bool isAutomatic;
+
+    /// <summary>
+    /// The page with the text field the user is in, if any.
+    /// </summary>
+    private ITouchPage? typingPage;
 
     private TouchArea? lastField;
 
@@ -60,10 +66,11 @@ public sealed class TouchKeyboard(
     public bool WasJustTouched => window is { TouchedAt: > 0 } keyboard && Stopwatch.GetElapsedTime(keyboard.TouchedAt) < TouchTime;
 
     /// <inheritdoc/>
-    public void OnFieldTapped(TouchField field, SidekickViewType view) => Dispatcher.UIThread.Post(async void () =>
+    public void OnFieldTapped(ITouchPage page, TouchField field) => Dispatcher.UIThread.Post(async void () =>
     {
         try
         {
+            typingPage = page;
             if (platform == null || !await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardAutomatic))
             {
                 return;
@@ -75,7 +82,7 @@ public sealed class TouchKeyboard(
                 return;
             }
 
-            await OpenAsync(field.IsNumeric, GetFieldArea(field, view), isOpenedByField: true);
+            await OpenAsync(field.IsNumeric, GetFieldArea(field, page.View), isOpenedByField: true);
         }
         catch (Exception e)
         {
@@ -84,8 +91,17 @@ public sealed class TouchKeyboard(
     });
 
     /// <inheritdoc/>
-    public void OnFieldLeft()
+    public void OnFieldEntered(ITouchPage page) => Dispatcher.UIThread.Post(() => typingPage = page);
+
+    /// <inheritdoc/>
+    public void OnFieldLeft(ITouchPage page) => Dispatcher.UIThread.Post(() =>
     {
+        if (typingPage != page)
+        {
+            return;
+        }
+
+        typingPage = null;
         var leftAt = Stopwatch.GetTimestamp();
         DispatcherTimer.RunOnce(() =>
         {
@@ -94,7 +110,7 @@ public sealed class TouchKeyboard(
                 Close();
             }
         }, LeaveDelay);
-    }
+    });
 
     /// <summary>
     /// Opens the full keyboard, or closes the keyboard when it is open.
@@ -156,10 +172,9 @@ public sealed class TouchKeyboard(
 
     private TouchKeyboardWindow Create(ITouchPlatform touchPlatform)
     {
-        var keyboard = new TouchKeyboardWindow(touchPlatform);
+        var keyboard = new TouchKeyboardWindow(touchPlatform, TypeOnPage);
         sheet = new TouchSheetWindow(touchPlatform);
         keyboard.CloseRequested += Close;
-        keyboard.Typing += () => FocusPage(touchPlatform);
         keyboard.SwitchRequested += () => _ = OpenAsync(!keyboard.IsNumberPad, lastField, isAutomatic);
         keyboard.Dragging += moved =>
         {
@@ -173,15 +188,44 @@ public sealed class TouchKeyboard(
     }
 
     /// <summary>
-    /// Sends the keys to the page when one of our own windows has the focus. The game gets them by itself.
+    /// Types directly in a page of Sidekick, without the detour through the desktop.
     /// </summary>
-    private static void FocusPage(ITouchPlatform touchPlatform)
+    /// <param name="input">What to type, or null for keys that only the desktop can press.</param>
+    /// <returns>False when the key has to be pressed the regular way, like for the game.</returns>
+    private bool TypeOnPage(TouchInput? input)
+    {
+        if (typingPage is not { } page || !IsInFront(page.View))
+        {
+            return false;
+        }
+
+        if (input != null)
+        {
+            page.Type(input);
+            return true;
+        }
+
+        FocusPage();
+        return false;
+    }
+
+    /// <summary>
+    /// The prices are always in front of the game. The other window is only while it is the active one.
+    /// </summary>
+    private bool IsInFront(SidekickViewType view) => view == SidekickViewType.Overlay
+        ? GetWindows().Any(window => window is OverlayWindow { IsVisible: true })
+        : processProvider.IsSidekickInFocus;
+
+    /// <summary>
+    /// Makes sure that keys pressed through the desktop reach the page.
+    /// </summary>
+    private void FocusPage()
     {
         foreach (var owner in GetWindows().Where(owner => owner is OverlayWindow or StandardWindow && owner.IsVisible))
         {
             if (owner.TryGetPlatformHandle() is { } handle)
             {
-                touchPlatform.FocusContent(handle.Handle, handle.HandleDescriptor);
+                platform?.FocusContent(handle.Handle, handle.HandleDescriptor);
             }
         }
     }

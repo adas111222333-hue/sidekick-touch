@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 using Sidekick.Common.Platform;
 
@@ -55,10 +56,13 @@ public abstract class FloatingWindow : Window
         if (!IsVisible)
         {
             Show();
+            TouchRouter.Raise(this, platform);
 
             // The scaling is that of the screen the window is on, which is only certain once it is shown there.
             Place(area);
         }
+
+        CatchTouches(area);
     }
 
     /// <summary>
@@ -69,7 +73,119 @@ public abstract class FloatingWindow : Window
         if (IsVisible && TryGetPlatformHandle() is { } handle)
         {
             platform.Raise(handle.Handle, handle.HandleDescriptor);
+            TouchRouter.Raise(this, platform);
         }
+    }
+
+    /// <summary>
+    /// Handles a touch that the desktop caught for this window.
+    /// </summary>
+    internal void Handle(TouchContact contact)
+    {
+        var position = new Point((contact.X - Area.X) / DesktopScaling, (contact.Y - Area.Y) / DesktopScaling);
+        switch (contact.Phase)
+        {
+            case TouchPhase.Down: OnFingerDown(contact.Id, position); break;
+            case TouchPhase.Move: OnFingerMoved(contact.Id, position); break;
+            case TouchPhase.Up: OnFingerUp(contact.Id, position); break;
+            case TouchPhase.Cancel: OnFingerLost(contact.Id); break;
+        }
+    }
+
+    /// <summary>
+    /// Called when a finger lands on the window.
+    /// </summary>
+    /// <param name="id">Tells several fingers apart.</param>
+    /// <param name="position">Where the finger is in the window.</param>
+    protected virtual void OnFingerDown(int id, Point position)
+    {
+    }
+
+    /// <summary>
+    /// Called when a finger moves that landed on the window, or a mouse moves over it.
+    /// </summary>
+    /// <param name="id">Tells several fingers apart.</param>
+    /// <param name="position">Where the finger is, which may be outside of the window.</param>
+    protected virtual void OnFingerMoved(int id, Point position)
+    {
+    }
+
+    /// <summary>
+    /// Called when a finger is lifted that landed on the window.
+    /// </summary>
+    /// <param name="id">Tells several fingers apart.</param>
+    /// <param name="position">Where the finger was, which may be outside of the window.</param>
+    protected virtual void OnFingerUp(int id, Point position)
+    {
+    }
+
+    /// <summary>
+    /// Called when a touch ends without the finger being lifted, so it should do nothing.
+    /// </summary>
+    /// <param name="id">Tells several fingers apart.</param>
+    protected virtual void OnFingerLost(int id)
+    {
+    }
+
+    /// <inheritdoc/>
+    protected sealed override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        e.Handled = true;
+        OnFingerDown(e.Pointer.Id, e.GetPosition(this));
+    }
+
+    /// <inheritdoc/>
+    protected sealed override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        OnFingerMoved(e.Pointer.Id, e.GetPosition(this));
+    }
+
+    /// <inheritdoc/>
+    protected sealed override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        OnFingerUp(e.Pointer.Id, e.GetPosition(this));
+    }
+
+    /// <inheritdoc/>
+    protected sealed override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        OnFingerLost(e.Pointer.Id);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && !IsVisible)
+        {
+            CatchTouches(null);
+            TouchRouter.Remove(this);
+        }
+    }
+
+    private void CatchTouches(TouchArea? area)
+    {
+        if (TryGetPlatformHandle() is { } handle)
+        {
+            platform.CatchTouches(handle.Handle, handle.HandleDescriptor, area, GetAllScreens());
+        }
+    }
+
+    private TouchArea GetAllScreens()
+    {
+        var screens = Screens.All;
+        if (screens.Count == 0)
+        {
+            return default;
+        }
+
+        var left = screens.Min(screen => screen.Bounds.X);
+        var top = screens.Min(screen => screen.Bounds.Y);
+        return new TouchArea(left, top, screens.Max(screen => screen.Bounds.Right) - left, screens.Max(screen => screen.Bounds.Bottom) - top);
     }
 
     private void Place(TouchArea area)

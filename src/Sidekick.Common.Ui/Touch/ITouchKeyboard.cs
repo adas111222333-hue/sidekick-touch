@@ -1,5 +1,3 @@
-using Sidekick.Common.Ui.Views;
-
 namespace Sidekick.Common.Ui.Touch;
 
 /// <summary>
@@ -15,12 +13,19 @@ public interface ITouchKeyboard
     /// <summary>
     /// Opens the keyboard for a field that was tapped with a finger.
     /// </summary>
+    /// <param name="page">The page the field is in.</param>
     /// <param name="field">The field.</param>
-    /// <param name="view">The window the field is in.</param>
-    void OnFieldTapped(TouchField field, SidekickViewType view);
+    void OnFieldTapped(ITouchPage page, TouchField field);
+
+    /// <summary>
+    /// Types in a page from now on, since one of its fields got the focus.
+    /// </summary>
+    /// <param name="page">The page the field is in.</param>
+    void OnFieldEntered(ITouchPage page);
 
     /// <summary>
     /// Closes a keyboard that opened by itself, since the user left the field.
     /// </summary>
-    void OnFieldLeft();
+    /// <param name="page">The page the field is in.</param>
+    void OnFieldLeft(ITouchPage page);
 }

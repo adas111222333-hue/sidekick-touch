@@ -494,12 +494,42 @@ public sealed class TouchController : IDisposable
             isOverlayFromTouch = false;
             keyboard.Close();
         }
+        else if (isOverlayFromTouch && !wasOverlayVisible && overlay is { IsVisible: true } opened)
+        {
+            _ = FocusOverlayAsync(opened);
+        }
         else if (isOverlayFromTouch && !IsOverlayVisible && Stopwatch.GetElapsedTime(touchCheckAt) > TimeSpan.FromSeconds(5))
         {
             isOverlayFromTouch = false;
         }
 
         wasOverlayVisible = IsOverlayVisible;
+    }
+
+    /// <summary>
+    /// Sidekick leaves the focus to the game while it shows prices. A game that locks the mouse then also gets the first tap
+    /// on them, so after a price check with a finger, the prices take the focus right away.
+    /// </summary>
+    private async Task FocusOverlayAsync(OverlayWindow window)
+    {
+        try
+        {
+            // The window manager ignores the request until it knows the new window.
+            var start = Stopwatch.GetTimestamp();
+            while (window.IsVisible && !processProvider.IsSidekickInFocus && Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(2))
+            {
+                if (window.TryGetPlatformHandle() is { } handle)
+                {
+                    platform?.Activate(handle.Handle, handle.HandleDescriptor);
+                }
+
+                await Task.Delay(40);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not give the prices the focus.");
+        }
     }
 
     private void RefreshCurtain(Screen screen, bool isPlaying)

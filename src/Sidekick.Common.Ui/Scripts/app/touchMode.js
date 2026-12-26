@@ -90,6 +90,10 @@ const onPointerUp = (event) => {
 let dotNetRef = null;
 let touchedAt = -Infinity;
 
+// The field the keyboard types in, and where it is.
+let target = null;
+let targetPoint = null;
+
 const findField = (element) => {
     const field = element?.closest?.("input, textarea, [contenteditable='true']");
     if (!field || field.disabled || field.readOnly) return null;
@@ -104,6 +108,12 @@ const selectAll = (field) => {
 
 const notify = (method, ...args) => dotNetRef?.invokeMethodAsync(method, ...args).catch(() => {});
 
+const enter = (field) => {
+    const box = field.getBoundingClientRect();
+    target = field;
+    targetPoint = [box.left + box.width / 2, box.top + box.height / 2];
+};
+
 const onMouseUp = (event) => {
     if (event.timeStamp - touchedAt > 1000) return;
 
@@ -111,6 +121,7 @@ const onMouseUp = (event) => {
     if (!field) return;
 
     field.scrollIntoView({ block: "nearest" });
+    enter(field);
     const box = field.getBoundingClientRect();
     const isNumeric = field.type === "number" || field.inputMode === "decimal" || field.inputMode === "numeric";
 
@@ -124,13 +135,89 @@ const onMouseUp = (event) => {
     notify("OnFieldTapped", isNumeric, box.left / innerWidth, box.top / innerHeight, right / innerWidth, box.bottom / innerHeight);
 };
 
+const onFocusIn = (event) => {
+    const field = findField(event.target);
+    if (!field) return;
+    enter(field);
+    notify("OnFieldEntered");
+};
+
 const onFocusOut = (event) => {
+    // When the window loses the focus, the field in it stays the active one.
+    if (!findField(event.target) || event.target === document.activeElement) return;
+
     // Going from one field to the next keeps the keyboard open.
-    if (findField(event.target) && !findField(event.relatedTarget)) notify("OnFieldLeft");
+    if (findField(event.relatedTarget)) return;
+    target = null;
+    targetPoint = null;
+    notify("OnFieldLeft");
+};
+
+/*
+ * Typing with the on-screen keyboard changes the field directly, like pasting does. Keys sent through the desktop only
+ * arrive while the page has the focus, which it can lose when the keyboard is touched.
+ */
+const findTarget = () => {
+    if (target?.isConnected) return target;
+
+    // A field that was drawn anew is still in the same place.
+    const field = (targetPoint && findField(document.elementFromPoint(...targetPoint))) ?? findField(document.activeElement);
+    if (field) enter(field);
+    return field;
+};
+
+const prepareField = (field) => {
+    if (document.activeElement !== field) field.focus({ preventScroll: true });
+    if (!field.isContentEditable) return;
+
+    // An empty field shows its placeholder as regular text. Its focus handler takes that away and selects everything.
+    const isEmpty = field.dataset.placeholder && field.textContent === field.dataset.placeholder;
+    if (isEmpty) field.dispatchEvent(new FocusEvent("focus"));
+
+    const selection = getSelection();
+    if (field.contains(selection.anchorNode)) return;
+    selection.selectAllChildren(field);
+    selection.collapseToEnd();
+};
+
+const pressEnter = (field) => {
+    const options = { key: "Enter", code: "Enter", bubbles: true, cancelable: true };
+    if (field.dispatchEvent(new KeyboardEvent("keydown", options))) {
+        if (field.tagName === "INPUT") {
+            field.dispatchEvent(new Event("change", { bubbles: true }));
+            field.form?.requestSubmit();
+        } else {
+            document.execCommand(field.tagName === "TEXTAREA" ? "insertText" : "insertLineBreak", false, "\n");
+        }
+    }
+
+    field.dispatchEvent(new KeyboardEvent("keyup", options));
+};
+
+const arrows = {
+    ArrowLeft: ["backward", "character"],
+    ArrowRight: ["forward", "character"],
+    ArrowUp: ["backward", "line"],
+    ArrowDown: ["forward", "line"],
+};
+
+const type = (action, text) => {
+    const field = findTarget();
+    if (!field) return;
+
+    prepareField(field);
+    switch (action) {
+        case "text": document.execCommand("insertText", false, text); break;
+        case "Backspace": document.execCommand("delete"); break;
+        case "Clear": selectAll(field); document.execCommand("delete"); break;
+        case "Enter": pressEnter(field); break;
+        default: if (arrows[action]) getSelection().modify("move", ...arrows[action]);
+    }
 };
 
 window.addEventListener("touchstart", (event) => touchedAt = event.timeStamp, { capture: true, passive: true });
 window.addEventListener("mouseup", onMouseUp, { capture: true });
+window.addEventListener("focusin", onFocusIn, { capture: true });
 window.addEventListener("focusout", onFocusOut, { capture: true });
 window.addEventListener("pointerdown", onPointerDown, { capture: true });
 window.addEventListener("pointermove", onPointerMove, { capture: true });
@@ -142,4 +229,5 @@ export default {
         dotNetRef = ref ?? null;
         document.documentElement.classList.toggle("sidekick-touch", value);
     },
+    type,
 };

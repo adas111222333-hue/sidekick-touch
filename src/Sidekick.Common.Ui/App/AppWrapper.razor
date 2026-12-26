@@ -2,6 +2,7 @@
 @using Microsoft.Extensions.DependencyInjection
 @using Sidekick.Common.Ui.Sections
 @using Sidekick.Common.Ui.Touch
+@using Sidekick.Common.Ui.Views
 
 <ErrorFullScreenBoundary>
     <div
@@ -17,6 +18,7 @@
 @inject IServiceProvider ServiceProvider
 @inject CurrentView CurrentView
 @implements IAsyncDisposable
+@implements ITouchPage
 
 @code {
 
@@ -65,10 +67,18 @@
 
     [JSInvokable]
     public void OnFieldTapped(bool isNumeric, double left, double top, double right, double bottom)
-        => TouchKeyboard?.OnFieldTapped(new TouchField(isNumeric, left, top, right, bottom), CurrentView.CurrentViewType);
+        => TouchKeyboard?.OnFieldTapped(this, new TouchField(isNumeric, left, top, right, bottom));
 
     [JSInvokable]
-    public void OnFieldLeft() => TouchKeyboard?.OnFieldLeft();
+    public void OnFieldEntered() => TouchKeyboard?.OnFieldEntered(this);
+
+    [JSInvokable]
+    public void OnFieldLeft() => TouchKeyboard?.OnFieldLeft(this);
+
+    SidekickViewType ITouchPage.View => CurrentView.CurrentViewType;
+
+    void ITouchPage.Type(TouchInput input)
+        => InvokeAsync(() => JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.type", input.Action, input.Text));
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -89,6 +99,7 @@
             await ZoomHandler.DisposeAsync();
         }
 
+        TouchKeyboard?.OnFieldLeft(this);
         Reference?.Dispose();
         SettingsService.OnSettingsChanged -= SettingsServiceOnOnSettingsChanged;
     }

@@ -1,4 +1,4 @@
-using Avalonia.Input;
+using Avalonia;
 using Sidekick.Common.Platform;
 
 namespace Sidekick.Avalonia.Touch;
@@ -62,10 +62,6 @@ public class TouchCurtain(ITouchPlatform platform)
         public event Action? Touched;
 
         // On release, since closing on the press would hand the rest of the touch to the game.
-        protected override void OnPointerReleased(PointerReleasedEventArgs e)
-        {
-            base.OnPointerReleased(e);
-            Touched?.Invoke();
-        }
+        protected override void OnFingerUp(int id, Point position) => Touched?.Invoke();
     }
 }

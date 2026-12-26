@@ -287,6 +287,59 @@ public sealed class X11Connection(ILogger<X11Connection> logger) : IDisposable
     }
 
     /// <summary>
+    /// Asks the window manager to give a window the focus, like a taskbar does. It would ignore the same request of a regular
+    /// app while the user is busy in another window.
+    /// </summary>
+    public void ActivateWindow(nint window)
+    {
+        lock (sync)
+        {
+            if (display == 0)
+            {
+                return;
+            }
+
+            const int fromTaskbar = 2;
+            var message = new Xlib.XClientMessageEvent
+            {
+                Type = Xlib.ClientMessage,
+                Window = window,
+                MessageType = activeWindowAtom,
+                Format = 32,
+                Data0 = fromTaskbar,
+            };
+            Xlib.XSendEvent(display, Xlib.XDefaultRootWindow(display), false, Xlib.SubstructureMask, ref message);
+            Xlib.XSync(display, false);
+        }
+    }
+
+    /// <summary>
+    /// Lets the mouse and touches go through a window to what is behind it, or lets the window have them again.
+    /// </summary>
+    public void SetClickThrough(nint window, bool isClickThrough)
+    {
+        lock (sync)
+        {
+            if (display == 0)
+            {
+                return;
+            }
+
+            if (isClickThrough)
+            {
+                // Without a single rectangle, no part of the window is left to hit.
+                Xlib.XShapeCombineRectangles(display, window, Xlib.ShapeInput, 0, 0, 0, 0, Xlib.ShapeSet, 0);
+            }
+            else
+            {
+                Xlib.XShapeCombineMask(display, window, Xlib.ShapeInput, 0, 0, 0, Xlib.ShapeSet);
+            }
+
+            Xlib.XSync(display, false);
+        }
+    }
+
+    /// <summary>
     /// Puts a window above its siblings.
     /// </summary>
     public void RaiseWindow(nint window)

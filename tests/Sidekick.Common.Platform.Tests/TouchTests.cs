@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Sidekick.Common.Platform.Linux.Touch;
+using Sidekick.Common.Platform.Linux.Wayland;
 using Xunit;
 
 namespace Sidekick.Common.Platform.Tests;
@@ -66,5 +67,45 @@ public class TouchTests
         Assert.Equal(28, Marshal.SizeOf<UInput.AbsoluteAxis>());
         Assert.Equal(24, Marshal.SizeOf<UInput.InputEvent>());
 #pragma warning restore CA1416
+    }
+
+    [Theory]
+    [InlineData(2560, 1600, 1280, 800)]
+    [InlineData(2560, 1600, 1707, 1067)]
+    [InlineData(1920, 1200, 1920, 1200)]
+    public void WaylandTouchMap_CoversEveryPixelAndFindsItAgain(int pixelWidth, int pixelHeight, int unitWidth, int unitHeight)
+    {
+        var map = new WaylandTouchMap(new TouchArea(0, 0, pixelWidth, pixelHeight), new TouchArea(0, 0, unitWidth, unitHeight));
+        var button = new TouchArea(1459, 45, 129, 127);
+
+        var units = map.ToUnits(button);
+
+        var topLeft = map.ToPixels(units.X, units.Y);
+        var bottomRight = map.ToPixels(units.Right, units.Bottom);
+        var step = (double)pixelWidth / unitWidth;
+        Assert.InRange(topLeft.X, button.X - step, button.X + 0.01);
+        Assert.InRange(topLeft.Y, button.Y - step, button.Y + 0.01);
+        Assert.InRange(bottomRight.X, button.Right - 0.01, button.Right + step);
+        Assert.InRange(bottomRight.Y, button.Bottom - 0.01, button.Bottom + step);
+    }
+
+    [Fact]
+    public void WaylandTouchMap_JoinsScreensNextToEachOther()
+    {
+        var all = WaylandTouchMap.Join([new TouchArea(0, 0, 1280, 800), new TouchArea(1280, -200, 1920, 1080)]);
+
+        Assert.Equal(new TouchArea(0, -200, 3200, 1080), all);
+        Assert.False(new WaylandTouchMap(all, WaylandTouchMap.Join([])).IsUsable);
+    }
+
+    [Fact]
+    public void WaylandReader_ReadsValuesInOrder()
+    {
+        byte[] data = [7, 0, 0, 0, 5, 0, 0, 0, (byte)'s', (byte)'e', (byte)'a', (byte)'t', 0, 0, 0, 0, 0x80, 1, 0, 0];
+        var reader = new WaylandReader(data);
+
+        Assert.Equal(7u, reader.ReadUInt());
+        Assert.Equal("seat", reader.ReadString());
+        Assert.Equal(1.5, reader.ReadFixed());
     }
 }

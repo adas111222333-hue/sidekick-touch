@@ -1,5 +1,4 @@
 using Avalonia;
-using Avalonia.Input;
 using Avalonia.Threading;
 using Sidekick.Common.Platform;
 
@@ -97,22 +96,21 @@ public class TouchButtonWindow : FloatingWindow
     /// </summary>
     public bool IsTouched => pressedAt != null;
 
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerDown(int id, Point position)
     {
-        base.OnPointerPressed(e);
-        pressedAt = e.GetPosition(this);
+        pressedAt = position;
         isDragging = false;
         isHandled = false;
         face.IsPressed = true;
         UpdateOpacity();
         holdTimer.Start();
         Pressed?.Invoke();
-        e.Handled = true;
     }
 
-    protected override void OnPointerMoved(PointerEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerMoved(int id, Point position)
     {
-        base.OnPointerMoved(e);
         if (pressedAt is not { } start || isHandled)
         {
             return;
@@ -120,7 +118,7 @@ public class TouchButtonWindow : FloatingWindow
 
         // The window stays where it is during the drag, so these positions stay comparable. The controller draws where the
         // button would land.
-        var moved = e.GetPosition(this) - start;
+        var moved = position - start;
         if (!isDragging && Math.Sqrt(moved.X * moved.X + moved.Y * moved.Y) < DragDistance)
         {
             return;
@@ -132,9 +130,9 @@ public class TouchButtonWindow : FloatingWindow
         Dragging?.Invoke(ToPixels(moved));
     }
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerUp(int id, Point position)
     {
-        base.OnPointerReleased(e);
         if (pressedAt is not { } start)
         {
             return;
@@ -142,7 +140,7 @@ public class TouchButtonWindow : FloatingWindow
 
         var wasDragging = isDragging;
         var wasHandled = isHandled;
-        var moved = ToPixels(e.GetPosition(this) - start);
+        var moved = ToPixels(position - start);
         Reset();
         if (wasHandled)
         {
@@ -159,9 +157,9 @@ public class TouchButtonWindow : FloatingWindow
         }
     }
 
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerLost(int id)
     {
-        base.OnPointerCaptureLost(e);
         if (pressedAt == null)
         {
             return;

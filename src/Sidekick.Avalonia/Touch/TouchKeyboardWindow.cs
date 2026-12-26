@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using Avalonia;
-using Avalonia.Input;
+using Avalonia.Threading;
 using Sidekick.Common.Platform;
+using Sidekick.Common.Ui.Touch;
 
 namespace Sidekick.Avalonia.Touch;
 
@@ -12,7 +13,20 @@ public class TouchKeyboardWindow : FloatingWindow
 {
     private static readonly TimeSpan LockTime = TimeSpan.FromMilliseconds(400);
 
+    /// <summary>
+    /// How long a key is held before it repeats, and how fast it does then. For the game, the desktop does this.
+    /// </summary>
+    private static readonly TimeSpan RepeatDelay = TimeSpan.FromMilliseconds(450);
+
+    private static readonly TimeSpan RepeatInterval = TimeSpan.FromMilliseconds(45);
+
     private readonly ITouchPlatform platform;
+
+    private readonly Func<TouchInput?, bool> typeOnPage;
+
+    private readonly DispatcherTimer repeatTimer = new();
+
+    private (int Finger, TouchInput Input)? repeating;
 
     private readonly TouchKeyboardFace face = new();
 
@@ -25,17 +39,16 @@ public class TouchKeyboardWindow : FloatingWindow
 
     private long shiftedAt;
 
-    public TouchKeyboardWindow(ITouchPlatform platform)
+    /// <param name="platform">Presses the keys.</param>
+    /// <param name="typeOnPage">Types in a page of Sidekick instead, if the user is in one. Returns false otherwise.</param>
+    public TouchKeyboardWindow(ITouchPlatform platform, Func<TouchInput?, bool> typeOnPage)
         : base(platform)
     {
         this.platform = platform;
+        this.typeOnPage = typeOnPage;
         Content = face;
+        repeatTimer.Tick += (_, _) => Repeat();
     }
-
-    /// <summary>
-    /// Raised right before a key is typed.
-    /// </summary>
-    public event Action? Typing;
 
     /// <summary>
     /// Raised when the player wants the keyboard gone.
@@ -91,53 +104,49 @@ public class TouchKeyboardWindow : FloatingWindow
         face.InvalidateVisual();
     }
 
-    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerDown(int id, Point position)
     {
-        base.OnPointerPressed(e);
         TouchedAt = Stopwatch.GetTimestamp();
-        e.Handled = true;
-
-        var position = e.GetPosition(this);
         if (position.Y < TouchKeyboardFace.BarHeight)
         {
-            drag ??= (e.Pointer.Id, position);
+            drag ??= (id, position);
             return;
         }
 
         if (face.GetKeyAt(position) is { } key)
         {
-            Typing?.Invoke();
-            Release(e.Pointer.Id);
-            Press(e.Pointer.Id, key);
+            Release(id);
+            Press(id, key);
         }
     }
 
-    protected override void OnPointerMoved(PointerEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerMoved(int id, Point position)
     {
-        base.OnPointerMoved(e);
-        if (drag is { } current && current.Id == e.Pointer.Id)
+        if (drag is { } current && current.Id == id)
         {
-            Dragging?.Invoke(ToPixels(e.GetPosition(this) - current.Start));
+            Dragging?.Invoke(ToPixels(position - current.Start));
         }
     }
 
-    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerUp(int id, Point position)
     {
-        base.OnPointerReleased(e);
         TouchedAt = Stopwatch.GetTimestamp();
-        if (drag is { } current && current.Id == e.Pointer.Id)
+        if (drag is { } current && current.Id == id)
         {
             drag = null;
-            Dropped?.Invoke(ToPixels(e.GetPosition(this) - current.Start));
+            Dropped?.Invoke(ToPixels(position - current.Start));
             return;
         }
 
-        if (!fingers.TryGetValue(e.Pointer.Id, out var finger))
+        if (!fingers.TryGetValue(id, out var finger))
         {
             return;
         }
 
-        Release(e.Pointer.Id);
+        Release(id);
 
         // On release, since the rest of the touch would otherwise land on what is behind the keyboard.
         switch (finger.Key.Kind)
@@ -147,11 +156,11 @@ public class TouchKeyboardWindow : FloatingWindow
         }
     }
 
-    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    /// <inheritdoc/>
+    protected override void OnFingerLost(int id)
     {
-        base.OnPointerCaptureLost(e);
-        Release(e.Pointer.Id);
-        if (drag?.Id == e.Pointer.Id)
+        Release(id);
+        if (drag?.Id == id)
         {
             drag = null;
             Dropped?.Invoke(null);
@@ -170,9 +179,15 @@ public class TouchKeyboardWindow : FloatingWindow
             case TouchKeyKind.Control:
                 face.IsControlOn = !face.IsControlOn;
                 break;
+            case TouchKeyKind.Clear when typeOnPage(new TouchInput("Clear")):
+                break;
             case TouchKeyKind.Clear:
                 Type(TouchKeyboardLayout.SelectAllCode, TouchKeyboardLayout.ControlCode);
                 Type(TouchKeyboardLayout.BackspaceCode);
+                break;
+            case TouchKeyKind.Character or TouchKeyKind.Action when typeOnPage(GetInput(key)):
+                StartRepeating(finger, GetInput(key)!);
+                face.IsShiftOn = face.IsShiftLocked;
                 break;
             case TouchKeyKind.Character or TouchKeyKind.Action when face.IsShiftOn || face.IsControlOn:
                 List<ushort> modifiers = [];
@@ -193,6 +208,35 @@ public class TouchKeyboardWindow : FloatingWindow
         face.InvalidateVisual();
     }
 
+    /// <summary>
+    /// Gets what a key does in a text field, or null when only the desktop can press it.
+    /// </summary>
+    private TouchInput? GetInput(TouchKey key) => key switch
+    {
+        _ when face.IsControlOn => null,
+        { Kind: TouchKeyKind.Character } => new TouchInput("text", GetText(key)),
+        _ => TouchKeyboardLayout.GetName(key.Code) is { } name ? new TouchInput(name) : null,
+    };
+
+    private string GetText(TouchKey key) => face.IsShiftOn ? key.ShiftLabel ?? key.Label : key.Label;
+
+    private void StartRepeating(int finger, TouchInput input)
+    {
+        repeating = (finger, input);
+        repeatTimer.Stop();
+        repeatTimer.Interval = RepeatDelay;
+        repeatTimer.Start();
+    }
+
+    private void Repeat()
+    {
+        repeatTimer.Interval = RepeatInterval;
+        if (repeating is not { } current || !typeOnPage(current.Input))
+        {
+            repeatTimer.Stop();
+        }
+    }
+
     private void PressShift()
     {
         if (face.IsShiftOn && !face.IsShiftLocked && Stopwatch.GetElapsedTime(shiftedAt) < LockTime)
@@ -211,6 +255,12 @@ public class TouchKeyboardWindow : FloatingWindow
         if (!fingers.Remove(finger, out var held))
         {
             return;
+        }
+
+        if (repeating?.Finger == finger)
+        {
+            repeating = null;
+            repeatTimer.Stop();
         }
 
         if (held.IsHeld)

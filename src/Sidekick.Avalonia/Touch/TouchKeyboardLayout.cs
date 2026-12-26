@@ -70,6 +70,20 @@ public static class TouchKeyboardLayout
     ];
 
     /// <summary>
+    /// Gets the name JavaScript has for a key that changes a text field, or null for other keys.
+    /// </summary>
+    public static string? GetName(ushort code) => code switch
+    {
+        BackspaceCode => "Backspace",
+        28 => "Enter",
+        103 => "ArrowUp",
+        105 => "ArrowLeft",
+        106 => "ArrowRight",
+        108 => "ArrowDown",
+        _ => null,
+    };
+
+    /// <summary>
     /// Neighboring keys, which have consecutive codes.
     /// </summary>
     private static IEnumerable<TouchKey> Characters(ushort first, string labels, string? shiftLabels = null) =>
