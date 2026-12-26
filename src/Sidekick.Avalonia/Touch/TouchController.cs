@@ -80,6 +80,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
     private TouchSheetWindow? sheet;
     private TouchHintWindow? hint;
     private TouchCurtain? curtain;
+    private PageShield? shield;
     private TouchAim? aim;
     private TouchButtonWindow? nextButton;
     private TouchButtonWindow? buildButton;
@@ -192,6 +193,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
             }
 
             FollowOverlay();
+            RefreshShield();
             gameSwitcher?.Refresh();
             var isPlaying = processProvider.IsPathOfExileInFocus || processProvider.IsSidekickInFocus;
             if (state == TouchButtonState.Picking && !isPreparing && (!processProvider.IsPathOfExileInFocus || Stopwatch.GetElapsedTime(pickingSince) > PickTimeout))
@@ -288,6 +290,11 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
             hint = new TouchHintWindow(touchPlatform);
             curtain = new TouchCurtain(touchPlatform);
             curtain.Tapped += CloseOverlay;
+            if (OperatingSystem.IsLinux())
+            {
+                shield = new PageShield(touchPlatform);
+                shield.Pressed += FocusPage;
+            }
 
             var window = new TouchButtonWindow(touchPlatform);
             window.Pressed += () => wasOpenWhenPressed = IsOverlayVisible || Stopwatch.GetElapsedTime(overlayClosedAt) < JustClosedTime;
@@ -349,6 +356,14 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
                     return;
                 case TouchButtonState.Checking:
                     return;
+            }
+
+            // The browser is in front of the prices, so it is what the player wants to close.
+            if (GetBrowser() is { } browser)
+            {
+                keyboard.Close();
+                browser.Close();
+                return;
             }
 
             if (wasOpenWhenPressed)
@@ -1003,6 +1018,43 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
         catch (Exception e)
         {
             logger.LogError(e, "[Touch] Could not give the prices the focus.");
+        }
+    }
+
+    /// <summary>
+    /// Gets the window with a page of another site, or null.
+    /// </summary>
+    private static Window? GetBrowser() => Desktop?.Windows.LastOrDefault(x => x is GuideBrowserWindow { IsVisible: true } or BrowserWindow { IsVisible: true });
+
+    /// <summary>
+    /// Shields the page that is in front. When another program is, like a window to choose a file, the page must not take its touches.
+    /// </summary>
+    private void RefreshShield()
+    {
+        if (!OperatingSystem.IsLinux() || shield == null)
+        {
+            return;
+        }
+
+        var window = GetBrowser() ?? (IsOverlayVisible ? overlay : null);
+        var page = window?.FindControl<SidekickWebView>("WebView");
+        if (window == null || page == null || !window.IsVisible || (!processProvider.IsSidekickInFocus && !processProvider.IsPathOfExileInFocus))
+        {
+            shield.Uncover();
+            return;
+        }
+
+        shield.Cover(window, page);
+    }
+
+    /// <summary>
+    /// A caught touch doesn't focus the page like a regular one does.
+    /// </summary>
+    private void FocusPage()
+    {
+        if (!processProvider.IsSidekickInFocus && overlay is { IsVisible: true } window && window.TryGetPlatformHandle() is { } handle)
+        {
+            platform?.Activate(handle.Handle, handle.HandleDescriptor);
         }
     }
 

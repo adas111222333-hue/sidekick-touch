@@ -18,6 +18,20 @@ public interface ITouchPlatform
     event Action<TouchContact>? Touched;
 
     /// <summary>
+    /// Raised on a background thread when the mouse wheel turns above a caught area: where, in screen pixels, and how many steps.
+    /// </summary>
+    event Action<double, double, double>? Scrolled;
+
+    /// <summary>
+    /// Catches the touches on a page. Its window stays a regular one, which also gets touches in the regular way where nothing is caught.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">What kind of handle it is.</param>
+    /// <param name="area">The area in screen pixels, or null to stop.</param>
+    /// <param name="allScreens">All screens together, in the same pixels.</param>
+    void CatchPageTouches(nint handle, string? handleDescriptor, TouchArea? area, TouchArea allScreens);
+
+    /// <summary>
     /// Catches the touches on a floating window before a game gets them. Games lock the mouse to themselves, and X11 hands
     /// them every touch then. Where the desktop doesn't support this, touches reach the window the regular way instead.
     /// </summary>

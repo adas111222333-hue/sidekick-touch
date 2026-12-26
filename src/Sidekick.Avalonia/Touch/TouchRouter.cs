@@ -26,6 +26,13 @@ public static class TouchRouter
     private static ITouchPlatform? source;
 
     /// <summary>
+    /// Gets the touches that no floating window wants, for the page below them. Returns false when it doesn't want them either.
+    /// </summary>
+    public static event Func<TouchContact, bool>? PageTouched;
+
+    private static readonly HashSet<int> PageFingers = [];
+
+    /// <summary>
     /// Puts a window above the others.
     /// </summary>
     public static void Raise(FloatingWindow window, ITouchPlatform platform)
@@ -60,6 +67,22 @@ public static class TouchRouter
             && Windows.LastOrDefault(window => window.HitArea.Contains((int)contact.X, (int)contact.Y)) is { } target)
         {
             Fingers[contact.Id] = target;
+        }
+        else if (contact.Phase == TouchPhase.Down && PageTouched?.Invoke(contact) == true)
+        {
+            PageFingers.Add(contact.Id);
+            return;
+        }
+
+        if (PageFingers.Contains(contact.Id))
+        {
+            PageTouched?.Invoke(contact);
+            if (contact.Phase is TouchPhase.Up or TouchPhase.Cancel)
+            {
+                PageFingers.Remove(contact.Id);
+            }
+
+            return;
         }
 
         if (!Fingers.TryGetValue(contact.Id, out var window))

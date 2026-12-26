@@ -67,6 +67,11 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
     public event Action<TouchContact>? Touched;
 
     /// <summary>
+    /// Raised on a background thread when the mouse wheel turns above one of the areas: where, and how many steps.
+    /// </summary>
+    public event Action<double, double, double>? Scrolled;
+
+    /// <summary>
     /// Raised on a background thread when touches start or stop being caught.
     /// </summary>
     public event Action? ReadyChanged;
@@ -551,6 +556,17 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
                 {
                     isMousePressed = isPressed;
                     Raise(isPressed ? TouchPhase.Down : TouchPhase.Up, MouseId, new Finger(hovered, mouse.X, mouse.Y));
+                }
+
+                break;
+            case 4:
+                const double UnitsPerStep = 15;
+                reader.ReadUInt();
+                var isVertical = reader.ReadUInt() == 0;
+                if (isVertical && hovered != null)
+                {
+                    var place = GetMap().ToPixels(hovered.Units.X + mouse.X, hovered.Units.Y + mouse.Y);
+                    Scrolled?.Invoke(place.X, place.Y, reader.ReadFixed() / UnitsPerStep);
                 }
 
                 break;

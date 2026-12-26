@@ -57,7 +57,7 @@ The small button with the two arrows minimizes the game. On the desktop, the pur
 ## Good to know
 
 - It works in Desktop Mode. Gaming Mode shows overlays in a different way, so the button won't appear there.
-- On KDE Plasma 6, taps on the buttons, the keyboard and the item never reach the game, also while it locks the mouse to itself. Nothing gets picked up or dropped by accident.
+- On KDE Plasma 6, taps on the buttons, the keyboard, the pages of the app and the item never reach the game, also while it locks the mouse to itself. Nothing gets picked up or dropped by accident.
 - If you play with a controller, tapping the button moves the mouse, which switches the game to mouse controls. Pick the item after the screen has changed. Touch the controller to switch back.
 - It works on items in your inventory, your stash and in shops. The game doesn't let apps read items on the ground.
 - It keeps its own settings, but copies those of the original Sidekick on the first start. Don't run both at the same time.

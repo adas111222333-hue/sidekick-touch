@@ -53,6 +53,9 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
     public event Action<TouchContact>? Touched;
 
     /// <inheritdoc/>
+    public event Action<double, double, double>? Scrolled;
+
+    /// <inheritdoc/>
     public bool HasVirtualInput => mouse != null && keyboard != null;
 
     /// <inheritdoc/>
@@ -119,6 +122,7 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
                 try
                 {
                     created.Touched += contact => Touched?.Invoke(contact);
+                    created.Scrolled += (x, y, steps) => Scrolled?.Invoke(x, y, steps);
                     created.ReadyChanged += UpdateClickThrough;
                     created.Start(display);
                     catcher = created;
@@ -134,6 +138,15 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
         catcher?.Catch(handle, area, allScreens);
         floating.TryAdd(handle, false);
         UpdateClickThrough();
+    }
+
+    /// <inheritdoc/>
+    public void CatchPageTouches(nint handle, string? handleDescriptor, TouchArea? area, TouchArea allScreens)
+    {
+        if (handleDescriptor == "XID")
+        {
+            catcher?.Catch(handle, area, allScreens);
+        }
     }
 
     /// <inheritdoc/>

@@ -188,13 +188,17 @@ public abstract class FloatingWindow : Window
     {
         if (TryGetPlatformHandle() is { } handle)
         {
-            platform.CatchTouches(handle.Handle, handle.HandleDescriptor, area, GetAllScreens());
+            platform.CatchTouches(handle.Handle, handle.HandleDescriptor, area, GetAllScreens(this));
         }
     }
 
-    private TouchArea GetAllScreens()
+    /// <summary>
+    /// Gets the area of all screens together.
+    /// </summary>
+    /// <param name="window">Any window.</param>
+    internal static TouchArea GetAllScreens(Window window)
     {
-        var screens = Screens.All;
+        var screens = window.Screens.All;
         if (screens.Count == 0)
         {
             return default;
