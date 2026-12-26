@@ -8,10 +8,10 @@
 
 1. In **Desktop Mode**, make the file executable (right click > Properties > Permissions) and open it.
 2. Pick your league, then start Path of Exile 2 from Steam. The purple button shows up while the game is open.
-3. Tap the button, then tap an item. Slide your finger to aim, the spot where you let go counts.
-4. Tap next to the prices, or on the red button, to close them.
+3. Tap the button, then tap an item. Or slide from the button to the item in one go: a frame shows what you aim at, the game shows the item, and letting go checks it.
+4. Tap next to the prices, or on the red button, to close them. The purple button below it goes straight to the next item.
 
-**Drag** the button to move it. **Hold** it for its settings (size, visibility, keyboard).
+**Hold** the button until its ring turns orange, then drag it to move it, or let go for its settings (size, visibility, keyboard).
 
 ### Keyboard
 
@@ -24,6 +24,7 @@
 - It works in Desktop Mode. Gaming Mode shows overlays in a different way, so the button won't appear there.
 - On KDE Plasma 6, taps on the buttons, the keyboard and the item never reach the game, also while it locks the mouse to itself. Nothing gets picked up or dropped by accident.
 - If you play with a controller, tapping the button moves the mouse, which switches the game to mouse controls. Pick the item after the screen has changed. Touch the controller to switch back.
+- It works on items in your inventory, your stash and in shops. The game doesn't let apps read items on the ground.
 - It keeps its own settings, but copies those of the original Sidekick on the first start. Don't run both at the same time.
 - Sidekick Touch updates itself from this page. Once a day it also picks up new versions of the original Sidekick.
 

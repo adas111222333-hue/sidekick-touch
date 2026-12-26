@@ -21,6 +21,8 @@ namespace Sidekick.Avalonia.Touch;
 /// </summary>
 public sealed class TouchController : IDisposable
 {
+    private const string ClipboardPlaceholder = "Sidekick Touch is waiting for an item.";
+
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
@@ -53,6 +55,7 @@ public sealed class TouchController : IDisposable
     private readonly IProcessProvider processProvider;
     private readonly IViewLocator viewLocator;
     private readonly IClipboardProvider clipboardProvider;
+    private readonly IInputProvider inputProvider;
     private readonly IScopedCacheProvider scopedCacheProvider;
     private readonly ISettingsService settingsService;
     private readonly IApplicationService applicationService;
@@ -65,6 +68,8 @@ public sealed class TouchController : IDisposable
     private TouchSheetWindow? sheet;
     private TouchHintWindow? hint;
     private TouchCurtain? curtain;
+    private TouchAim? aim;
+    private TouchButtonWindow? nextButton;
     private OverlayWindow? overlay;
 
     private TouchButtonState state = TouchButtonState.Ready;
@@ -76,6 +81,19 @@ public sealed class TouchController : IDisposable
     private long overlayClosedAt;
     private long touchCheckAt;
     private long pickingSince;
+
+    /// <summary>
+    /// What the player aims at, what the mouse points at, and since when.
+    /// </summary>
+    private PixelPoint? aimTarget;
+    private PixelPoint? aimedAt;
+    private long aimedSince;
+    private bool isFollowingAim;
+    private Task? slidingStart;
+    private PixelPoint slidingTarget;
+
+    private Task clipboardReady = Task.CompletedTask;
+    private string? clipboardBefore;
 
     private bool isEnabled;
     private bool isKeyboardInGame;
@@ -89,6 +107,7 @@ public sealed class TouchController : IDisposable
         IProcessProvider processProvider,
         IViewLocator viewLocator,
         IClipboardProvider clipboardProvider,
+        IInputProvider inputProvider,
         IScopedCacheProvider scopedCacheProvider,
         ISettingsService settingsService,
         IApplicationService applicationService,
@@ -99,6 +118,7 @@ public sealed class TouchController : IDisposable
         this.processProvider = processProvider;
         this.viewLocator = viewLocator;
         this.clipboardProvider = clipboardProvider;
+        this.inputProvider = inputProvider;
         this.scopedCacheProvider = scopedCacheProvider;
         this.settingsService = settingsService;
         this.applicationService = applicationService;
@@ -154,7 +174,7 @@ public sealed class TouchController : IDisposable
                 }
 
                 curtain?.Hide();
-                HideKeyboardButton();
+                HideSmallButtons();
                 if (!isPlaying)
                 {
                     keyboard.Close();
@@ -166,6 +186,7 @@ public sealed class TouchController : IDisposable
             RefreshCurtain(screen, isPlaying);
 
             button.State = state == TouchButtonState.Ready && IsOverlayVisible ? TouchButtonState.Close : state;
+            button.CanAim = button.State is TouchButtonState.Ready or TouchButtonState.Picking;
             button.IdleOpacity = opacity;
             if (!button.IsTouched)
             {
@@ -177,7 +198,7 @@ public sealed class TouchController : IDisposable
                 }
             }
 
-            RefreshKeyboardButton(screen, button);
+            RefreshSmallButtons(screen, button);
         }
         catch (Exception e)
         {
@@ -216,7 +237,9 @@ public sealed class TouchController : IDisposable
             }
 
             sheet = new TouchSheetWindow(touchPlatform);
+            sheet.Aimed += OnAimed;
             sheet.Picked += position => _ = CheckAsync(position);
+            aim = new TouchAim(touchPlatform, sheet);
             hint = new TouchHintWindow(touchPlatform);
             curtain = new TouchCurtain(touchPlatform);
             curtain.Tapped += CloseOverlay;
@@ -231,9 +254,15 @@ public sealed class TouchController : IDisposable
                 StopPicking();
                 OpenFromTouch("/settings/touch");
             };
+            window.Aiming += OnButtonAiming;
+            window.AimEnded += isLifted => _ = OnButtonAimEndedAsync(isLifted);
             window.Dragging += OnDragging;
             window.Dropped += OnDropped;
             button = window;
+
+            nextButton = new TouchButtonWindow(touchPlatform);
+            nextButton.ButtonTapped += () => _ = CheckNextAsync();
+            nextButton.Dropped += _ => Refresh();
 
             keyboardButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Keyboard };
             keyboardButton.ButtonTapped += () => _ = keyboard.ToggleAsync();
@@ -270,7 +299,7 @@ public sealed class TouchController : IDisposable
                 return;
             }
 
-            await StartPickingAsync();
+            await StartPickingAsync(isSliding: false);
         }
         catch (Exception e)
         {
@@ -283,7 +312,29 @@ public sealed class TouchController : IDisposable
         }
     }
 
-    private async Task StartPickingAsync()
+    /// <summary>
+    /// Closes the prices and lets the player pick the next item right away.
+    /// </summary>
+    private async Task CheckNextAsync()
+    {
+        try
+        {
+            CloseOverlay();
+            await StartPickingAsync(isSliding: false);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not start picking the next item.");
+            StopPicking();
+        }
+        finally
+        {
+            Refresh();
+        }
+    }
+
+    /// <param name="isSliding">Whether the finger is already on its way from the button to an item.</param>
+    private async Task StartPickingAsync(bool isSliding)
     {
         if (platform == null || sheet == null || button == null || GetScreen() is not { } screen)
         {
@@ -300,36 +351,53 @@ public sealed class TouchController : IDisposable
         state = TouchButtonState.Picking;
         pickingSince = Stopwatch.GetTimestamp();
         isPreparing = true;
+        aimTarget = null;
+        aimedAt = null;
         try
         {
             button.State = state;
             hint?.Dismiss();
+            clipboardReady = PrepareClipboardAsync();
 
-            // With a controller, the game only copies items after it switched to the mouse, and that rearranges its windows.
-            // Moving the mouse now lets the player pick the item where it really is.
+            // With a controller, the game only shows and copies items after it switched to the mouse, and that rearranges its
+            // windows. Moving the mouse now lets the player pick the item where it really is.
             var area = GetArea(screen);
-            await platform.MovePointerAsync(area.X + area.Width / 2, area.Y + area.Height / 2, GetDesktopArea());
-            await Task.Delay(platform.HasVirtualInput ? 150 : 500);
-            if (state != TouchButtonState.Picking)
+            var center = new PixelPoint(area.X + area.Width / 2, area.Y + area.Height / 2);
+            if (!platform.CanCatchTouches)
             {
-                return;
-            }
-
-            if (!processProvider.IsPathOfExileInFocus)
-            {
-                state = TouchButtonState.Ready;
-                if (!platform.HasVirtualInput)
+                await platform.MovePointerAsync(center.X, center.Y, GetDesktopArea());
+                await Task.Delay(platform.HasVirtualInput ? 150 : 500);
+                if (state != TouchButtonState.Picking)
                 {
-                    ShowHint("KDE asks for a permission. Allow it, then tap the button again.");
+                    return;
                 }
 
-                return;
+                if (!processProvider.IsPathOfExileInFocus)
+                {
+                    StopPicking();
+                    if (!platform.HasVirtualInput)
+                    {
+                        ShowHint("KDE asks for a permission. Allow it, then tap the button again.");
+                    }
+
+                    return;
+                }
             }
 
-            sheet.ShowPicking(area, "Tap the item to price check", IsHintAtBottom);
+            sheet.ShowPicking(area, PickingHint, IsHintAtBottom, GetSlotSize(area));
             sheet.Raise();
             RaiseControls();
             pickingSince = Stopwatch.GetTimestamp();
+            if (platform.CanCatchTouches)
+            {
+                aimTarget ??= isSliding ? null : center;
+                _ = FollowAimAsync();
+                await Task.Delay(250);
+                if (state == TouchButtonState.Picking && aimTarget == center)
+                {
+                    sheet.OpenHole(null);
+                }
+            }
         }
         finally
         {
@@ -337,67 +405,287 @@ public sealed class TouchController : IDisposable
         }
     }
 
+    private const string PickingHint = "Tap an item, or slide until the game shows it";
+
     private void StopPicking()
     {
         if (state == TouchButtonState.Picking)
         {
             state = TouchButtonState.Ready;
+            _ = RestoreClipboardAsync();
         }
 
         if (sheet is { IsVisible: true })
         {
+            sheet.OpenHole(null);
             sheet.Hide();
         }
     }
 
-    private async Task CheckAsync(PixelPoint position)
+    /// <summary>
+    /// How big an item of one slot is in the inventory. The game scales with the height of the screen.
+    /// </summary>
+    private static int GetSlotSize(TouchArea screen) => (int)(screen.Height * 52.7 / 1080);
+
+    private void OnAimed(PixelPoint target)
     {
-        if (state != TouchButtonState.Picking || platform == null)
+        pickingSince = Stopwatch.GetTimestamp();
+        aimTarget = target;
+    }
+
+    /// <summary>
+    /// Keeps the mouse where the player aims, so the game shows the item before the finger is lifted.
+    /// </summary>
+    private async Task FollowAimAsync()
+    {
+        if (isFollowingAim || aim == null)
         {
             return;
         }
 
-        if (button?.Area.Contains(position.X, position.Y) == true)
+        isFollowingAim = true;
+        try
+        {
+            while (state == TouchButtonState.Picking)
+            {
+                if (aimTarget is { } target && target != aimedAt)
+                {
+                    await PointAtAsync(target);
+                }
+                else
+                {
+                    await Task.Delay(8);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not move the mouse to the finger.");
+        }
+        finally
+        {
+            isFollowingAim = false;
+        }
+    }
+
+    private async Task PointAtAsync(PixelPoint target)
+    {
+        if (aim == null || GetScreen() is not { } screen)
+        {
+            return;
+        }
+
+        if (!await aim.PointAtAsync(target, GetSlotSize(GetArea(screen)) * 3 / 2, GetDesktopArea()))
+        {
+            aimedAt = null;
+            return;
+        }
+
+        if (aimedAt is not { } last || Point.Distance(new Point(last.X, last.Y), new Point(target.X, target.Y)) > 6)
+        {
+            aimedSince = Stopwatch.GetTimestamp();
+        }
+
+        aimedAt = target;
+    }
+
+    private async Task CheckAsync(PixelPoint position)
+    {
+        if (state != TouchButtonState.Picking || platform == null || sheet == null || GetScreen() is not { } screen)
+        {
+            return;
+        }
+
+        if (button?.HitArea.Contains(position.X, position.Y) == true)
         {
             StopPicking();
             Refresh();
             return;
         }
 
-        StopPicking();
         state = TouchButtonState.Checking;
         Refresh();
         try
         {
-            await Task.Delay(SheetDelay);
-            var text = await CopyItemAsync(platform, position);
-            if (text != null)
+            string? text;
+            if (platform.CanCatchTouches)
             {
-                logger.LogInformation("[Touch] Copied an item.");
-                scopedCacheProvider.Clear();
-                OpenFromTouch($"/item/{text.EncodeBase64Url()}");
-            }
-            else if (platform.HasVirtualInput)
-            {
-                ShowHint("No item there. Tap right on an item.");
+                sheet.ShowChecking(position);
+                text = await CopyNearAsync(platform, position, GetSlotSize(GetArea(screen)));
             }
             else
             {
+                sheet.Hide();
+                await Task.Delay(SheetDelay);
+                text = await CopyItemAsync(platform, position);
+            }
+
+            if (text != null)
+            {
+                logger.LogInformation("[Touch] Copied an item.");
+                sheet.OpenHole(null);
+                sheet.Hide();
+                scopedCacheProvider.Clear();
+                OpenFromTouch($"/item/{text.EncodeBase64Url()}");
+                _ = RestoreClipboardAsync();
+                state = TouchButtonState.Ready;
+            }
+            else if (platform.HasVirtualInput)
+            {
+                PickAgain(GetArea(screen));
+            }
+            else
+            {
+                sheet.Hide();
                 OpenFromTouch("/item/copy-failed");
+                state = TouchButtonState.Ready;
             }
         }
         catch (Exception e)
         {
             logger.LogError(e, "[Touch] The price check failed.");
+            sheet.OpenHole(null);
+            sheet.Hide();
+            state = TouchButtonState.Ready;
             ShowHint("The price check failed. The logs have the details.");
         }
         finally
         {
-            state = TouchButtonState.Ready;
             Refresh();
         }
     }
 
+    /// <summary>
+    /// After a miss, the player can tap again without going back to the button.
+    /// </summary>
+    private void PickAgain(TouchArea screen)
+    {
+        state = TouchButtonState.Picking;
+        pickingSince = Stopwatch.GetTimestamp();
+        aimTarget = null;
+        aimedAt = null;
+        sheet?.ShowPicking(screen, "No item found there, tap it again. Items on the ground don't work.", IsHintAtBottom, GetSlotSize(screen));
+        _ = FollowAimAsync();
+    }
+
+    /// <summary>
+    /// Copies the item a finger tapped. A slot is smaller than a fingertip, so when there is nothing right there, it also
+    /// looks at the slots around it. Above first: a finger lands lower than it looks.
+    /// </summary>
+    private async Task<string?> CopyNearAsync(ITouchPlatform touchPlatform, PixelPoint position, int slotSize)
+    {
+        while (isFollowingAim)
+        {
+            await Task.Delay(5);
+        }
+
+        await clipboardReady;
+        if (!await WaitForGameAsync())
+        {
+            return null;
+        }
+
+        using var copying = touchPlatform.BeginTouchCopy();
+        foreach (var (x, y, hover, wait) in Attempts)
+        {
+            var target = new PixelPoint(position.X + (int)(x * slotSize), position.Y + (int)(y * slotSize));
+            for (var retry = 0; retry < 3 && (retry == 0 ? target != aimedAt || wait == SecondTryWait : aimedAt == null); retry++)
+            {
+                await PointAtAsync(target);
+            }
+
+            var rest = TimeSpan.FromMilliseconds(hover) - Stopwatch.GetElapsedTime(aimedSince);
+            if (rest > TimeSpan.Zero)
+            {
+                await Task.Delay(rest);
+            }
+
+            // On another thread, since it holds the keys for a moment.
+            await Task.Run(() => inputProvider.PressKey("Ctrl+C"));
+            if (await WaitForItemAsync(TimeSpan.FromMilliseconds(wait)) is { } text)
+            {
+                return text;
+            }
+        }
+
+        return await WaitForItemAsync(TimeSpan.FromMilliseconds(300));
+    }
+
+    private const int SecondTryWait = 380;
+
+    /// <summary>
+    /// Where to look, in slots from the finger, how long the mouse rests there and how long to wait for the item, in
+    /// milliseconds. The second and the last try are for a game that was too busy for the first.
+    /// </summary>
+    private static readonly (double X, double Y, int Hover, int Wait)[] Attempts =
+    [
+        (0, 0, 130, 280), (0, 0, 240, SecondTryWait),
+        (0, -0.6, 75, 60), (-0.6, 0, 75, 60), (0.6, 0, 75, 60), (0, 0.6, 75, 60),
+        (-0.6, -0.6, 75, 60), (0.6, -0.6, 75, 60), (-0.6, 0.6, 75, 60), (0.6, 0.6, 75, 60),
+        (0, 0, 150, 60),
+    ];
+
+    private async Task<string?> WaitForItemAsync(TimeSpan time)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            var text = await clipboardProvider.GetText();
+            if (!string.IsNullOrWhiteSpace(text) && text != ClipboardPlaceholder)
+            {
+                return text;
+            }
+
+            if (Stopwatch.GetElapsedTime(start) >= time)
+            {
+                return null;
+            }
+
+            await Task.Delay(25);
+        }
+    }
+
+    /// <summary>
+    /// Replaces what is in the clipboard while an item is picked, to notice the copied item. Done early, since the game takes
+    /// a moment to notice, and would otherwise overwrite its own copy with this.
+    /// </summary>
+    private async Task PrepareClipboardAsync()
+    {
+        try
+        {
+            var text = await clipboardProvider.GetText();
+            if (text != ClipboardPlaceholder)
+            {
+                clipboardBefore = text;
+            }
+
+            await clipboardProvider.SetText(ClipboardPlaceholder);
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not prepare the clipboard.");
+        }
+    }
+
+    private async Task RestoreClipboardAsync()
+    {
+        try
+        {
+            await clipboardReady;
+            if (!string.IsNullOrEmpty(clipboardBefore) && await settingsService.GetBoolAsync(SettingKeys.RetainClipboard))
+            {
+                await clipboardProvider.SetText(clipboardBefore);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not restore the clipboard.");
+        }
+    }
+
+    /// <summary>
+    /// Where the touches can't be caught, the sheet has to be gone before the mouse reaches the game.
+    /// </summary>
     private async Task<string?> CopyItemAsync(ITouchPlatform touchPlatform, PixelPoint position)
     {
         foreach (var hoverDelay in HoverDelays)
@@ -420,6 +708,65 @@ public sealed class TouchController : IDisposable
 
         return null;
     }
+
+    #region Sliding from the button
+
+    /// <summary>
+    /// The finger slides from the button to an item in one go.
+    /// </summary>
+    private void OnButtonAiming(PixelPoint finger, double slid)
+    {
+        if (GetScreen() is not { } screen || sheet == null)
+        {
+            return;
+        }
+
+        if (state == TouchButtonState.Ready && slidingStart is not { IsCompleted: false })
+        {
+            slidingStart = StartPickingAsync(isSliding: true);
+        }
+
+        var area = GetArea(screen);
+        var target = TouchAim.GetTarget(new Point((finger.X - area.X) / screen.Scaling, (finger.Y - area.Y) / screen.Scaling), slid, area.Height / screen.Scaling);
+        slidingTarget = new PixelPoint(area.X + (int)(target.X * screen.Scaling), area.Y + (int)(target.Y * screen.Scaling));
+        if (state == TouchButtonState.Picking && sheet.IsVisible)
+        {
+            sheet.ShowTarget(slidingTarget);
+            OnAimed(slidingTarget);
+        }
+    }
+
+    private async Task OnButtonAimEndedAsync(bool isLifted)
+    {
+        try
+        {
+            if (slidingStart is { } start)
+            {
+                await start;
+                slidingStart = null;
+            }
+
+            if (isLifted)
+            {
+                await CheckAsync(slidingTarget);
+            }
+            else
+            {
+                StopPicking();
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not pick the item the finger slid to.");
+            StopPicking();
+        }
+        finally
+        {
+            Refresh();
+        }
+    }
+
+    #endregion
 
     private async Task<bool> WaitForGameAsync()
     {
@@ -577,9 +924,9 @@ public sealed class TouchController : IDisposable
             return place;
         }
 
-        // Together with the keyboard button below it.
+        // Together with the smaller buttons below it.
         var prices = GetWindowArea(window);
-        var height = place.Height * 2;
+        var height = place.Height * 3;
         if (place.X >= prices.Right || place.Right <= prices.X || place.Y >= prices.Bottom || place.Y + height <= prices.Y)
         {
             return place;
@@ -602,60 +949,75 @@ public sealed class TouchController : IDisposable
     private void RaiseControls()
     {
         button?.Raise();
+        nextButton?.Raise();
         keyboardButton?.Raise();
         keyboard.Raise();
     }
 
     #endregion
 
-    #region Keyboard button
+    #region Small buttons
 
     /// <summary>
-    /// Shows the keyboard button below the main one, or above it at the bottom of the screen. Not while an item is picked,
-    /// since that is one thing less to hit by accident.
+    /// Shows the smaller buttons below the main one, or above it at the bottom of the screen: the next price check while there
+    /// are prices, and the keyboard. Not while an item is picked, since that is one thing less to hit by accident.
     /// </summary>
-    private void RefreshKeyboardButton(Screen screen, TouchButtonWindow main)
+    private void RefreshSmallButtons(Screen screen, TouchButtonWindow main)
     {
-        if (keyboardButton == null)
-        {
-            return;
-        }
-
         var isInSidekick = IsOverlayVisible || processProvider.IsSidekickInFocus;
-        if (state != TouchButtonState.Ready || main.IsTouched || (!isKeyboardInGame && !isInSidekick && !keyboard.IsOpen))
+        var isReady = state == TouchButtonState.Ready && !main.IsTouched;
+        var index = 0;
+        Refresh(nextButton, isReady && IsOverlayVisible);
+        if (keyboardButton != null)
         {
-            HideKeyboardButton();
-            return;
+            keyboardButton.State = keyboard.IsOpen ? TouchButtonState.KeyboardOpen : TouchButtonState.Keyboard;
         }
 
-        keyboardButton.State = keyboard.IsOpen ? TouchButtonState.KeyboardOpen : TouchButtonState.Keyboard;
-        keyboardButton.IdleOpacity = opacity;
-        if (keyboardButton.IsTouched)
-        {
-            return;
-        }
+        Refresh(keyboardButton, isReady && (isKeyboardInGame || isInSidekick || keyboard.IsOpen));
 
-        var area = GetArea(screen);
-        var pixels = main.Area.Width * 4 / 5;
-        var gap = (int)(10 * screen.Scaling);
-        var below = main.Area.Bottom + gap;
-        var wasVisible = keyboardButton.IsVisible;
-        keyboardButton.ShowAt(new TouchArea(
-            main.Area.X + (main.Area.Width - pixels) / 2,
-            below + pixels <= area.Bottom ? below : main.Area.Y - gap - pixels,
-            pixels,
-            pixels));
-        if (!wasVisible)
+        void Refresh(TouchButtonWindow? small, bool isShown)
         {
-            keyboardButton.Raise();
+            if (small == null || small.IsTouched)
+            {
+                return;
+            }
+
+            if (!isShown)
+            {
+                if (small.IsVisible)
+                {
+                    small.Hide();
+                }
+
+                return;
+            }
+
+            var area = GetArea(screen);
+            var pixels = main.Area.Width * 4 / 5;
+            var gap = (int)(SmallButtonGap * screen.Scaling);
+            var step = index++ * (pixels + gap);
+            var isBelow = main.Area.Bottom + 2 * (gap + pixels) <= area.Bottom;
+            var y = isBelow ? main.Area.Bottom + gap + step : main.Area.Y - gap - pixels - step;
+            var wasVisible = small.IsVisible;
+            small.IdleOpacity = opacity;
+            small.ShowAt(new TouchArea(main.Area.X + (main.Area.Width - pixels) / 2, y, pixels, pixels));
+            if (!wasVisible)
+            {
+                small.Raise();
+            }
         }
     }
 
-    private void HideKeyboardButton()
+    private const double SmallButtonGap = 16;
+
+    private void HideSmallButtons()
     {
-        if (keyboardButton is { IsVisible: true, IsTouched: false })
+        foreach (var small in new[] { nextButton, keyboardButton })
         {
-            keyboardButton.Hide();
+            if (small is { IsVisible: true, IsTouched: false })
+            {
+                small.Hide();
+            }
         }
     }
 
@@ -670,7 +1032,11 @@ public sealed class TouchController : IDisposable
             return;
         }
 
-        StopPickingForDrag();
+        if (state == TouchButtonState.Picking)
+        {
+            StopPicking();
+        }
+
         sheet.ShowDropTarget(GetArea(screen), Clamp(GetArea(screen), button.Area, moved));
     }
 
@@ -692,14 +1058,6 @@ public sealed class TouchController : IDisposable
         fractionY = ToFraction(target.Y - area.Y, area.Height - target.Height);
         Refresh();
         _ = SavePlaceAsync(fractionX, fractionY);
-    }
-
-    private void StopPickingForDrag()
-    {
-        if (state == TouchButtonState.Picking)
-        {
-            state = TouchButtonState.Ready;
-        }
     }
 
     private async Task SavePlaceAsync(double x, double y)

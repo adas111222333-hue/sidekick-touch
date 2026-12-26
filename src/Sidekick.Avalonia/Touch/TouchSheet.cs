@@ -6,7 +6,7 @@ using Avalonia.Media;
 namespace Sidekick.Avalonia.Touch;
 
 /// <summary>
-/// What <see cref="TouchSheetWindow"/> draws: a hint and a ring under the finger while an item is picked, or the outline of
+/// What <see cref="TouchSheetWindow"/> draws: a hint and a crosshair while an item is picked, or the outline of
 /// the button while it is dragged.
 /// </summary>
 public class TouchSheet : Control
@@ -33,9 +33,19 @@ public class TouchSheet : Control
     public bool IsShaded { get; set; }
 
     /// <summary>
-    /// Gets or sets where the finger is.
+    /// Gets or sets what the player aims at.
     /// </summary>
-    public Point? Finger { get; set; }
+    public Point? Target { get; set; }
+
+    /// <summary>
+    /// Gets or sets the size of an item in the inventory.
+    /// </summary>
+    public double TargetSize { get; set; } = 40;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the item is being looked up.
+    /// </summary>
+    public bool IsBusy { get; set; }
 
     /// <summary>
     /// Gets or sets where the dragged button or keyboard would land.
@@ -61,17 +71,18 @@ public class TouchSheet : Control
             context.DrawRectangle(DropFill, new Pen(Brushes.White, 2), target.Deflate(2), radius, radius);
         }
 
-        if (Finger is { } finger)
+        if (Target is { } aimed)
         {
-            // Big enough to show around a fingertip, with lines that meet at the exact spot.
-            const double radius = 46;
-            foreach (var pen in new[] { new Pen(Outline, 6), new Pen(Accent, 3) })
+            // The size of an inventory slot, so it frames the item, with a gap in the middle to see it.
+            var slot = new Rect(aimed.X - TargetSize / 2, aimed.Y - TargetSize / 2, TargetSize, TargetSize).Inflate(3);
+            var line = TargetSize * 0.6;
+            foreach (var pen in new[] { new Pen(Outline, 7), new Pen(IsBusy ? Brushes.White : Accent, 3.5) })
             {
-                context.DrawEllipse(null, pen, finger, radius, radius);
-                context.DrawLine(pen, finger - new Point(radius + 18, 0), finger - new Point(radius - 14, 0));
-                context.DrawLine(pen, finger + new Point(radius - 14, 0), finger + new Point(radius + 18, 0));
-                context.DrawLine(pen, finger - new Point(0, radius + 18), finger - new Point(0, radius - 14));
-                context.DrawLine(pen, finger + new Point(0, radius - 14), finger + new Point(0, radius + 18));
+                context.DrawRectangle(null, pen, slot, 8, 8);
+                context.DrawLine(pen, new Point(slot.X - line, aimed.Y), new Point(slot.X, aimed.Y));
+                context.DrawLine(pen, new Point(slot.Right, aimed.Y), new Point(slot.Right + line, aimed.Y));
+                context.DrawLine(pen, new Point(aimed.X, slot.Y - line), new Point(aimed.X, slot.Y));
+                context.DrawLine(pen, new Point(aimed.X, slot.Bottom), new Point(aimed.X, slot.Bottom + line));
             }
         }
 

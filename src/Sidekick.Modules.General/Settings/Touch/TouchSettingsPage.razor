@@ -36,7 +36,7 @@
                                 ValueChanged="value => SettingsService.SetAsync(TouchSettingKeys.ButtonOpacity, value)"
                                 Options="Opacities"/>
                     <div class="text-sm dark:text-zinc-300">
-                        Tap the button, then tap an item. Drag the button to move it, hold it to open this page.
+                        Tap the button, then tap an item. Or slide from the button to the item in one go. Hold the button until its ring turns orange, then drag it to move it or let go to open this page.
                     </div>
                     <div class="text-sm @(Platform.HasVirtualInput ? "text-green-500" : "text-orange-400")">
                         @if (Platform.HasVirtualInput)

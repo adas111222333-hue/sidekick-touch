@@ -436,6 +436,24 @@ public sealed class X11Connection(ILogger<X11Connection> logger) : IDisposable
     }
 
     /// <summary>
+    /// Gets where the mouse pointer is, in screen pixels. On Wayland, that is the last place an X11 window saw it.
+    /// </summary>
+    public (int X, int Y)? GetPointer()
+    {
+        int x, y;
+        lock (sync)
+        {
+            if (display == 0 || !Xlib.XQueryPointer(display, root, out _, out _, out x, out y, out _, out _, out _))
+            {
+                return null;
+            }
+        }
+
+        Wake();
+        return (x, y);
+    }
+
+    /// <summary>
     /// Gets the modifiers (Shift, Ctrl, Alt, Meta) held right now, as X11 modifier masks. XQueryPointer returns the core
     /// modifier state without needing XKB. Without a display it returns 0, so nothing is left out of simulated keys.
     /// </summary>

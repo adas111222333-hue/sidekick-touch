@@ -37,6 +37,23 @@ public abstract class FloatingWindow : Window
     public TouchArea Area { get; private set; }
 
     /// <summary>
+    /// Gets the area that reacts to fingers, which can be a bit bigger than what is drawn.
+    /// </summary>
+    public TouchArea HitArea
+    {
+        get
+        {
+            var margin = (int)(HitMargin * DesktopScaling);
+            return new TouchArea(Area.X - margin, Area.Y - margin, Area.Width + margin * 2, Area.Height + margin * 2);
+        }
+    }
+
+    /// <summary>
+    /// Gets how far next to the window a finger still hits it, in device independent units.
+    /// </summary>
+    protected virtual double HitMargin => 0;
+
+    /// <summary>
     /// Shows the window at a place, or moves it there.
     /// </summary>
     public void ShowAt(TouchArea area)
@@ -62,7 +79,7 @@ public abstract class FloatingWindow : Window
             Place(area);
         }
 
-        CatchTouches(area);
+        CatchTouches(HitArea);
     }
 
     /// <summary>

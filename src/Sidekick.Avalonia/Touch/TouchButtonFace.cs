@@ -14,6 +14,7 @@ public class TouchButtonFace : Control
     private static readonly IBrush CheckingBrush = SolidColorBrush.Parse("#57534E");
     private static readonly IBrush CloseBrush = SolidColorBrush.Parse("#B91C1C");
     private static readonly IBrush KeyboardBrush = SolidColorBrush.Parse("#292524");
+    private static readonly IBrush LiftedBrush = SolidColorBrush.Parse("#F59E0B");
     private static readonly IBrush RingBrush = SolidColorBrush.Parse("#E7E5E4");
 
     // Icons on a 24 by 24 grid.
@@ -27,6 +28,8 @@ public class TouchButtonFace : Control
     private TouchButtonState state;
 
     private bool isPressed;
+
+    private bool isLifted;
 
     /// <summary>
     /// Gets or sets what the button shows.
@@ -54,6 +57,19 @@ public class TouchButtonFace : Control
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the button was held long enough to be moved.
+    /// </summary>
+    public bool IsLifted
+    {
+        get => isLifted;
+        set
+        {
+            isLifted = value;
+            InvalidateVisual();
+        }
+    }
+
     /// <inheritdoc/>
     public override void Render(DrawingContext context)
     {
@@ -65,7 +81,7 @@ public class TouchButtonFace : Control
 
         var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
         var radius = size / 2 - 2;
-        if (IsPressed)
+        if (IsPressed && !IsLifted)
         {
             radius *= 0.92;
         }
@@ -80,7 +96,7 @@ public class TouchButtonFace : Control
             _ => (ReadyBrush, TagIcon),
         };
 
-        context.DrawEllipse(brush, new Pen(RingBrush, Math.Max(1.5, size / 32)), center, radius, radius);
+        context.DrawEllipse(brush, new Pen(IsLifted ? LiftedBrush : RingBrush, Math.Max(1.5, size / (IsLifted ? 12 : 32))), center, radius, radius);
 
         var scale = radius * 1.05 / 24;
         var transform = Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X, center.Y);

@@ -57,7 +57,7 @@ public static class TouchRouter
     {
         contact = contact with { Id = contact.Id + FirstId };
         if (contact.Phase == TouchPhase.Down
-            && Windows.LastOrDefault(window => window.Area.Contains((int)contact.X, (int)contact.Y)) is { } target)
+            && Windows.LastOrDefault(window => window.HitArea.Contains((int)contact.X, (int)contact.Y)) is { } target)
         {
             Fingers[contact.Id] = target;
         }

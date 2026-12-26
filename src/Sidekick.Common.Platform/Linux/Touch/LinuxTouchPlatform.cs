@@ -136,6 +136,29 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
         UpdateClickThrough();
     }
 
+    /// <inheritdoc/>
+    public bool CanCatchTouches => catcher is { IsReady: true };
+
+    /// <inheritdoc/>
+    public void OpenHole(nint handle, TouchArea? hole) => catcher?.OpenHole(handle, hole);
+
+    /// <inheritdoc/>
+    public (int X, int Y)? GetPointer() => x11.GetPointer();
+
+    /// <inheritdoc/>
+    public void MovePointer(int x, int y, TouchArea desktop)
+    {
+        Prepare();
+        if (mouse is { } device)
+        {
+            device.Move(ToAxis(x, desktop.X, desktop.Width), ToAxis(y, desktop.Y, desktop.Height));
+            return;
+        }
+
+        fallback ??= EventSimulator.Create("Sidekick Touch");
+        fallback.SimulateMouseMovement((short)x, (short)y);
+    }
+
     /// <summary>
     /// While touches are caught, the floating windows let them through.
     /// </summary>
@@ -192,20 +215,13 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
     private async Task MoveOnceAsync(int x, int y, TouchArea desktop)
     {
         Prepare();
-        if (mouse is { } device)
+        var wait = DeviceStartTime - Stopwatch.GetElapsedTime(createdAt);
+        if (mouse != null && wait > TimeSpan.Zero)
         {
-            var wait = DeviceStartTime - Stopwatch.GetElapsedTime(createdAt);
-            if (wait > TimeSpan.Zero)
-            {
-                await Task.Delay(wait);
-            }
-
-            device.Move(ToAxis(x, desktop.X, desktop.Width), ToAxis(y, desktop.Y, desktop.Height));
-            return;
+            await Task.Delay(wait);
         }
 
-        fallback ??= EventSimulator.Create("Sidekick Touch");
-        fallback.SimulateMouseMovement((short)x, (short)y);
+        MovePointer(x, y, desktop);
     }
 
     /// <summary>

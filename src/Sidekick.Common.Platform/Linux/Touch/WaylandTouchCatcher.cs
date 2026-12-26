@@ -167,6 +167,39 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Lets the mouse through one spot of an area.
+    /// </summary>
+    /// <param name="window">The window the area belongs to.</param>
+    /// <param name="hole">The spot in screen pixels, or null to close it.</param>
+    public void OpenHole(nint window, TouchArea? hole)
+    {
+        lock (sync)
+        {
+            if (!surfaces.TryGetValue(window, out var surface) || surface.Hole == hole)
+            {
+                return;
+            }
+
+            surface.Hole = hole;
+            if (connection is not { } wayland || surface.Id == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                CutHole(wayland, surface);
+                wayland.Request(surface.Id, 6);
+                wayland.Flush();
+            }
+            catch (Exception e)
+            {
+                logger.LogWarning(e, "[Touch] Could not let the mouse through to the game.");
+            }
+        }
+    }
+
     #region What the desktop can do
 
     private void OnRegistry(int code, ref WaylandReader reader)
@@ -305,6 +338,11 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
             wayland.Request(surface.LayerId, 4, 0);
         }
 
+        if (surface.Hole != null)
+        {
+            CutHole(wayland, surface);
+        }
+
         wayland.Request(surface.LayerId, 0, units.Width, units.Height);
         wayland.Request(surface.LayerId, 3, units.Y - output.Area.Y, 0, 0, units.X - output.Area.X);
         if (surface.IsMapped)
@@ -313,6 +351,27 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
         }
 
         wayland.Request(surface.Id, 6);
+    }
+
+    /// <summary>
+    /// Tells the desktop which part of a surface gets the mouse and new touches. Applied with the next commit.
+    /// </summary>
+    private void CutHole(WaylandConnection wayland, Surface surface)
+    {
+        const uint everything = 0;
+        if (surface.Hole is not { } pixels)
+        {
+            wayland.Request(surface.Id, 5, everything);
+            return;
+        }
+
+        var hole = GetMap().ToUnits(pixels);
+        var region = wayland.Create();
+        wayland.Request(globals["wl_compositor"], 1, region);
+        wayland.Request(region, 1, 0, 0, surface.Units.Width, surface.Units.Height);
+        wayland.Request(region, 2, hole.X - surface.Units.X, hole.Y - surface.Units.Y, hole.Width, hole.Height);
+        wayland.Request(surface.Id, 5, region);
+        wayland.Request(region, 0);
     }
 
     private void OnLayer(Surface surface, int code, ref WaylandReader reader)
@@ -548,6 +607,8 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
         public TouchArea Pixels { get; set; }
 
         public TouchArea Units { get; set; }
+
+        public TouchArea? Hole { get; set; }
 
         public uint OutputId { get; set; }
 

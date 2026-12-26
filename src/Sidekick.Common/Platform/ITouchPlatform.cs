@@ -28,6 +28,32 @@ public interface ITouchPlatform
     void CatchTouches(nint handle, string? handleDescriptor, TouchArea? area, TouchArea allScreens);
 
     /// <summary>
+    /// Gets a value indicating whether <see cref="CatchTouches"/> and <see cref="OpenHole"/> work on this desktop.
+    /// </summary>
+    bool CanCatchTouches { get; }
+
+    /// <summary>
+    /// Lets the mouse through one spot of a window that catches touches, so the game sees the mouse there. Fingers that are
+    /// already down stay with the window.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="hole">The spot in screen pixels, or null to close it.</param>
+    void OpenHole(nint handle, TouchArea? hole);
+
+    /// <summary>
+    /// Moves the mouse pointer once, without waiting for the desktop to notice.
+    /// </summary>
+    /// <param name="x">The target in screen pixels.</param>
+    /// <param name="y">The target in screen pixels.</param>
+    /// <param name="desktop">The area of all screens together, in the same pixels.</param>
+    void MovePointer(int x, int y, TouchArea desktop);
+
+    /// <summary>
+    /// Gets where the game sees the mouse pointer, in screen pixels, or null when that is unknown.
+    /// </summary>
+    (int X, int Y)? GetPointer();
+
+    /// <summary>
     /// Creates the virtual mouse and keyboard. Called early, since the desktop needs a moment before it listens to them.
     /// </summary>
     void Prepare();

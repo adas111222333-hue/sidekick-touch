@@ -5,7 +5,8 @@ using Sidekick.Common.Platform;
 namespace Sidekick.Avalonia.Touch;
 
 /// <summary>
-/// The floating price check button. A tap acts, a drag moves it, and holding it opens its settings.
+/// The floating price check button. A tap acts, a slide from it aims at an item, and holding it first moves it. Holding it
+/// without moving opens its settings.
 /// </summary>
 public class TouchButtonWindow : FloatingWindow
 {
@@ -14,7 +15,7 @@ public class TouchButtonWindow : FloatingWindow
     /// </summary>
     private const double DragDistance = 14;
 
-    private static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(650);
+    private static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(500);
 
     private readonly TouchButtonFace face = new();
 
@@ -24,7 +25,14 @@ public class TouchButtonWindow : FloatingWindow
 
     private bool isDragging;
 
-    private bool isHandled;
+    private bool isAiming;
+
+    /// <summary>
+    /// Whether the finger rested on the button, so it can be moved.
+    /// </summary>
+    private bool isHeld;
+
+    private double slid;
 
     private double idleOpacity = 1;
 
@@ -46,9 +54,19 @@ public class TouchButtonWindow : FloatingWindow
     public event Action? ButtonTapped;
 
     /// <summary>
-    /// Raised when a finger rests on the button.
+    /// Raised when the button was held and let go without moving it.
     /// </summary>
     public event Action? Held;
+
+    /// <summary>
+    /// Raised while a finger slides from the button to an item, with the finger in screen pixels and how far it slid.
+    /// </summary>
+    public event Action<PixelPoint, double>? Aiming;
+
+    /// <summary>
+    /// Raised when that finger is lifted. False when the touch was interrupted.
+    /// </summary>
+    public event Action<bool>? AimEnded;
 
     /// <summary>
     /// Raised while the button is dragged, with how far it moved from its place, in screen pixels.
@@ -92,6 +110,14 @@ public class TouchButtonWindow : FloatingWindow
     }
 
     /// <summary>
+    /// Gets or sets a value indicating whether sliding from the button aims at an item. It moves the button otherwise.
+    /// </summary>
+    public bool CanAim { get; set; }
+
+    /// <inheritdoc/>
+    protected override double HitMargin => 8;
+
+    /// <summary>
     /// Gets a value indicating whether a finger is on the button.
     /// </summary>
     public bool IsTouched => pressedAt != null;
@@ -101,7 +127,9 @@ public class TouchButtonWindow : FloatingWindow
     {
         pressedAt = position;
         isDragging = false;
-        isHandled = false;
+        isAiming = false;
+        isHeld = false;
+        slid = 0;
         face.IsPressed = true;
         UpdateOpacity();
         holdTimer.Start();
@@ -111,7 +139,7 @@ public class TouchButtonWindow : FloatingWindow
     /// <inheritdoc/>
     protected override void OnFingerMoved(int id, Point position)
     {
-        if (pressedAt is not { } start || isHandled)
+        if (pressedAt is not { } start)
         {
             return;
         }
@@ -119,12 +147,21 @@ public class TouchButtonWindow : FloatingWindow
         // The window stays where it is during the drag, so these positions stay comparable. The controller draws where the
         // button would land.
         var moved = position - start;
-        if (!isDragging && Math.Sqrt(moved.X * moved.X + moved.Y * moved.Y) < DragDistance)
+        slid = Math.Max(slid, Math.Sqrt(moved.X * moved.X + moved.Y * moved.Y));
+        if (slid < DragDistance)
         {
             return;
         }
 
         holdTimer.Stop();
+        if (isAiming || (CanAim && !isHeld && !isDragging))
+        {
+            isAiming = true;
+            var pixels = ToPixels(position);
+            Aiming?.Invoke(new PixelPoint(Area.X + pixels.X, Area.Y + pixels.Y), slid);
+            return;
+        }
+
         isDragging = true;
         face.IsVisible = false;
         Dragging?.Invoke(ToPixels(moved));
@@ -139,17 +176,21 @@ public class TouchButtonWindow : FloatingWindow
         }
 
         var wasDragging = isDragging;
-        var wasHandled = isHandled;
+        var wasAiming = isAiming;
+        var wasHeld = isHeld;
         var moved = ToPixels(position - start);
         Reset();
-        if (wasHandled)
+        if (wasAiming)
         {
-            return;
+            AimEnded?.Invoke(true);
         }
-
-        if (wasDragging)
+        else if (wasDragging)
         {
             Dropped?.Invoke(moved);
+        }
+        else if (wasHeld)
+        {
+            Held?.Invoke();
         }
         else
         {
@@ -166,23 +207,27 @@ public class TouchButtonWindow : FloatingWindow
         }
 
         var wasDragging = isDragging;
+        var wasAiming = isAiming;
         Reset();
         if (wasDragging)
         {
             Dropped?.Invoke(null);
+        }
+
+        if (wasAiming)
+        {
+            AimEnded?.Invoke(false);
         }
     }
 
     private void OnHeld(object? sender, EventArgs e)
     {
         holdTimer.Stop();
-        if (pressedAt == null || isDragging)
+        if (pressedAt != null && !isDragging && !isAiming)
         {
-            return;
+            isHeld = true;
+            face.IsLifted = true;
         }
-
-        isHandled = true;
-        Held?.Invoke();
     }
 
     private void Reset()
@@ -190,8 +235,10 @@ public class TouchButtonWindow : FloatingWindow
         holdTimer.Stop();
         pressedAt = null;
         isDragging = false;
-        isHandled = false;
+        isAiming = false;
+        isHeld = false;
         face.IsPressed = false;
+        face.IsLifted = false;
         face.IsVisible = true;
         UpdateOpacity();
     }
