@@ -57,6 +57,11 @@ public interface IBuildSession
     /// <param name="isDone">Whether the character has it.</param>
     Task TickGemAsync(SkillAdvice skill, SupportAdvice? support, bool isDone);
 
+    /// <summary>Ticks a skill of the build together with all its supports that can be used by now.</summary>
+    /// <param name="skill">The skill.</param>
+    /// <param name="isDone">Whether the character has them.</param>
+    Task TickSkillAsync(SkillAdvice skill, bool isDone);
+
     /// <summary>Changes several passives of the character at once.</summary>
     /// <param name="passives">The numbers of the passives with their weapon set, 0 for all sets.</param>
     /// <param name="isTaken">Whether the character has them.</param>

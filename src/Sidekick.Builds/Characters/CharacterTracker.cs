@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Sidekick.Builds.Advice;
 using Sidekick.Builds.Campaign;
 using Sidekick.Builds.Data;
 using Sidekick.Builds.Games;
@@ -232,8 +233,12 @@ internal sealed class CharacterTracker(
         var reward = campaign.FindReward(rewardId);
         var gained = reward?.GetValues(optionIndex ?? before?.OptionIndex) ?? new RewardValues();
         var sign = (isDone ? 1 : 0) - (before != null ? 1 : 0);
+        var steps = new HashSet<string>(character.DoneSteps);
+        if (isDone) steps.Remove(StepIds.Skipped(rewardId));
+        else steps.Add(StepIds.Skipped(rewardId));
         return character with
         {
+            DoneSteps = steps,
             Rewards = rewards,
             Spirit = character.Spirit + sign * gained.Spirit,
             Attributes = character.Attributes?.Add(new AttributeValues(sign * gained.Strength, sign * gained.Dexterity, sign * gained.Intelligence)),
@@ -317,6 +322,8 @@ internal sealed class CharacterTracker(
                 Gems = snapshot.Gems.Count > 0 ? snapshot.Gems.Where(x => x.GemId != null).GroupBy(x => x.GemId!).ToDictionary(x => x.Key, x => x.Max(gem => gem.Level) is > 0 and var level ? level : target.Gems.GetValueOrDefault(x.Key)) : target.Gems,
                 Attributes = snapshot.Attributes ?? target.Attributes,
                 Spirit = snapshot.Spirit ?? target.Spirit,
+                Rewards = target.Rewards.Where(x => !snapshot.Rewards.ContainsKey(x.Key)).Concat(snapshot.Rewards.Select(x => KeyValuePair.Create(x.Key, new RewardProgress(x.Value)))).ToDictionary(x => x.Key, x => x.Value),
+                HighestAct = GetHighestAct(target, snapshot),
                 ImportedAt = DateTimeOffset.Now,
                 LastSeen = DateTimeOffset.Now,
             };
@@ -326,6 +333,16 @@ internal sealed class CharacterTracker(
 
         await SaveAndRaiseAsync(character, CharacterChange.Selected | CharacterChange.Level | CharacterChange.Passives | CharacterChange.Other);
         return character;
+    }
+
+    /// <summary>
+    /// A reward shows that the character was in its act. As long as the log didn't say which act it is, the level is the better guess when it is further.
+    /// </summary>
+    private int GetHighestAct(CharacterState target, CharacterSnapshot snapshot)
+    {
+        var seen = snapshot.Rewards.Keys.Select(x => campaign.FindReward(x)?.Act ?? 0).Append(0).Max();
+        var guessed = campaign.Acts.LastOrDefault(x => x.MinLevel <= snapshot.Level)?.Number ?? 0;
+        return target.HighestAct > 0 || seen > guessed ? Math.Max(target.HighestAct, seen) : 0;
     }
 
     /// <inheritdoc/>

@@ -121,16 +121,28 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
     }
 
     /// <inheritdoc/>
-    public Task TickGemAsync(SkillAdvice skill, SupportAdvice? support, bool isDone)
+    public Task TickGemAsync(SkillAdvice skill, SupportAdvice? support, bool isDone) => TickAsync(GetGemStep(skill, support), isDone);
+
+    /// <inheritdoc/>
+    public async Task TickSkillAsync(SkillAdvice skill, bool isDone)
+    {
+        var steps = skill.Supports.Where(x => x.State != AdviceState.Later).Select(x => GetGemStep(skill, x)).ToList();
+        if (skill.Gem?.Kind != GemKind.Granted) steps.Insert(0, GetGemStep(skill, null));
+
+        var character = await GetCharacterAsync(Guide);
+        await SaveTickAsync(character, skill.Skill.Name, () => tracker.UpdateAsync(character.Id, x => steps.Aggregate(x, (all, step) => Tick(all, step, isDone))));
+    }
+
+    private static NextStep GetGemStep(SkillAdvice skill, SupportAdvice? support)
     {
         var id = skill.Skill.GemId ?? skill.Skill.Name;
-        return TickAsync(new NextStep
+        return new NextStep
         {
             Id = support == null ? StepIds.Gem(id) : StepIds.Support(id, support.Support.GemId ?? support.Support.Name),
             Kind = support == null ? StepKind.SkillGem : StepKind.SupportGem,
             Title = support?.Support.Name ?? skill.Skill.Name,
             GemId = support == null ? skill.Skill.GemId : support.Support.GemId,
-        }, isDone);
+        };
     }
 
     /// <inheritdoc/>
@@ -269,7 +281,7 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
     }
 
     /// <summary>Another guide has other supports in the same skill, but the gems the player has stay the same.</summary>
-    private static HashSet<string> KeepSteps(IReadOnlySet<string> steps) => steps.Where(x => x.StartsWith("gem:", StringComparison.Ordinal) || x.StartsWith("support:", StringComparison.Ordinal)).ToHashSet();
+    private static HashSet<string> KeepSteps(IReadOnlySet<string> steps) => steps.Where(x => x.StartsWith("gem:", StringComparison.Ordinal) || x.StartsWith("support:", StringComparison.Ordinal) || x.StartsWith("skipped:", StringComparison.Ordinal)).ToHashSet();
 
     /// <summary>
     /// The slot for an item that fits into more than one: where it is worn already, else an empty one, except when the guide clearly wants it in another.

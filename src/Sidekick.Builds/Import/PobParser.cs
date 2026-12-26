@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Sidekick.Builds.Campaign;
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Data;
 using Sidekick.Builds.Guides;
@@ -11,7 +12,7 @@ namespace Sidekick.Builds.Import;
 /// <summary>
 /// Reads the XML of Path of Building 2, as a guide or as the player's own character.
 /// </summary>
-internal sealed partial class PobParser(BuildGameData gameData)
+internal sealed partial class PobParser(BuildGameData gameData, ICampaignData campaign, RewardMatcher rewards)
 {
     private static readonly Dictionary<string, GearSlot> Slots = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -129,9 +130,34 @@ internal sealed partial class PobParser(BuildGameData gameData)
             Gems = gems,
             Attributes = strength + dexterity + intelligence > 0 ? new AttributeValues(strength ?? 0, dexterity ?? 0, intelligence ?? 0) : null,
             Spirit = GetStat(build, "Spirit"),
+            Rewards = ReadRewards(root),
             Warnings = warnings,
         };
     }
+
+    /// <summary>
+    /// Reads what was picked for quests. They are settings with names like "questAct 4Abandoned PrisonGoddess of Justice", and the reward as text.
+    /// </summary>
+    private Dictionary<string, int?> ReadRewards(XElement root)
+    {
+        var config = root.Element("Config");
+        var set = GetActive(config, "activeConfigSet", GetSets(config, "ConfigSet")) ?? config;
+        var result = new Dictionary<string, int?>();
+        foreach (var input in set?.Elements("Input") ?? [])
+        {
+            if (input.Attribute("string")?.Value is not { Length: > 0 } text || QuestExpression().Match(input.Attribute("name")?.Value ?? "") is not { Success: true } quest) continue;
+
+            // The name of the area and that of the quest have nothing between them.
+            var place = NameKey.Of(quest.Groups["place"].Value);
+            var area = campaign.Areas.Where(x => place.StartsWith(NameKey.Of(x.Name), StringComparison.Ordinal)).MaxBy(x => x.Name.Length);
+            if (rewards.Find(area?.Name, quest.Groups["act"].Value, text) is ({ } id, var option)) result.TryAdd(id, option);
+        }
+
+        return result;
+    }
+
+    [GeneratedRegex(@"^quest(?<act>Act \d)(?<place>.+)$")]
+    private static partial Regex QuestExpression();
 
     private BuildStage ReadStage(string name, int index, XElement? spec, XElement? skillSet, XElement? itemSet, Dictionary<string, PobItem> items, List<string> warnings)
     {

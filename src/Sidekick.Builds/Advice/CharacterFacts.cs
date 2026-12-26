@@ -69,8 +69,8 @@ internal sealed partial class CharacterFacts
     public IReadOnlyDictionary<GearSlot, CopiedItem> Items { get; }
 
     /// <summary>
-    /// The campaign rewards the character has. Those of acts behind it are assumed as long as nothing of that act is ticked, because
-    /// most players start to use the app in the middle of the campaign.
+    /// The campaign rewards the character has. Those of acts behind it are assumed until the player says that one is missing, because the
+    /// log doesn't show all of them and most players start to use the app in the middle of the campaign.
     /// </summary>
     public IReadOnlyList<(CampaignReward Reward, RewardValues Values, bool IsAssumed)> Rewards { get; }
 
@@ -107,7 +107,6 @@ internal sealed partial class CharacterFacts
 
     private List<(CampaignReward Reward, RewardValues Values, bool IsAssumed)> GetRewards(ICampaignData campaign)
     {
-        var tickedActs = campaign.Rewards.Where(x => Character.Rewards.ContainsKey(x.Id)).Select(x => x.Act).ToHashSet();
         var result = new List<(CampaignReward Reward, RewardValues Values, bool IsAssumed)>();
         foreach (var reward in campaign.Rewards)
         {
@@ -116,7 +115,7 @@ internal sealed partial class CharacterFacts
             {
                 result.Add((reward, reward.GetValues(progress.OptionIndex ?? choice), false));
             }
-            else if (reward is { Act: > 0, IsOptional: false } && reward.Act <= ActsDone && !tickedActs.Contains(reward.Act))
+            else if (reward is { Act: > 0, IsOptional: false } && reward.Act <= ActsDone && !Character.DoneSteps.Contains(StepIds.Skipped(reward.Id)))
             {
                 result.Add((reward, reward.IsUncertain && reward.Values.WeaponSetPoints == 0 ? new RewardValues() : reward.GetValues(choice), true));
             }

@@ -31,6 +31,10 @@ internal static class StepIds
     /// <param name="reward">The reward id.</param>
     public static string Reward(string reward) => $"reward:{reward}";
 
+    /// <summary>Marks a campaign reward the player says the character doesn't have, although its act is over.</summary>
+    /// <param name="reward">The reward id.</param>
+    public static string Skipped(string reward) => $"skipped:{reward}";
+
     /// <summary>An ascendancy trial.</summary>
     /// <param name="step">The number of the trial.</param>
     public static string Trial(int step) => $"trial:{step}";

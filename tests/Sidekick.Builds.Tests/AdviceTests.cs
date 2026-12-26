@@ -86,10 +86,11 @@ public class AdviceTests
             },
         };
 
-        Assert.Contains(Sample.GetAdvice(character).AllSteps, x => x.RewardId == missed.Id);
+        // The log only shows some of the rewards, so one that is known says nothing about the others.
+        Assert.DoesNotContain(Sample.GetAdvice(character).AllSteps, x => x.RewardId == missed.Id);
 
-        // Nothing is ticked: the player just doesn't tick, so don't nag about the acts before.
-        Assert.DoesNotContain(Sample.GetAdvice(Sample.Character(25, 3)).AllSteps, x => x.RewardId == missed.Id);
+        // The player said so.
+        Assert.Contains(Sample.GetAdvice(character with { DoneSteps = new HashSet<string> { $"skipped:{missed.Id}" } }).AllSteps, x => x.RewardId == missed.Id);
     }
 
     [Fact]

@@ -2,7 +2,10 @@
 
 <div class="grid grid-cols-3 gap-3">
     <div class="col-span-2 space-y-4">
-        @foreach (var group in Advice.Skills.Groups)
+        <div class="text-sm text-stone-300">
+            Like in the game: full sockets are what you have, <span class="text-cyan-300">blue ones are still missing</span>. Tap a gem to read about it, or the check when you have the whole row.
+        </div>
+        @foreach (var group in Groups)
         {
             <div>
                 <div class="flex items-center gap-2 mb-2">
@@ -16,15 +19,19 @@
                     @foreach (var skill in group.Skills)
                     {
                         <Spotlight IsOn="IsTarget(skill)">
-                            <SkillCard Advice="skill" OnTick="x => RunAsync(() => Session.TickGemAsync(skill, x.Support, x.IsDone))"/>
+                            <SkillCard Advice="skill" OnTick="x => RunAsync(() => Session.TickGemAsync(skill, x.Support, x.IsDone))" OnTickAll="x => RunAsync(() => Session.TickSkillAsync(skill, x))"/>
                         </Spotlight>
                     }
                 </div>
             </div>
         }
+        @if (Later.Count > 0)
+        {
+            <button type="button" class="w-full h-11 rounded-lg bg-stone-950/60 text-stone-300" @onclick="() => ShowsLater = !ShowsLater">@(ShowsLater ? "Hide the skills for later" : $"{Later.Count} more for later: {string.Join(", ", Later.Take(3).Select(x => x.Skill.Name))}{(Later.Count > 3 ? "..." : "")}")</button>
+        }
     </div>
     <div class="space-y-3">
-        <SpiritCard Spirit="Advice.Spirit" IsDetailed="true"/>
+        <SpiritCard Spirit="Advice.Spirit" IsDetailed="true" OnSet="SetSpirit"/>
 
         <BuildCard Title="Attributes" Icon="Lucide.Dumbbell">
             <div class="text-sm space-y-1">
@@ -43,12 +50,29 @@
                 <div class="text-sm text-stone-300">@string.Join(", ", Advice.Skills.NotNeeded)</div>
             </BuildCard>
         }
-
-        <div class="text-xs text-stone-400">Tap a gem to read what it does, and the circle when you have it.</div>
     </div>
 </div>
 
+@inject ICharacterTracker Tracker
+
 @code {
+
+    private bool ShowsLater { get; set; }
+
+    private List<SkillAdvice> Later => Advice.Skills.All.Where(x => x.State == AdviceState.Later && !IsTarget(x)).ToList();
+
+    /// <summary>
+    /// Only what can be used now, or the page is full of things that don't matter yet.
+    /// </summary>
+    private IEnumerable<SkillGroup> Groups => Advice.Skills.Groups
+        .Select(x => x with { Skills = x.Skills.Where(skill => ShowsLater || skill.State != AdviceState.Later || IsTarget(skill)).ToList() })
+        .Where(x => x.Skills.Count > 0);
+
+    private Task SetSpirit(int amount) => RunAsync(async () =>
+    {
+        var character = Tracker.Current ?? await Tracker.AddAsync("My character", Advice.Guide.ClassName, Advice.Character.Level);
+        await Tracker.UpdateAsync(character.Id, x => x with { Spirit = amount });
+    });
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }

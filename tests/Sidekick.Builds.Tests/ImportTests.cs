@@ -220,6 +220,23 @@ public sealed class ImportTests : IDisposable
     }
 
     [Fact]
+    public async Task ACodeSaysWhatWasPickedForQuests()
+    {
+        const string Config = """
+            <Config activeConfigSet="1"><ConfigSet id="1">
+              <Input name="questAct 2Valley of the TitansMedallion" string="30% increased Charm Effect Duration&#10;+1 Charm Slot"/>
+              <Input name="questAct 4Halls Of The DeadTasalio's Test" string="+5% to Cold Resistance"/>
+              <Input name="questAct 4Abandoned PrisonGoddess of Justice" string="30% increased Life Recovery from Flasks"/>
+              <Input name="multiplierRage" number="30"/>
+            </ConfigSet></Config></PathOfBuilding2>
+            """;
+        var result = await Fakes.CreateImporter().ImportCharacterAsync(ToCode(PobXml().Replace("</PathOfBuilding2>", Config)));
+
+        Assert.Equal(["a2-valley-of-the-titans", "a4-abandoned-prison", "a4-test-of-tasalio"], result.Character!.Rewards.Keys.Order());
+        Assert.Equal((1, 0, 1), (result.Character.Rewards["a2-valley-of-the-titans"]!.Value, result.Character.Rewards["a4-abandoned-prison"]!.Value, result.Character.Rewards["a4-test-of-tasalio"]!.Value));
+    }
+
+    [Fact]
     public async Task APathOfBuildingCodeIsACharacterToo()
     {
         var result = await Fakes.CreateImporter().ImportCharacterAsync(ToCode(PobXml()));

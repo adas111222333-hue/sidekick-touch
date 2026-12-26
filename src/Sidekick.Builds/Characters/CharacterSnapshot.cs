@@ -40,6 +40,9 @@ public sealed record CharacterSnapshot
     /// <summary>Total spirit, when the code has it.</summary>
     public int? Spirit { get; init; }
 
+    /// <summary>Campaign rewards it surely has: reward id to the picked option. Codes only have those with a choice.</summary>
+    public IReadOnlyDictionary<string, int?> Rewards { get; init; } = new Dictionary<string, int?>();
+
     /// <summary>Things that could not be read.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }

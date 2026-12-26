@@ -18,7 +18,7 @@ internal sealed partial class SpiritAdvisor(IBuildGameData gameData, SkillsAdvis
     public SpiritAdvice GetAdvice(CharacterFacts facts, SkillsAdvice skills, PassivesAdvice passives)
     {
         var sources = new List<SpiritSource>();
-        foreach (var (reward, values, isAssumed) in facts.Rewards.Where(x => x.Values.Spirit > 0)) sources.Add(new SpiritSource(isAssumed ? $"{reward.AreaName} (not ticked)" : reward.AreaName, values.Spirit));
+        foreach (var (reward, values, isAssumed) in facts.Rewards.Where(x => x.Values.Spirit > 0)) sources.Add(new SpiritSource(isAssumed ? $"{reward.AreaName} (assumed)" : reward.AreaName, values.Spirit));
         foreach (var (slot, item) in facts.Items.Where(x => !x.Key.IsWeapon() && x.Value.Numbers.Spirit > 0)) sources.Add(new SpiritSource(item.Name, item.Numbers.Spirit));
         foreach (var node in passives.All.Where(x => x.State == AdviceState.Done))
         {

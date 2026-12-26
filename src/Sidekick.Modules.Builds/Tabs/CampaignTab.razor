@@ -1,7 +1,7 @@
 @inherits BuildComponent
 
 <div class="mb-3 text-sm text-stone-300">
-    @Advice.Campaign.Done of @Advice.Campaign.Rewards.Count permanent rewards.
+    @Advice.Campaign.Done of @Advice.Campaign.Rewards.Count permanent rewards. Those of finished acts count as done. Tap the check of one you skipped.
     @if (Advice.Campaign.Missed > 0)
     {
         <span class="text-amber-300">@Advice.Campaign.Missed behind you, go back for the spirit and passive points.</span>
@@ -11,15 +11,19 @@
 @foreach (var act in Advice.Campaign.Rewards.GroupBy(x => x.Reward.Act).OrderBy(x => x.Key == 0).ThenBy(x => x.Key))
 {
     <details class="mb-2 rounded-lg bg-stone-950/60" open="@(act.Key == Advice.Campaign.Act)">
-        <summary class="p-3 cursor-pointer font-caps text-white">@(act.Key == 0 ? "After the campaign" : $"Act {act.Key}") <span class="text-sm text-stone-400">@act.Count(x => x.IsDone) of @act.Count()</span></summary>
+        <summary class="p-3 cursor-pointer font-caps text-white">@(act.Key == 0 ? "After the campaign" : $"Act {act.Key}") <span class="text-sm text-stone-400">@act.Count(IsDone) of @act.Count()</span></summary>
         <div class="px-3 pb-3 space-y-2">
+            @if (act.Any(x => !IsDone(x)))
+            {
+                <button type="button" class="w-full h-11 rounded-md bg-stone-700 text-white" @onclick="() => SetAll(act.Where(x => !IsDone(x)).ToList())">I did all of these</button>
+            }
             @foreach (var reward in act)
             {
-                <div class="flex items-center gap-3 rounded-lg p-2 @(reward.IsHere ? "bg-emerald-950 border border-emerald-700" : "bg-stone-800") @(reward.IsDone ? "opacity-60" : "")">
+                <div class="flex items-center gap-3 rounded-lg p-2 @(reward.IsHere ? "bg-emerald-950 border border-emerald-700" : "bg-stone-800") @(IsDone(reward) ? "opacity-60" : "")">
                     <div class="grow min-w-0">
                         <div class="font-medium text-white">
                             @reward.Reward.Reward
-                            @if (!reward.IsDone && reward.IsPassed)
+                            @if (!IsDone(reward) && reward.IsPassed)
                             {
                                 <span class="text-xs text-amber-300">missed</span>
                             }
@@ -43,8 +47,8 @@
                         }
                     </div>
                     <button type="button"
-                            class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(reward.IsDone ? "bg-emerald-700 border-emerald-500" : "border-stone-500 text-stone-500")"
-                            @onclick="() => Set(reward, !reward.IsDone, reward.PickedOption ?? reward.GuideOption)">
+                            class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(IsDone(reward) ? "bg-emerald-700 border-emerald-500" : "border-stone-500 text-stone-500")"
+                            @onclick="() => Set(reward, !IsDone(reward), reward.PickedOption ?? reward.GuideOption)">
                         <Icon Svg="Lucide.Check"/>
                     </button>
                 </div>
@@ -71,6 +75,16 @@
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
+
+    private Task SetAll(IReadOnlyList<CampaignRewardAdvice> rewards) => RunAsync(async () =>
+    {
+        foreach (var reward in rewards)
+        {
+            await Set(reward, true, reward.PickedOption ?? reward.GuideOption);
+        }
+    });
+
+    private static bool IsDone(CampaignRewardAdvice reward) => reward.IsDone || reward.IsAssumed;
 
     private Task Set(CampaignRewardAdvice reward, bool isDone, int? option) => RunAsync(async () =>
     {

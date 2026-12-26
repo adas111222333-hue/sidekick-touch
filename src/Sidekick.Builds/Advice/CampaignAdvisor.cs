@@ -23,7 +23,8 @@ internal sealed class CampaignAdvisor(ICampaignData campaign)
                 progress?.OptionIndex,
                 facts.Guide.RewardChoices.FirstOrDefault(x => x.RewardId == reward.Id)?.OptionIndex,
                 isHere,
-                !isHere && reward.Act > 0 && reward.Act <= facts.ActsDone);
+                !isHere && reward.Act > 0 && reward.Act <= facts.ActsDone,
+                assumed.Contains(reward.Id));
         }).ToList();
 
         return new CampaignAdvice
@@ -31,8 +32,8 @@ internal sealed class CampaignAdvisor(ICampaignData campaign)
             Act = facts.Act,
             Rewards = rewards,
             Trials = campaign.Trials.Select(x => new TrialAdvice(x, x.Step <= facts.TrialsDone, x.Step == facts.TrialsDone + 1 && facts.Level >= x.Level - 2)).ToList(),
-            Done = rewards.Count(x => x.IsDone),
-            Missed = rewards.Count(x => x is { IsDone: false, IsPassed: true, Reward.IsOptional: false } && !assumed.Contains(x.Reward.Id)),
+            Done = rewards.Count(x => x.IsDone || x.IsAssumed),
+            Missed = rewards.Count(x => x is { IsDone: false, IsPassed: true, IsAssumed: false, Reward.IsOptional: false }),
         };
     }
 }

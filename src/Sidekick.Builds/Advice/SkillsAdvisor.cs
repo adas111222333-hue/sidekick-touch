@@ -71,8 +71,17 @@ internal sealed class SkillsAdvisor(IBuildGameData gameData)
     {
         var gem = gameData.FindGem(support.GemId);
         var from = Math.Max(Math.Max(support.FromLevel ?? 1, skillFrom), gem == null ? 1 : gameData.GetFirstLevel(gem));
-        var isDone = facts.Character.DoneSteps.Contains(StepIds.Support(skill.GemId ?? skill.Name, support.GemId ?? support.Name)) || support.GemId != null && facts.Character.Gems.ContainsKey(support.GemId);
+        var isDone = facts.Character.DoneSteps.Contains(StepIds.Support(skill.GemId ?? skill.Name, support.GemId ?? support.Name)) || HasAsGood(gem, facts);
         return new SupportAdvice(support, gem, isDone ? AdviceState.Done : facts.Level >= from ? AdviceState.Next : AdviceState.Later, from);
+    }
+
+    /// <summary>Supports come in tiers. A better one of the same family is as good as the one in the guide.</summary>
+    private bool HasAsGood(GemInfo? wanted, CharacterFacts facts)
+    {
+        if (wanted == null) return false;
+
+        return facts.Character.Gems.ContainsKey(wanted.Id)
+               || wanted is { Family: not null, UncutLevel: > 0 } && facts.Character.Gems.Keys.Select(gameData.FindGem).Any(x => x?.Family == wanted.Family && x!.UncutLevel >= wanted.UncutLevel);
     }
 
     /// <summary>A skill that can't be used with the weapon that is worn in its set is the most common reason for "it does nothing".</summary>

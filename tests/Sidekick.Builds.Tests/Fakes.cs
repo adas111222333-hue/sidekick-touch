@@ -20,7 +20,7 @@ internal static class Fakes
         new MobalyticsParser(GameData, new RewardMatcher(Campaign)),
         new MobalyticsCharacterParser(GameData),
         new BuildFileParser(GameData),
-        new PobParser(GameData),
+        new PobParser(GameData, Campaign, new RewardMatcher(Campaign)),
         new GuideFinisher(GameData, Campaign),
         new BuildsOptions
         {
