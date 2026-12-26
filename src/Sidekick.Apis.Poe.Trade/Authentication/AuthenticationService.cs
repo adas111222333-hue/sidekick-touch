@@ -25,6 +25,8 @@ internal class AuthenticationService
 
     private const string SettingsTokenName = "PoeTradeToken";
 
+    private const string CloudflareCookieName = "cf_clearance";
+
     public event Action? OnStateChanged;
 
     private Task? AuthenticateTask { get; set; }
@@ -67,12 +69,27 @@ internal class AuthenticationService
         AuthenticateTask = task;
         OnStateChanged?.Invoke();
 
-        var result = await task;
-        await browserDialogProvider.SaveCookies(TradeApiHandler.ClientName, result, cancellationToken);
+        try
+        {
+            var result = await task;
 
-        await settingsService.SetAsync(SettingsTokenName, result.Cookies.GetValueOrDefault(CookieTokenName));
-        AuthenticateTask = null;
-        OnStateChanged?.Invoke();
+            // The player closed the window. An older sign-in can still be good.
+            if (!result.Success) return;
+
+            // Cloudflare only accepts its cookie from the browser that got it.
+            if (result.Cookies.ContainsKey(CloudflareCookieName) && !string.IsNullOrEmpty(result.UserAgent))
+            {
+                await settingsService.SetAsync(SettingKeys.CloudflareUserAgent, result.UserAgent);
+            }
+
+            await browserDialogProvider.SaveCookies(TradeApiHandler.ClientName, result, cancellationToken);
+            await settingsService.SetAsync(SettingsTokenName, result.Cookies.GetValueOrDefault(CookieTokenName));
+        }
+        finally
+        {
+            AuthenticateTask = null;
+            OnStateChanged?.Invoke();
+        }
     }
 
     private async Task<BrowserDialogProvider.Result> OpenBrowserWindow()

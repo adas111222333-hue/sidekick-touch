@@ -83,6 +83,16 @@ public static class TouchSettingKeys
     public const string BuildPanelY = "Touch_BuildPanelY";
 
     /// <summary>
+    /// Whether a price check looks for the price at once, instead of waiting for the player to pick stats.
+    /// </summary>
+    public const string QuickPrice = "Touch_QuickPrice";
+
+    /// <summary>
+    /// The highest price for upgrades in Exalted Orbs, or "any".
+    /// </summary>
+    public const string UpgradeBudget = "Touch_UpgradeBudget";
+
+    /// <summary>
     /// Gets the default values.
     /// </summary>
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
@@ -102,5 +112,7 @@ public static class TouchSettingKeys
         [BuildPanelFolded] = false,
         [BuildPanelX] = "0",
         [BuildPanelY] = "0.22",
+        [QuickPrice] = true,
+        [UpgradeBudget] = "10",
     };
 }

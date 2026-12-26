@@ -114,12 +114,16 @@ const enter = (field) => {
     targetPoint = [box.left + box.width / 2, box.top + box.height / 2];
 };
 
+const isTouched = (time) => time - touchedAt <= 1000;
+
 const onMouseUp = (event) => {
-    if (event.timeStamp - touchedAt > 1000) return;
+    if (!isTouched(event.timeStamp)) return;
 
     const field = findField(event.target);
-    if (!field) return;
+    if (field) openKeyboard(field);
+};
 
+const openKeyboard = (field) => {
     field.scrollIntoView({ block: "nearest" });
     enter(field);
     const box = field.getBoundingClientRect();
@@ -148,6 +152,27 @@ const onFocusOut = (event) => {
 
     // Going from one field to the next keeps the keyboard open.
     if (findField(event.relatedTarget)) return;
+    target = null;
+    targetPoint = null;
+    notify("OnFieldLeft");
+};
+
+/*
+ * For a field that shows up after a tap on something else, like a search button.
+ */
+const enterNewField = (element) => {
+    const field = findField(element);
+    if (!field) return;
+    field.focus({ preventScroll: true });
+    if (isTouched(performance.now())) openKeyboard(field);
+};
+
+/*
+ * For a field that is about to go away. The browser says nothing about that.
+ */
+const leaveField = () => {
+    document.activeElement?.blur();
+    if (!target) return;
     target = null;
     targetPoint = null;
     notify("OnFieldLeft");
@@ -230,4 +255,6 @@ export default {
         document.documentElement.classList.toggle("sidekick-touch", value);
     },
     type,
+    enterNewField,
+    leaveField,
 };

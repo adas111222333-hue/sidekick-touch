@@ -63,6 +63,13 @@
                 </FormFieldset>
             }
 
+            <FormFieldset Legend="Prices">
+                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.QuickPrice" Label="Pick the stats and look up the price for me"/>
+                <div class="text-sm dark:text-zinc-300">
+                    Off, you pick the stats yourself, or tap "Price it" when you want it done for you.
+                </div>
+            </FormFieldset>
+
             <FormFieldset Legend="Build helper">
                 <SettingCheckboxEditor SettingKey="@TouchSettingKeys.BuildPanel" Label="Show the next steps of my build in the game"/>
                 <div class="text-sm dark:text-zinc-300">

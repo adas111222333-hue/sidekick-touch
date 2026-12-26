@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using Sidekick.Avalonia.Controls;
+using Sidekick.Avalonia.Touch;
 using Sidekick.Common.Dialogs;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Platform.Linux.WebKit;
@@ -13,13 +14,19 @@ namespace Sidekick.Avalonia;
 public partial class BrowserWindow : BaseWindow
 {
     private const int WIDTH = 968;
-    private const int HEIGHT = 768;
+    private const int HEIGHT = 690;
 
     private readonly ILogger logger;
     private readonly BrowserDialogProvider.OpenedArgs args;
 
+    /// <summary>
+    /// The site can sign in without loading another page, so the cookies are also checked now and then.
+    /// </summary>
+    private readonly DispatcherTimer cookieTimer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
     private string? userAgent;
     private bool resultSet;
+    private bool isChecking;
 
     public BrowserWindow(ILogger logger, BrowserDialogProvider.OpenedArgs args) :
         base(HEIGHT, WIDTH, "BrowserWindow")
@@ -29,7 +36,24 @@ public partial class BrowserWindow : BaseWindow
 
         InitializeComponent();
 
+        // Requests to the API only come here when Cloudflare wants to see a real browser.
+        Hint.Text = args.Uri.AbsolutePath.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+            ? "The site wants to know that you're human. This window closes by itself after that."
+            : "Tap \"Log in\" at the top of the page and sign in. This window closes by itself when it's done.";
+        BackButton.Click += async (_, _) => await RunAsync("history.back()");
+        KeyboardButton.Click += (_, _) => _ = ServiceProvider.GetRequiredService<TouchKeyboard>().ToggleAsync();
+
+        // Signing in can ask for a second window. There is only this one.
+        WebView.NewWindowRequested += (_, request) =>
+        {
+            request.Handled = true;
+            if (request.Request is { } uri)
+            {
+                WebView.Navigate(uri);
+            }
+        };
         WebView.NavigationCompleted += WebView_NavigationCompleted;
+        cookieTimer.Tick += async (_, _) => await CheckAsync(isNewPage: false);
     }
 
     /// <summary>
@@ -49,6 +73,7 @@ public partial class BrowserWindow : BaseWindow
 
                 Activate();
                 Focus();
+                cookieTimer.Start();
 
                 userAgent = await GetUserAgent();
             }
@@ -75,6 +100,8 @@ public partial class BrowserWindow : BaseWindow
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         logger.LogInformation("[BrowserWindow] Closing the window.");
+        cookieTimer.Stop();
+        ServiceProvider.GetRequiredService<TouchKeyboard>().Close();
 
         SetResult(new BrowserDialogProvider.Result(
                   Uri: WebView.Source,
@@ -88,12 +115,26 @@ public partial class BrowserWindow : BaseWindow
 
     private async void WebView_NavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
+        logger.LogInformation("[BrowserWindow] Navigation completed at {uri}", WebUtility.UrlDecode(WebView.Source.ToString()));
+        await CheckAsync(isNewPage: true);
+    }
+
+    /// <summary>
+    /// Closes the window when the page has what it was opened for.
+    /// </summary>
+    /// <param name="isNewPage">Whether the page was loaded just now. Its content is only read then.</param>
+    private async Task CheckAsync(bool isNewPage)
+    {
+        if (isChecking || resultSet)
+        {
+            return;
+        }
+
+        isChecking = true;
         try
         {
-            logger.LogInformation("[BrowserWindow] Navigation completed at {uri}", WebUtility.UrlDecode(WebView.Source.ToString()));
-
             var cookies = await GetCookies();
-            var jsonContent = await GetPageJson();
+            var jsonContent = isNewPage ? await GetPageJson() : (IsJson: false, Content: string.Empty);
 
             var options = new BrowserDialogProvider.ShouldCompleteArgs(
                 Uri: WebView.Source,
@@ -120,6 +161,22 @@ public partial class BrowserWindow : BaseWindow
         catch (Exception ex)
         {
             logger.LogError(ex, "[BrowserWindow] Error handling navigation completion.");
+        }
+        finally
+        {
+            isChecking = false;
+        }
+    }
+
+    private async Task RunAsync(string script)
+    {
+        try
+        {
+            await WebView.InvokeScript(script);
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "[BrowserWindow] The page did not run a script.");
         }
     }
 

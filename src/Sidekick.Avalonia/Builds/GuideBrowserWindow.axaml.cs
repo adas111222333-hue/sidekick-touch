@@ -118,6 +118,7 @@ public partial class GuideBrowserWindow : BaseWindow
     protected override void OnClosed(EventArgs e)
     {
         addressTimer.Stop();
+        ServiceProvider.GetRequiredService<TouchKeyboard>().Close();
         completion.TrySetResult(null);
         base.OnClosed(e);
     }

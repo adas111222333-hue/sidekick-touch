@@ -34,45 +34,16 @@ public class ItemTradeService
         }
     };
 
-    public async Task<TradeSearchResult> Search(Item item, List<TradeFilter>? filters = null)
+    public Task<TradeSearchResult> Search(Item item, List<TradeFilter>? filters = null)
     {
-        try
+        var query = GetQueryFromDefinition(item.TradeItem);
+
+        foreach (var filter in filters ?? [])
         {
-            logger.LogInformation("[Trade API] Querying Trade API.");
-
-            var query = GetQueryFromDefinition(item.TradeItem);
-
-            foreach (var filter in filters ?? [])
-            {
-                filter.PrepareTradeRequest(query, item);
-            }
-
-            var uri = new Uri($"{currentGameLanguage.Language.GetTradeApiBaseUrl(item.Game)}search/{leagueProvider.Current.Id}");
-
-            var request = new QueryRequest()
-            {
-                Query = query,
-            };
-            var json = JsonSerializer.Serialize(request, JsonSerializerOptions);
-
-            using var body = new StringContent(json, Encoding.UTF8, "application/json");
-            using var httpClient = httpClientFactory.CreateClient(TradeApiHandler.ClientName);
-            var response = await httpClient.PostAsync(uri, body);
-
-            var content = await response.Content.ReadAsStreamAsync();
-            var result = await JsonSerializer.DeserializeAsync<TradeSearchResult?>(content, JsonSerializerOptions);
-            if (result != null) return result;
-        }
-        catch (SidekickException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "[Trade API] Exception thrown while querying trade api.");
+            filter.PrepareTradeRequest(query, item);
         }
 
-        throw new ApiErrorException();
+        return Search(query, item.Game);
 
         Query GetQueryFromDefinition(TradeItem? tradeItem)
         {
@@ -103,6 +74,46 @@ public class ItemTradeService
 
             return query;
         }
+    }
+
+    public async Task<TradeSearchResult> Search(Query query, GameType game, Dictionary<string, string>? sort = null)
+    {
+        try
+        {
+            logger.LogInformation("[Trade API] Querying Trade API.");
+
+            var uri = new Uri($"{currentGameLanguage.Language.GetTradeApiBaseUrl(game)}search/{leagueProvider.Current.Id}");
+
+            var request = new QueryRequest()
+            {
+                Query = query,
+            };
+            if (sort != null)
+            {
+                request.Sort.Clear();
+                foreach (var (key, direction) in sort) request.Sort.Add(key, direction);
+            }
+
+            var json = JsonSerializer.Serialize(request, JsonSerializerOptions);
+
+            using var body = new StringContent(json, Encoding.UTF8, "application/json");
+            using var httpClient = httpClientFactory.CreateClient(TradeApiHandler.ClientName);
+            var response = await httpClient.PostAsync(uri, body);
+
+            var content = await response.Content.ReadAsStreamAsync();
+            var result = await JsonSerializer.DeserializeAsync<TradeSearchResult?>(content, JsonSerializerOptions);
+            if (result != null) return result;
+        }
+        catch (SidekickException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "[Trade API] Exception thrown while querying trade api.");
+        }
+
+        throw new ApiErrorException();
     }
 
     public async Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids)

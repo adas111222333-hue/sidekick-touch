@@ -7,6 +7,7 @@ using Sidekick.Game.Parser.Filters.AutoSelect;
 using Sidekick.Game.Parser.Filters.Definitions;
 using Sidekick.Game.Parser.Localization;
 using Sidekick.Game.Parser.Properties;
+using Sidekick.Game.Parser.QuickPrice;
 using Sidekick.Game.Parser.Stats;
 using Sidekick.Game.Providers;
 
@@ -22,6 +23,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<LeagueProvider>();
         services.TryAddSingleton<ItemClassParser>();
         services.TryAddSingleton<TradeFilterParser>();
+        services.TryAddSingleton<QuickPriceSelector>();
 
         services.AddSidekickInitializableService<ItemParser>();
         services.AddSidekickInitializableService<ItemDefinitionParser>();

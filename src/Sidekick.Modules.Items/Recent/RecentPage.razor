@@ -1,0 +1,37 @@
+@page "/item/recent"
+@implements IDisposable
+
+<LayoutMenu>
+    <ChildContent>
+        <div class="p-3 text-stone-200">
+            <div class="flex items-center mb-3">
+                <div class="grow font-caps text-lg text-white">Checked lately</div>
+                @if (Recent.All.Count > 0)
+                {
+                    <ButtonSecondary OnClick="Recent.Clear">Forget them</ButtonSecondary>
+                }
+            </div>
+            @if (Recent.All.Count == 0)
+            {
+                <div class="rounded-lg bg-stone-800 p-4 text-stone-300">Nothing yet. Every item you check shows up here with its price.</div>
+            }
+            <RecentItemList/>
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject RecentItems Recent
+
+@code {
+
+    protected override void OnInitialized()
+    {
+        Recent.Changed += OnChanged;
+        base.OnInitialized();
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Recent.Changed -= OnChanged;
+
+}

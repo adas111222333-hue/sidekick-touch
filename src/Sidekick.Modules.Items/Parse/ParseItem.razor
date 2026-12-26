@@ -6,6 +6,7 @@
 @using Sidekick.Common.Settings
 @using Sidekick.Common.Ui.Settings
 @using Sidekick.Common.Ui.Touch
+@using Sidekick.Modules.Items.Recent
 
 <LayoutMenu>
     <ChildContent>
@@ -36,6 +37,8 @@
                     <ButtonPrimary OnClick="GoToItem">@Resources.Item_Box_Submit</ButtonPrimary>
                 </div>
             </FormFieldset>
+
+            <RecentItemList/>
         </AppContainer>
     </ChildContent>
 </LayoutMenu>

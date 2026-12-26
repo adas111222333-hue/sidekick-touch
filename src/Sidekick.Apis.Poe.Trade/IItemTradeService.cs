@@ -2,11 +2,20 @@ using Sidekick.Apis.Poe.Trade.Results;
 using Sidekick.Game;
 using Sidekick.Game.Parser.Filters.Types;
 using Sidekick.Game.Parser.Items;
+using Sidekick.Game.Parser.Trade.Requests;
 namespace Sidekick.Apis.Poe.Trade;
 
 public interface IItemTradeService
 {
     Task<TradeSearchResult> Search(Item item, List<TradeFilter>? filters = null);
+
+    /// <summary>
+    /// Searches without an item to compare with.
+    /// </summary>
+    /// <param name="query">What to look for.</param>
+    /// <param name="game">The game.</param>
+    /// <param name="sort">How to sort, or null for the cheapest first.</param>
+    Task<TradeSearchResult> Search(Query query, GameType game, Dictionary<string, string>? sort = null);
 
     Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids);
 

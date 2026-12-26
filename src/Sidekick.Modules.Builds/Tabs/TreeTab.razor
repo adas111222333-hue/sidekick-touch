@@ -16,7 +16,20 @@
             }
         </div>
 
-        <div class="absolute top-2 left-2 flex gap-1">
+        @if (IsSearching)
+        {
+            <div class="absolute z-20 top-2 left-2 right-16 flex items-center gap-1">
+                <input type="text" class="grow min-w-0 h-11 px-3 rounded-md bg-stone-900 border border-cyan-500" placeholder="crit, life, cold..." value="@SearchText" @oninput="x => SearchAsync(x.Value?.ToString())" @onkeydown="OnSearchKeyAsync" @ref="SearchField"/>
+                @if (SearchText?.Trim().Length >= ShortestSearch)
+                {
+                    <span class="shrink-0 h-11 px-2 inline-flex items-center rounded-md bg-stone-900 text-sm text-cyan-200 whitespace-nowrap">@(Matches.Count == 0 ? "None" : MatchIndex is { } index ? $"{index + 1} of {Matches.Count}" : $"{Matches.Count} found")</span>
+                }
+                <button type="button" class="shrink-0 size-11 rounded-md bg-stone-800/90 flex items-center justify-center disabled:opacity-40" aria-label="Next one" disabled="@(Matches.Count == 0)" @onclick="ShowNextMatchAsync"><Icon Svg="Lucide.ChevronRight"/></button>
+                <button type="button" class="shrink-0 size-11 rounded-md bg-stone-800/90 flex items-center justify-center" aria-label="Stop the search" @onclick="StopSearchAsync"><Icon Svg="Lucide.X"/></button>
+            </div>
+        }
+        <div class="absolute top-2 left-2 flex gap-1 @(IsSearching ? "hidden" : "")">
+            <button type="button" class="size-11 rounded-md bg-stone-800/90 flex items-center justify-center" aria-label="Search" @onclick="StartSearch"><Icon Svg="Lucide.Search"/></button>
             <button type="button" class="h-11 px-3 rounded-md bg-stone-800/90" @onclick="@(() => Show("next"))">Next</button>
             <button type="button" class="h-11 px-3 rounded-md bg-stone-800/90" @onclick="@(() => Show("all"))">Whole build</button>
             @if (Ascendancies.Count > 0)
@@ -144,6 +157,12 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (isFieldNew)
+        {
+            isFieldNew = false;
+            await JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.enterNewField", SearchField);
+        }
+
         // Before the first wait, since the page can be drawn again meanwhile.
         var isChanged = dataText != drawnText;
         var target = Target != shownTarget ? Target : null;
@@ -189,6 +208,79 @@
     private Task Show(string target) => JsRuntime.InvokeVoidAsync($"{Script}.show", Id, target);
 
     private Task ZoomAsync(double factor) => JsRuntime.InvokeVoidAsync($"{Script}.zoom", Id, factor);
+
+    /// <summary>
+    /// Shorter texts are in nearly every passive.
+    /// </summary>
+    private const int ShortestSearch = 3;
+
+    private bool IsSearching { get; set; }
+
+    private bool isFieldNew;
+
+    private string? SearchText { get; set; }
+
+    private ElementReference SearchField { get; set; }
+
+    /// <summary>
+    /// The passives that were found, those closest to the start of the class first.
+    /// </summary>
+    private List<int> Matches { get; set; } = [];
+
+    /// <summary>
+    /// The one that is shown, or null when all are.
+    /// </summary>
+    private int? MatchIndex { get; set; }
+
+    private void StartSearch()
+    {
+        IsSearching = true;
+        isFieldNew = true;
+    }
+
+    private async Task SearchAsync(string? text)
+    {
+        SearchText = text;
+        MatchIndex = null;
+        var words = (text ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var start = GameData.FindPassive(GameData.FindClass(Advice.Character.ClassName ?? Advice.Guide.ClassName)?.StartNodeId ?? 0);
+        Matches = words.Sum(x => x.Length) < ShortestSearch
+            ? []
+            : GameData.Passives.Values
+                .Where(x => x.CostsPoint && (x.Ascendancy == null || Ascendancies.Contains(x.Ascendancy)))
+                .Where(x => words.All(word => x.Name.Contains(word, StringComparison.OrdinalIgnoreCase) || x.Stats.Any(stat => stat.Contains(word, StringComparison.OrdinalIgnoreCase))))
+                .OrderBy(x => start == null ? 0 : Math.Pow(x.X - start.X, 2) + Math.Pow(x.Y - start.Y, 2))
+                .Select(x => x.Id)
+                .ToList();
+        await JsRuntime.InvokeVoidAsync($"{Script}.highlight", Id, Matches);
+    }
+
+    private async Task ShowNextMatchAsync()
+    {
+        MatchIndex = MatchIndex is { } index ? (index + 1) % Matches.Count : 0;
+        await Select(Matches[MatchIndex.Value], true);
+    }
+
+    /// <summary>
+    /// The keyboard on the screen covers most of the tree, so finishing the text makes room for it.
+    /// </summary>
+    private async Task OnSearchKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key != "Enter" || Matches.Count == 0)
+        {
+            return;
+        }
+
+        await JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.leaveField");
+        await ShowNextMatchAsync();
+    }
+
+    private async Task StopSearchAsync()
+    {
+        await JsRuntime.InvokeVoidAsync("sidekick.app.touchMode.leaveField");
+        IsSearching = false;
+        await SearchAsync(null);
+    }
 
     private PassiveAdvice? Find(int id) => All.GetValueOrDefault(id);
 

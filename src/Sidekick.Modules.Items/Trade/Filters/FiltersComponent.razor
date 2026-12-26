@@ -4,6 +4,9 @@
 @using Sidekick.Game.Parser.Filters.Types
 @using Sidekick.Game.Parser.Items
 @using Sidekick.Game.Parser.Properties
+@using Sidekick.Game.Parser.QuickPrice
+@using Sidekick.Modules.Items.QuickPrice
+@implements IDisposable
 @using Sidekick.Modules.Items.Trade.Filters.Types
 @using Sidekick.Modules.Items.Trade.Localization
 @using ItemHeader = Sidekick.Common.Ui.Poe.Items.ItemHeader
@@ -29,6 +32,12 @@
 
         <div class="flex items-center text-center px-2 pb-2 pt-1 gap-2">
             <HelpModal/>
+            @if (QuickPriceSelector.CanSelect(Item))
+            {
+                <ButtonPrimary Class="flex-1"
+                               OnClick="() => QuickPrice.RunAsync(Item, Filters)"
+                               Disabled="TradeService.IsLoading || QuickPrice.IsRunning">Price it</ButtonPrimary>
+            }
             <ButtonPrimary
                 Class="flex-1"
                 OnClick="() => TradeService.SearchItems(Item, Filters)"
@@ -48,6 +57,7 @@
 @inject PseudoParser PseudoParser
 @inject TradeFilterParser TradeFilterParser
 @inject ISettingsService SettingsService
+@inject QuickPriceService QuickPrice
 
 @code {
 
@@ -55,6 +65,16 @@
     public required Item Item { get; set; }
 
     private List<TradeFilter> Filters { get; set; } = [];
+
+    protected override void OnInitialized()
+    {
+        QuickPrice.Changed += OnQuickPriceChanged;
+        base.OnInitialized();
+    }
+
+    private void OnQuickPriceChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => QuickPrice.Changed -= OnQuickPriceChanged;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -92,8 +112,13 @@
         }
 
         TradeService.Clear();
+        QuickPrice.Reset(Item);
 
         await base.OnParametersSetAsync();
+        if (QuickPriceSelector.IsNeeded(Item) && await SettingsService.GetBoolAsync(TouchSettingKeys.QuickPrice))
+        {
+            await QuickPrice.RunAsync(Item, Filters);
+        }
     }
 
     private async Task ResetFilters()

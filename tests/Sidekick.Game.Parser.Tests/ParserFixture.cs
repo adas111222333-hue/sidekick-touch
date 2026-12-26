@@ -16,6 +16,7 @@ using Sidekick.Common.Settings;
 using Sidekick.Game.Parser.Filters.AutoSelect;
 using Sidekick.Game.Parser.Items;
 using Sidekick.Game.Parser.Properties;
+using Sidekick.Game.Parser.QuickPrice;
 using Sidekick.Game.Parser.Stats;
 using Sidekick.Game.Providers;
 using Sidekick.Game.Providers.Languages;
@@ -37,6 +38,8 @@ public abstract class ParserFixture : IAsyncLifetime
     public PropertyParser PropertyParser { get; private set; } = null!;
     public ISettingsService SettingsService { get; private set; } = null!;
     public StatParser StatParser { get; private set; } = null!;
+    public PseudoParser PseudoParser { get; private set; } = null!;
+    public QuickPriceSelector QuickPrice { get; private set; } = null!;
     protected TestContext TestContext { get; set; } = null!;
 
     public virtual async Task InitializeAsync()
@@ -88,6 +91,8 @@ public abstract class ParserFixture : IAsyncLifetime
         PropertyParser = TestContext.Services.GetRequiredService<PropertyParser>();
         TradeFilterProvider = TestContext.Services.GetRequiredService<TradeFilterProvider>();
         StatParser = TestContext.Services.GetRequiredService<StatParser>();
+        PseudoParser = TestContext.Services.GetRequiredService<PseudoParser>();
+        QuickPrice = TestContext.Services.GetRequiredService<QuickPriceSelector>();
     }
 
     public Task DisposeAsync()

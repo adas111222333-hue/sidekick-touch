@@ -16,6 +16,8 @@
 @using Sidekick.Modules.Items.Wiki
 @using Sidekick.Modules.Items.Trade
 @using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.QuickPrice
+@using Sidekick.Modules.Items.Recent
 
 <LayoutItem>
     <LeftContent>
@@ -64,6 +66,7 @@
                         case "area":
                             <AreaResult/> break;
                         case "trade":
+                            <QuickPriceCard/>
                             <TradeResult/> break;
                         case "exchange":
                             <ExchangeResult/> break;
@@ -78,7 +81,8 @@
     </ChildContent>
     <BottomContent>
         <div class="px-2 py-1 border-t border-stone-700 flex flex-wrap items-center gap-2 justify-end mt-1">
-            <AuthenticationStatus/>
+            <SignInButton/>
+            <button type="button" class="inline-flex items-center gap-2 h-11 px-3 rounded-md text-sm bg-stone-800 text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/item/recent"))"><Icon Svg="Lucide.Clock"/> Checked lately</button>
             <div class="grow"></div>
             <ApiStatusAndLimits ApiClientName="@TradeApiHandler.ClientName"/>
         </div>
@@ -88,6 +92,8 @@
 @inject TradeService TradeService
 @inject ItemParser ItemParser
 @inject IScopedCacheProvider ScopedCacheProvider
+@inject RecentItems RecentItems
+@inject NavigationManager NavigationManager
 
 @code {
 
@@ -112,6 +118,7 @@
         TradeService.Init();
         var itemText = ItemText.DecodeBase64Url();
         Item = ItemParser.ParseItem(itemText);
+        RecentItems.Add(Item);
 
         ScopedCacheProvider.Set(ScopedCacheKey, itemText ?? "");
 

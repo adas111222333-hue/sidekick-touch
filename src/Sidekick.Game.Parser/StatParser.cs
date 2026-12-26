@@ -78,6 +78,18 @@ public class StatParser
         return CreateStat(category, line, definitions);
     }
 
+    /// <summary>
+    /// Finds English stats by their text instead of a line of an item. Build guides use their own capital letters, which the
+    /// patterns for items don't allow.
+    /// </summary>
+    /// <param name="text">The stat with # for its numbers, like "Adds # to # Lightning Damage to Attacks".</param>
+    /// <returns>The definitions, or none when no stat is called like that.</returns>
+    public IEnumerable<StatDefinition> FindInvariant(string text)
+    {
+        var name = text.Replace("+", string.Empty).Trim();
+        return InvariantDefinitions.Where(x => string.Equals(x.Text.Replace("+", string.Empty), name, StringComparison.OrdinalIgnoreCase));
+    }
+
     public void Parse(Item item)
     {
         foreach (var block in item.Text.Blocks)

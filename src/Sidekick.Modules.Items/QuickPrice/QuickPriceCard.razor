@@ -1,0 +1,72 @@
+@using Sidekick.Apis.Poe.Trade.Results
+@using Sidekick.Modules.Items.Components
+@implements IDisposable
+
+@* The answer to "what is it worth?" above the list of items on sale. *@
+@if (Service.IsRunning && Service.Estimate == null)
+{
+    <div class="mb-3 rounded-lg border border-violet-700 bg-violet-950 p-3 text-violet-100">Looking for items like yours...</div>
+}
+else if (Service.Error != null)
+{
+    <div class="mb-3 rounded-lg border border-amber-700 bg-amber-950 p-3 text-amber-100">@Service.Error</div>
+}
+else if (Service.Estimate is { } estimate)
+{
+    <div class="mb-3 rounded-lg border border-violet-700 bg-violet-950 p-3">
+        @if (estimate.Cheapest is { } cheapest)
+        {
+            <div class="flex items-center flex-wrap gap-x-3 gap-y-1">
+                <span class="text-violet-200">@(estimate.IsLoose ? "Roughly like yours:" : "Like yours:")</span>
+                <PriceDisplay Value="cheapest.Amount" Currency="@cheapest.Currency"/>
+                @if (estimate.Usual is { } usual)
+                {
+                    <span class="text-violet-200">up to</span>
+                    <PriceDisplay Value="usual.Amount" Currency="@usual.Currency"/>
+                }
+            </div>
+            <div class="mt-1 text-sm text-violet-200">@Hint(estimate)</div>
+        }
+        else
+        {
+            <div class="text-violet-100">Nothing like it is on sale right now, so there is no price to compare.</div>
+        }
+        @if (estimate.LookedFor.Count > 0)
+        {
+            <div class="mt-2 flex flex-wrap gap-1">
+                @foreach (var stat in estimate.LookedFor)
+                {
+                    <span class="px-2 py-0.5 rounded text-xs bg-stone-950/60 text-violet-100">@stat</span>
+                }
+            </div>
+        }
+    </div>
+}
+
+@inject QuickPriceService Service
+
+@code {
+
+    /// <summary>
+    /// With fewer items than this on sale, their price is only what somebody hopes for.
+    /// </summary>
+    private const int FewItems = 3;
+
+    protected override void OnInitialized()
+    {
+        Service.Changed += OnChanged;
+        base.OnInitialized();
+    }
+
+    private static string Hint(QuickPriceEstimate estimate) => estimate switch
+    {
+        { Total: < FewItems } => $"Only {estimate.Total} on sale, so take it as a guess.",
+        { IsLoose: true } => "Few are as good as yours, so it can be worth more. Change the stats on the left to look closer.",
+        _ => "Ask for the lower price to sell it fast.",
+    };
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Service.Changed -= OnChanged;
+
+}

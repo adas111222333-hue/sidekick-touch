@@ -52,5 +52,10 @@ public class StatFilterValue
 
     public double? Max { get; set; }
 
+    /// <summary>
+    /// How much one point of the stat counts in a group of the type <see cref="StatType.Weight"/>.
+    /// </summary>
+    public double? Weight { get; set; }
+
     public bool Disabled { get; set; }
 }

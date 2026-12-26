@@ -240,16 +240,22 @@ public sealed class TouchKeyboard(
     /// <summary>
     /// The prices are always in front of the game. The other window is only while it is the active one.
     /// </summary>
-    private bool IsInFront(SidekickViewType view) => view == SidekickViewType.Overlay
+    private bool IsInFront(SidekickViewType view) => GetBrowser() == null && (view == SidekickViewType.Overlay
         ? GetWindows().Any(window => window is OverlayWindow { IsVisible: true })
-        : processProvider.IsSidekickInFocus;
+        : processProvider.IsSidekickInFocus);
+
+    /// <summary>
+    /// Gets the window with a page of another site, like to sign in. It is in front of everything else while it is there.
+    /// </summary>
+    private static Window? GetBrowser() => GetWindows().LastOrDefault(window => window is GuideBrowserWindow { IsVisible: true } or BrowserWindow { IsVisible: true });
 
     /// <summary>
     /// Makes sure that keys pressed through the desktop reach the page.
     /// </summary>
     private void FocusPage()
     {
-        foreach (var owner in GetWindows().Where(owner => owner is OverlayWindow or StandardWindow or GuideBrowserWindow && owner.IsVisible))
+        IEnumerable<Window> owners = GetBrowser() is { } browser ? [browser] : GetWindows().Where(owner => owner is OverlayWindow or StandardWindow && owner.IsVisible);
+        foreach (var owner in owners)
         {
             if (owner.TryGetPlatformHandle() is { } handle)
             {

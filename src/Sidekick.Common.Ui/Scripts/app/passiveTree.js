@@ -64,6 +64,9 @@ class PassiveTree {
         this.fingers = new Map();
         this.visibleNames = new Set();
         this.selected = null;
+
+        // What a search found.
+        this.matches = [];
         this.base = null;
         this.frame = 0;
         this.motion = 0;
@@ -198,6 +201,14 @@ class PassiveTree {
         const view = { x: (left + right) / 2, y: (top + bottom) / 2, scale: Math.min(0.34, Math.max(minimumScale, fitting)) };
         if (isInstant) this.setView(view.x, view.y, view.scale);
         else this.animate(view);
+    }
+
+    /* Lights up passives, and shows all of them. */
+    highlight(ids) {
+        const shown = new Set(this.nodes);
+        this.matches = ids.map((x) => this.tree.byId.get(x)).filter((x) => shown.has(x));
+        if (this.matches.length > 0) this.show(this.matches.map((x) => x.id));
+        this.draw();
     }
 
     select(id, isShown) {
@@ -361,7 +372,7 @@ class PassiveTree {
             let distance = Math.hypot(nodeX - x, nodeY - y);
             if (distance > Math.max(size, tapRadius)) continue;
             distance -= size;
-            if (this.states.has(node.id)) distance -= 12;
+            if (this.states.has(node.id) || this.matches.includes(node)) distance -= 12;
             if (distance < bestDistance) {
                 best = node;
                 bestDistance = distance;
@@ -369,7 +380,7 @@ class PassiveTree {
         }
 
         // Nobody can aim at a passive of a few pixels.
-        return best && (this.states.has(best.id) || this.view.scale > 0.045) ? best : null;
+        return best && (this.states.has(best.id) || this.matches.includes(best) || this.view.scale > 0.045) ? best : null;
     }
 
     /* Drawing */
@@ -514,6 +525,7 @@ class PassiveTree {
             this.paintMark(context, node, state, grow, scale);
         }
 
+        this.paintMatches(context, scale, area);
         if (this.selected) {
             const size = Math.max((frameSizes[this.selected.kind] ?? 60) + 18, 16 / scale);
             context.globalAlpha = 1;
@@ -528,6 +540,29 @@ class PassiveTree {
         }
 
         context.globalAlpha = 1;
+    }
+
+    /* What a search found, bright enough to see from far away. */
+    paintMatches(context, scale, area) {
+        for (const node of this.matches) {
+            const size = Math.max((frameSizes[node.kind] ?? 60) + 6, 7 / scale);
+            if (!isVisible(node.x, node.y, size * 2, area)) continue;
+
+            context.globalAlpha = 1;
+            this.paintNode(context, node, this.states.get(node.id)?.state === "done" ? 2 : 1, 1, Math.max(1, 5 / (iconSizes[node.kind] ?? 40) / scale));
+            context.globalAlpha = 0.3;
+            context.fillStyle = "#22d3ee";
+            context.beginPath();
+            context.arc(node.x, node.y, size * 1.5, 0, Math.PI * 2);
+            context.arc(node.x, node.y, size * 0.8, 0, Math.PI * 2, true);
+            context.fill();
+            context.globalAlpha = 1;
+            context.lineWidth = Math.max(10, 2.2 / scale);
+            context.strokeStyle = "#22d3ee";
+            context.beginPath();
+            context.arc(node.x, node.y, size, 0, Math.PI * 2);
+            context.stroke();
+        }
     }
 
     /* The color of the weapon set around a passive, and the number of the next ones. */
@@ -693,6 +728,7 @@ export default {
     },
     show: (id, target) => trees.get(id)?.show(target),
     select: (id, passive, isShown) => trees.get(id)?.select(passive, isShown),
+    highlight: (id, passives) => trees.get(id)?.highlight(passives),
     zoom: (id, factor) => {
         const tree = trees.get(id);
         if (tree) tree.animate({ ...tree.view, scale: Math.min(maximumScale, Math.max(minimumScale, tree.view.scale * factor)) }, 200);

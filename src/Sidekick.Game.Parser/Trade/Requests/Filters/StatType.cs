@@ -11,4 +11,10 @@ public enum StatType
 
     [EnumValue("weight2")]
     WeightedSum,
+
+    /// <summary>
+    /// The sum of the stats, each with its own weight. The trade site only does this for players who signed in.
+    /// </summary>
+    [EnumValue("weight")]
+    Weight,
 }

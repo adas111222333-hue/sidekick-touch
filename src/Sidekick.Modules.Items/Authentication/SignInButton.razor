@@ -1,0 +1,62 @@
+@using Sidekick.Apis.Poe.Trade.Authentication
+@implements IDisposable
+
+@* Whether the trade site knows the player, and a button big enough for a finger to sign in. *@
+@if (State == AuthenticationState.Authenticated)
+{
+    <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-11 px-2 text-sm text-emerald-400" @onclick="SignInAsync">
+        <span class="size-2 rounded-full bg-emerald-500"></span> Signed in to Path of Exile
+    </button>
+}
+else
+{
+    <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-11 px-3 rounded-md text-sm bg-stone-800 text-stone-200 disabled:opacity-60" disabled="@(State == AuthenticationState.InProgress)" @onclick="SignInAsync">
+        <Icon Svg="Lucide.LogIn"/> @(State == AuthenticationState.InProgress ? "Signing in..." : "Sign in to Path of Exile")
+    </button>
+}
+
+@inject IAuthenticationService AuthenticationService
+@inject ILogger<SignInButton> Logger
+
+@code {
+
+    /// <summary>
+    /// Called after the player signed in.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnSignedIn { get; set; }
+
+    private AuthenticationState State { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationService.OnStateChanged += OnStateChanged;
+        State = await AuthenticationService.GetCurrentState();
+        await base.OnInitializedAsync();
+    }
+
+    private void OnStateChanged() => InvokeAsync(async () =>
+    {
+        State = await AuthenticationService.GetCurrentState();
+        StateHasChanged();
+    });
+
+    private async Task SignInAsync()
+    {
+        try
+        {
+            await AuthenticationService.Authenticate(true);
+            if (await AuthenticationService.GetCurrentState() == AuthenticationState.Authenticated)
+            {
+                await OnSignedIn.InvokeAsync();
+            }
+        }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "[Trade] Could not sign in.");
+        }
+    }
+
+    public void Dispose() => AuthenticationService.OnStateChanged -= OnStateChanged;
+
+}

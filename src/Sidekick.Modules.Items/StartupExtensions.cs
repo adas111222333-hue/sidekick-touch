@@ -3,8 +3,11 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Common;
 using Sidekick.Common.Settings;
 using Sidekick.Modules.Items.Keybinds;
+using Sidekick.Modules.Items.QuickPrice;
+using Sidekick.Modules.Items.Recent;
 using Sidekick.Modules.Items.Trade;
 using Sidekick.Modules.Items.Trade.Localization;
+using Sidekick.Modules.Items.Upgrades;
 namespace Sidekick.Modules.Items;
 
 public static class StartupExtensions
@@ -15,6 +18,9 @@ public static class StartupExtensions
 
         services.TryAddTransient<TradeResources>();
         services.TryAddScoped<TradeService>();
+        services.TryAddScoped<QuickPriceService>();
+        services.TryAddSingleton<RecentItems>();
+        services.TryAddTransient<UpgradeFinder>();
 
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
 

@@ -1,0 +1,173 @@
+@page "/upgrade/{SlotName}"
+@using System.Globalization
+@using Sidekick.Apis.Poe.Trade
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Items
+@using Sidekick.Builds.Models
+@using Sidekick.Common.Extensions
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Settings
+@using Sidekick.Game
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Authentication
+@using Sidekick.Modules.Items.Components
+@inherits BuildComponent
+
+<LayoutMenu>
+    <ChildContent>
+        <div class="p-3 text-stone-200">
+            <div class="flex items-center gap-3 mb-3">
+                <button type="button" class="h-11 px-3 rounded-md bg-stone-800 inline-flex items-center gap-1" @onclick="GoBack"><Icon Svg="Lucide.ChevronLeft"/> Gear</button>
+                <div class="grow min-w-0">
+                    <div class="font-caps text-lg text-white truncate">Upgrade: @Slot.GetName()</div>
+                    @if (Worn is { Equipped: { } worn })
+                    {
+                        <div class="text-sm text-stone-400 truncate">You wear @worn.Name@(Worn.Score is { } score ? $", {score}% of what your build wants" : "")</div>
+                    }
+                </div>
+                @if (TradeUri != null)
+                {
+                    <ButtonSecondary Class="shrink-0" OnClick="() => BrowserProvider.OpenUri(TradeUri)"><Icon Svg="Lucide.ExternalLink"/> Trade site</ButtonSecondary>
+                }
+            </div>
+
+            <div class="flex items-center gap-1.5 mb-3 overflow-x-auto">
+                <span class="shrink-0 text-sm text-stone-400 mr-1">Up to</span>
+                @foreach (var budget in Budgets)
+                {
+                    <button type="button" disabled="@IsSearching" class="shrink-0 h-11 px-3.5 rounded-md disabled:opacity-60 @(budget == Budget ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => ChooseAsync(budget)">@(budget == null ? "Any" : $"{budget} ex")</button>
+                }
+            </div>
+
+            @if (!IsSignedIn && !IsSearching)
+            {
+                <div class="mb-3 rounded-lg bg-stone-950/60 p-3 flex items-center gap-3 text-sm text-stone-300">
+                    <span class="grow">Signed in, the trade site can sort by what is best for your build. Without it I look for the cheapest with good rolls of the stats you need.</span>
+                    <SignInButton OnSignedIn="SearchAsync"/>
+                </div>
+            }
+
+            @if (IsSearching)
+            {
+                <div class="text-center text-stone-300 mb-2">Asking the trade site...</div>
+                <AppLoading/>
+            }
+            else if (Result is { Problem: { } problem })
+            {
+                <div class="rounded-lg border border-amber-700 bg-amber-950 p-3 text-amber-100">@problem</div>
+            }
+            else if (Result is { } result)
+            {
+                <div class="mb-3 text-sm text-stone-400">
+                    @(result.Offers.Count == 0 ? "Nothing in this budget." : result.Offers.All(x => x.Verdict?.IsUpgrade == false) ? "Nothing better than yours in this budget." : result.IsBestFirst ? $"The best of {result.Total} for your build." : $"The cheapest of {result.Total} with what you need.")
+                    @if (result.LookedFor.Count > 0)
+                    {
+                        <text>&#32;Looked for: @string.Join(", ", result.LookedFor).</text>
+                    }
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    @foreach (var offer in result.Offers)
+                    {
+                        <button type="button" @key="offer.Result.Id" class="flex gap-3 rounded-lg p-3 text-left @(offer.Verdict?.IsUpgrade == true ? "bg-emerald-950 border border-emerald-700" : "bg-stone-800")" @onclick="() => Open(offer)">
+                            <ItemTile UniqueName="@(offer.Item?.IsUnique == true ? offer.Item.Name : null)" BaseType="@(offer.Result.Item.BaseType ?? offer.Result.Item.TypeLine)" Rarity="Rare" Fallback="BuildStyles.GetSlotIcon(Slot)" Class="w-14 h-16"/>
+                            <span class="grow min-w-0">
+                                <span class="flex items-start gap-2">
+                                    <span class="grow min-w-0">
+                                        <span class="block truncate font-medium @(offer.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(offer.Item?.Name ?? offer.Result.Item.Name)</span>
+                                        <span class="block truncate text-xs text-stone-400">@offer.Result.Item.BaseType</span>
+                                    </span>
+                                    <span class="shrink-0"><PriceDisplay Value="offer.Result.Listing.Price.Amount" Currency="@offer.Result.Listing.Price.Currency" Small="true"/></span>
+                                </span>
+                                @if (offer.Verdict is { } verdict)
+                                {
+                                    <span class="block text-sm @(verdict.IsUpgrade == true ? "text-emerald-300" : "text-stone-400")">@verdict.Score% of what you want@(verdict.EquippedScore is { } before ? $", yours {before}%" : "")</span>
+                                    @if (verdict.Differences.Count > 0)
+                                    {
+                                        <span class="block text-sm text-white">@string.Join(", ", verdict.Differences)</span>
+                                    }
+                                }
+                                <span class="block mt-1 text-xs text-sky-200">
+                                    @foreach (var stat in offer.Item?.Stats ?? [])
+                                    {
+                                        <span class="block">@stat</span>
+                                    }
+                                </span>
+                            </span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject UpgradeFinder Finder
+@inject NavigationManager NavigationManager
+@inject ISettingsService SettingsService
+@inject IBrowserProvider BrowserProvider
+@inject IItemTradeService TradeService
+@inject Sidekick.Apis.Poe.Trade.Authentication.IAuthenticationService AuthenticationService
+
+@code {
+
+    private const int UsualBudget = 10;
+
+    /// <summary>
+    /// In Exalted Orbs, the trade site converts other currencies.
+    /// </summary>
+    private static readonly int?[] Budgets = [1, 5, 10, 25, 50, 100, 250, 1000, null];
+
+    [Parameter]
+    public required string SlotName { get; set; }
+
+    private GearSlot Slot => Enum.TryParse<GearSlot>(SlotName, out var slot) ? slot : GearSlot.Weapon1;
+
+    private GearSlotAdvice? Worn => Advice?.Gear.Slots.FirstOrDefault(x => x.Slot == Slot);
+
+    private int? Budget { get; set; } = UsualBudget;
+
+    private bool IsSearching { get; set; }
+
+    private bool IsSignedIn { get; set; } = true;
+
+    private UpgradeResult? Result { get; set; }
+
+    private Uri? TradeUri { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+
+        var saved = await SettingsService.GetStringAsync(TouchSettingKeys.UpgradeBudget);
+        Budget = saved == "any" ? null : int.TryParse(saved, CultureInfo.InvariantCulture, out var amount) ? amount : UsualBudget;
+        await SearchAsync();
+    }
+
+    private async Task ChooseAsync(int? budget)
+    {
+        Budget = budget;
+        await SettingsService.SetAsync(TouchSettingKeys.UpgradeBudget, budget?.ToString(CultureInfo.InvariantCulture) ?? "any");
+        await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        IsSearching = true;
+        Result = null;
+        TradeUri = null;
+        StateHasChanged();
+        Result = await Finder.FindAsync(Slot, Budget);
+        IsSignedIn = await AuthenticationService.GetCurrentState() == Sidekick.Apis.Poe.Trade.Authentication.AuthenticationState.Authenticated;
+        await RunAsync(async () => TradeUri = Result.QueryId is { } query ? await TradeService.GetTradeUri(GameType.Poe2, query) : null);
+        IsSearching = false;
+    }
+
+    private void GoBack() => NavigationManager.NavigateTo($"/build/gear/{Slot}");
+
+    /// <summary>
+    /// The price page has everything about an item, also whether its price is a good one.
+    /// </summary>
+    private void Open(UpgradeOffer offer) => NavigationManager.NavigateTo($"/item/{offer.Text.EncodeBase64Url()}");
+
+}

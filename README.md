@@ -13,6 +13,12 @@
 
 **Hold** the button until its ring turns orange, then drag it to move it, or let go for its settings (size, visibility, keyboard).
 
+### Prices
+
+- The price of a rare or magic item shows up by itself: the app picks the stats that make it valuable and looks for items like it, and asks for less when there are none. Change the stats on the left and tap **Search** to look closer, or tap **Price it** to go back. You can turn this off in Settings > Touch.
+- **Checked lately** at the bottom has your last 30 price checks.
+- **Sign in to Path of Exile** at the bottom opens the trade site in the app. The trade site allows bigger searches then, which the upgrade search below uses. The sign-in stays on your device.
+
 ### Keyboard
 
 - Tap a number, like the minimum of a stat, and a number pad opens next to it. Other text fields open a full keyboard with a number row.
@@ -30,8 +36,9 @@ What it knows:
 - **Your level and area**, from the log file the game writes. The stage of the build changes with it, or pick one yourself.
 - **Gems**: what to cut next, which supports go in, and which weapon set each skill belongs to. Tap a gem to read what it does.
 - **Spirit**: what your build reserves, and when the next spirit reward comes.
-- **Passives**: the whole tree as it looks in the game. Pinch to zoom, drag to move, tap a passive to see what it does, or tap one in the list to fly to it. It shows the next points in order, what you have, weapon set points and refunds.
+- **Passives**: the whole tree as it looks in the game. Pinch to zoom, drag to move, tap a passive to see what it does, or tap one in the list to fly to it. It shows the next points in order, what you have, weapon set points and refunds. The magnifying glass finds passives by name or stat.
 - **Gear** for both weapon sets, with the stats to look for. Price checks also say if an item is good for your build and better than what you wear.
+- **Upgrades**: tap **Find better** next to a slot in the Gear tab and pick what you want to spend. It looks on the trade site for the stats your build wants there and compares every item with yours.
 - **Campaign rewards** that are permanent, and those you walked past.
 - Tap any step to jump to its passive, gem or slot. Ticked the wrong one? **Undo** stays there for a few seconds.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.

@@ -1,0 +1,58 @@
+@using System.Globalization
+@using Sidekick.Common.Extensions
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Components
+@implements IDisposable
+
+@* The items that were checked last, to look at them again without going back to the game. *@
+<div class="space-y-1.5">
+    @foreach (var item in Items)
+    {
+        <button type="button" @key="item.Text" class="w-full flex items-center gap-3 rounded-lg bg-stone-800 p-2 pr-3 text-left" @onclick="() => Open(item)">
+            <ItemTile UniqueName="@(item.Rarity == "Unique" ? item.Name : null)" BaseType="@(item.Type ?? item.Name)" Rarity="@item.Rarity" Fallback="Lucide.Package" Class="size-12"/>
+            <span class="grow min-w-0">
+                <span class="block truncate font-medium @GetColor(item)">@item.Name</span>
+                <span class="block truncate text-sm text-stone-400">@item.Type</span>
+            </span>
+            @if (item.Amount is { } amount)
+            {
+                <span class="shrink-0"><PriceDisplay Value="amount" Currency="@item.Currency" Small="true"/></span>
+            }
+            <span class="shrink-0 w-24 text-right"><TextAge Date="item.At"/></span>
+        </button>
+    }
+</div>
+
+@inject RecentItems Recent
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private IReadOnlyList<RecentItem> Items { get; set; } = [];
+
+    protected override void OnInitialized()
+    {
+        Items = Recent.All;
+        Recent.Changed += OnChanged;
+        base.OnInitialized();
+    }
+
+    private static string GetColor(RecentItem item) => item.Rarity switch
+    {
+        "Unique" => "text-orange-400",
+        "Rare" => "text-yellow-200",
+        "Magic" => "text-blue-300",
+        _ => "text-stone-200",
+    };
+
+    private void OnChanged() => InvokeAsync(() =>
+    {
+        Items = Recent.All;
+        StateHasChanged();
+    });
+
+    private void Open(RecentItem item) => NavigationManager.NavigateTo($"/item/{item.Text.EncodeBase64Url()}");
+
+    public void Dispose() => Recent.Changed -= OnChanged;
+
+}

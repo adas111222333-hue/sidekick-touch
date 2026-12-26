@@ -47,6 +47,10 @@
             <div class="flex items-center gap-2">
                 <span class="font-caps text-white">@slot.Slot.GetName()</span>
                 <span class="grow"></span>
+                @if (!slot.Slot.IsFlaskOrCharm())
+                {
+                    <button type="button" class="h-11 px-3 -my-2 rounded-md bg-stone-700 text-sm inline-flex items-center gap-1.5" @onclick="@(() => NavigationManager.NavigateTo($"/upgrade/{slot.Slot}"))"><Icon Svg="Lucide.Search"/> Find better</button>
+                }
                 @if (slot.Score is { } score)
                 {
                     <span class="text-sm @(score >= 70 ? "text-emerald-400" : score >= 40 ? "text-amber-300" : "text-red-400")">@score%</span>
@@ -139,6 +143,7 @@
 @inject IClipboardProvider Clipboard
 @inject ICharacterTracker Tracker
 @inject GuideFollower Follower
+@inject NavigationManager NavigationManager
 
 @code {
 
