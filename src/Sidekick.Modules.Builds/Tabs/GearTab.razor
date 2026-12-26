@@ -16,11 +16,20 @@
     {
         <ButtonSecondary Class="shrink-0 whitespace-nowrap" OnClick="CopyShopText"><Icon Svg="Lucide.Search"/> Shop search</ButtonSecondary>
     }
+    @if (Profile != null)
+    {
+        <ButtonSecondary Class="shrink-0 whitespace-nowrap" Disabled="IsUpdating" OnClick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> Update</ButtonSecondary>
+    }
     @if (Scanner != null)
     {
         <ButtonPrimary Class="shrink-0 whitespace-nowrap" OnClick="Scanner.Start"><Icon Svg="Lucide.ScanLine"/> Read my gear</ButtonPrimary>
     }
 </div>
+
+@if (IsUpdating || Result != null)
+{
+    <div class="mb-3 rounded-lg p-3 text-sm @(Result is { IsSuccess: false } ? "bg-amber-950 text-amber-100" : "bg-stone-950/60 text-stone-300")">@(IsUpdating ? "Reading your character on Mobalytics..." : Result!.Message)</div>
+}
 
 @if (IsCopied)
 {
@@ -33,7 +42,8 @@
 <div class="grid grid-cols-2 gap-3">
     @foreach (var slot in Advice.Gear.Slots)
     {
-        <div class="rounded-lg bg-stone-800 p-3">
+        <Spotlight IsOn="slot.Slot == Target">
+        <div class="h-full rounded-lg bg-stone-800 p-3">
             <div class="flex items-center gap-2">
                 <span class="font-caps text-white">@slot.Slot.GetName()</span>
                 <span class="grow"></span>
@@ -56,7 +66,7 @@
                         @foreach (var stat in wanted.Stats)
                         {
                             var isMissing = slot.Missing.Contains(stat.Text);
-                            <span class="px-2 py-0.5 rounded text-xs @(slot.Equipped == null ? "bg-stone-700" : isMissing ? "bg-red-950 text-red-200" : "bg-emerald-950 text-emerald-200")">@BuildStyles.GetStatName(stat.Text)</span>
+                            <span class="px-2 py-0.5 rounded text-xs @(slot.Equipped == null ? "bg-stone-700" : isMissing ? "bg-red-950 text-red-200" : "bg-emerald-950 text-emerald-200")">@StatName.Get(stat.Text)</span>
                         }
                     </div>
                     @if (wanted.Runes.Count > 0)
@@ -78,10 +88,24 @@
                 @if (slot.Equipped is { } worn)
                 {
                     <ItemTile UniqueName="@(worn.IsUnique ? worn.Name : null)" BaseType="@worn.BaseType" Rarity="@worn.Rarity" Fallback="BuildStyles.GetSlotIcon(slot.Slot)" Class="w-16 h-14"/>
-                    <div class="min-w-0">
+                    <button type="button" class="grow min-w-0 min-h-14 text-left" @onclick="() => Opened = Opened == slot.Slot ? null : slot.Slot">
                         <div>You wear: <span class="@GetColor(worn)">@worn.Name</span></div>
-                        <div>@slot.Summary</div>
-                    </div>
+                        @if (Opened == slot.Slot)
+                        {
+                            @foreach (var stat in worn.Stats)
+                            {
+                                <div class="text-sky-200">@stat</div>
+                            }
+                            @if (worn.Stats.Count == 0)
+                            {
+                                <div>It has no stats.</div>
+                            }
+                        }
+                        else
+                        {
+                            <div>@slot.Summary</div>
+                        }
+                    </button>
                 }
                 else
                 {
@@ -89,6 +113,7 @@
                 }
             </div>
         </div>
+        </Spotlight>
     }
 </div>
 
@@ -102,7 +127,7 @@
                     <ItemTile UniqueName="@jewel.UniqueName" BaseType="@jewel.BaseType" Rarity="Rare" Fallback="Lucide.Diamond" Class="size-12"/>
                     <div class="min-w-0">
                         <div class="@(jewel.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@(jewel.UniqueName ?? jewel.BaseType ?? "Jewel")</div>
-                        <div class="text-stone-300">@string.Join(", ", jewel.Stats.Select(x => BuildStyles.GetStatName(x.Text)))</div>
+                        <div class="text-stone-300">@string.Join(", ", jewel.Stats.Select(x => StatName.Get(x.Text)))</div>
                     </div>
                 </div>
             }
@@ -112,11 +137,33 @@
 
 @inject IServiceProvider ServiceProvider
 @inject IClipboardProvider Clipboard
+@inject ICharacterTracker Tracker
+@inject GuideFollower Follower
 
 @code {
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// The slot a step leads to, or null.
+    /// </summary>
+    [Parameter]
+    public GearSlot? Target { get; set; }
+
+    /// <summary>
+    /// The slot whose item is shown with all its stats.
+    /// </summary>
+    private GearSlot? Opened { get; set; }
+
+    /// <summary>
+    /// The page the character was loaded from, to load its gear again.
+    /// </summary>
+    private string? Profile => Follower.CanBrowse ? Tracker.Current?.ProfileUrl : null;
+
+    private bool IsUpdating { get; set; }
+
+    private FollowResult? Result { get; set; }
 
     private IGearScanner? Scanner => ServiceProvider.GetService<IGearScanner>();
 
@@ -133,6 +180,16 @@
     /// The slots that need something the most come first, because the search box of the game only takes a short text.
     /// </summary>
     private string? ShopText => ShopSearch.Create(Advice.Gear.FurthestBehind.SelectMany(x => Advice.Stage.GetGear(x)).Concat(Advice.Stage.Gear));
+
+    private async Task UpdateAsync()
+    {
+        if (Profile is not { } profile) return;
+
+        IsUpdating = true;
+        Result = null;
+        await RunAsync(async () => Result = await Follower.LoadCharacterAsync(profile));
+        IsUpdating = false;
+    }
 
     private Task CopyShopText() => RunAsync(async () =>
     {

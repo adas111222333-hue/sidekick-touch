@@ -1,0 +1,60 @@
+@* Asks for a second tap, since a finger easily hits the wrong button and nothing brings the deleted thing back. *@
+<button type="button"
+        aria-label="Delete"
+        class="h-11 min-w-11 shrink-0 flex items-center justify-center rounded-md transition-colors @(IsAsking ? "px-3 bg-red-800 text-white" : "text-stone-400")"
+        @onclick="TapAsync"
+        @onclick:stopPropagation="true">
+    @if (IsAsking)
+    {
+        <span>Delete?</span>
+    }
+    else
+    {
+        <Icon Svg="Lucide.Trash"/>
+    }
+</button>
+
+@implements IDisposable
+
+@code {
+
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(4);
+
+    [Parameter]
+    public EventCallback OnDelete { get; set; }
+
+    private bool IsAsking { get; set; }
+
+    private CancellationTokenSource? cancellation;
+
+    private async Task TapAsync()
+    {
+        if (IsAsking)
+        {
+            cancellation?.Cancel();
+            IsAsking = false;
+            await OnDelete.InvokeAsync();
+            return;
+        }
+
+        IsAsking = true;
+        cancellation?.Dispose();
+        cancellation = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(Patience, cancellation.Token);
+            IsAsking = false;
+        }
+        catch (OperationCanceledException)
+        {
+            // It was tapped again, or the page is gone.
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation?.Cancel();
+        cancellation?.Dispose();
+    }
+
+}

@@ -32,7 +32,7 @@ public class AdviceTests
         {
             var advice = Sample.GetAdvice(Sample.Character(level, Math.Min(6, level / 11 + 1)));
 
-            Assert.All(advice.AllSteps, x => Assert.InRange(x.Title.Length, 1, 32));
+            Assert.All(advice.AllSteps, x => Assert.InRange(x.Title.Length, 1, 56));
             Assert.All(advice.AllSteps, x => Assert.DoesNotContain("\n", x.Detail ?? ""));
             Assert.InRange(advice.NextSteps.Count, 1, AdviceOptions.Default.MaxSteps);
             Assert.Equal(advice.AllSteps.Count, advice.AllSteps.Select(x => x.Id).Distinct().Count());

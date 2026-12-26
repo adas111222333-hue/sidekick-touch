@@ -91,6 +91,14 @@ public sealed partial class GameArtCache(IHttpClientFactory httpClientFactory, I
 
             response.EnsureSuccessStatusCode();
             var content = await response.Content.ReadAsByteArrayAsync();
+            if (!IsPicture(content))
+            {
+                // The Wi-Fi of a hotel answers everything with its own page until somebody signs in.
+                failures[art] = DateTime.UtcNow;
+                logger.LogWarning("[Builds] The answer for the picture {Art} is no picture.", art);
+                return null;
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
             // Half a picture would stay forever.
@@ -111,6 +119,8 @@ public sealed partial class GameArtCache(IHttpClientFactory httpClientFactory, I
             slots.Release();
         }
     }
+
+    private static bool IsPicture(ReadOnlySpan<byte> content) => content.Length > 12 && content[..4].SequenceEqual("RIFF"u8) && content[8..12].SequenceEqual("WEBP"u8);
 
     /// <inheritdoc/>
     public void Dispose() => slots.Dispose();

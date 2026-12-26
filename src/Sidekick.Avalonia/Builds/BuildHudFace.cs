@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Sidekick.Builds;
 using Sidekick.Builds.Advice;
 
 namespace Sidekick.Avalonia.Builds;
@@ -18,6 +20,8 @@ public class BuildHudFace : Border
 
     private const int MaximumSteps = 4;
 
+    private const double IconSize = 34;
+
     private static readonly IBrush Panel = new SolidColorBrush(Color.FromArgb(225, 12, 10, 9));
     private static readonly IBrush Row = new SolidColorBrush(Color.FromArgb(150, 41, 37, 36));
     private static readonly IBrush Line = new SolidColorBrush(Color.FromArgb(255, 68, 64, 60));
@@ -25,6 +29,7 @@ public class BuildHudFace : Border
     private static readonly IBrush Text = SolidColorBrush.Parse("#F5F5F4");
     private static readonly IBrush Warning = SolidColorBrush.Parse("#F87171");
     private static readonly IBrush Spirit = SolidColorBrush.Parse("#8B5CF6");
+    private static readonly IBrush Accent = SolidColorBrush.Parse("#6D28D9");
 
     /// <summary>
     /// Raised when a step is tapped, to read more about it.
@@ -42,9 +47,22 @@ public class BuildHudFace : Border
     public event Action? Folded;
 
     /// <summary>
+    /// Raised when the last tick should be taken back.
+    /// </summary>
+    public event Action? Undone;
+
+    /// <summary>
+    /// Gets or sets what finds the picture of a step, or null for one without a picture.
+    /// </summary>
+    public Func<NextStep, IImage?>? GetIcon { get; set; }
+
+    /// <summary>
     /// Shows the advice.
     /// </summary>
-    public void Update(BuildAdvice advice, bool isFolded)
+    /// <param name="advice">The advice.</param>
+    /// <param name="isFolded">Whether only the top is shown.</param>
+    /// <param name="tick">What was ticked just now and can be taken back, or null.</param>
+    public void Update(BuildAdvice advice, bool isFolded, UndoableTick? tick)
     {
         Background = Panel;
         BorderBrush = Line;
@@ -65,6 +83,11 @@ public class BuildHudFace : Border
             if (advice.NextSteps.All(step => step.IsDone))
             {
                 content.Children.Add(new TextBlock { Text = "All done for now", Foreground = Muted, FontSize = 14, Margin = new Thickness(8, 4) });
+            }
+
+            if (tick != null)
+            {
+                content.Children.Add(CreateUndo(tick));
             }
 
             if (advice.Spirit is { NeededForStage: > 0 } or { Available: > 0 })
@@ -109,6 +132,30 @@ public class BuildHudFace : Border
         return new Border { Background = Brushes.Transparent, Child = row, Tag = () => Folded?.Invoke() };
     }
 
+    private DockPanel CreateUndo(UndoableTick tick)
+    {
+        var button = new Border
+        {
+            Background = Accent,
+            CornerRadius = new CornerRadius(6),
+            Padding = new Thickness(14, 0),
+            Height = 40,
+            Tag = () => Undone?.Invoke(),
+            Child = new TextBlock { Text = "Undo", Foreground = Text, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center },
+        };
+        DockPanel.SetDock(button, Dock.Right);
+        return new DockPanel
+        {
+            HorizontalSpacing = 8,
+            Margin = new Thickness(8, 0, 0, 0),
+            Children =
+            {
+                button,
+                new TextBlock { Text = $"Saved: {tick.Title}", Foreground = Muted, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+            },
+        };
+    }
+
     private Border CreateStep(NextStep step)
     {
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
@@ -138,6 +185,14 @@ public class BuildHudFace : Border
             };
             DockPanel.SetDock(tick, Dock.Right);
             row.Children.Add(tick);
+        }
+
+        if (GetIcon?.Invoke(step) is { } picture)
+        {
+            var icon = new Image { Source = picture, Width = IconSize, Height = IconSize, VerticalAlignment = VerticalAlignment.Center };
+            RenderOptions.SetBitmapInterpolationMode(icon, BitmapInterpolationMode.HighQuality);
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
         }
 
         row.Children.Add(texts);

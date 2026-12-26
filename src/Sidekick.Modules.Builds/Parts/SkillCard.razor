@@ -1,21 +1,32 @@
-<div class="rounded-lg bg-stone-800 p-3 @(Advice.State == AdviceState.Later ? "opacity-60" : "")">
-    <div class="flex items-center gap-2 flex-wrap">
-        <GameIcon Art="@Advice.Gem?.Art" Class="size-11 rounded-md border border-stone-600"/>
-        <span class="font-medium text-white text-lg">@Advice.Skill.Name</span>
-        <SetChip Sets="Advice.Skill.WeaponSets"/>
-        @if (Advice.Spirit > 0)
+<div class="rounded-lg bg-stone-800 p-3 @(Advice.State == AdviceState.Later ? "opacity-70" : "")">
+    <div class="flex items-center gap-2">
+        <button type="button" class="grow min-w-0 flex items-center gap-2 flex-wrap text-left" @onclick="() => Toggle(null)">
+            <GameIcon Art="@Advice.Gem?.Art" Class="size-11 rounded-md border border-stone-600"/>
+            <span class="font-medium text-white text-lg">@Advice.Skill.Name</span>
+            <SetChip Sets="Advice.Skill.WeaponSets"/>
+            @if (Advice.Spirit > 0)
+            {
+                <span class="px-2 py-0.5 rounded text-xs bg-violet-900 text-violet-100">@Advice.Spirit spirit</span>
+            }
+            <span class="grow"></span>
+            @switch (Advice.State)
+            {
+                case AdviceState.Done:
+                    <span class="text-sm text-emerald-400">You have it</span> break;
+                case AdviceState.Next:
+                    <span class="text-sm text-amber-300">Cut it now</span> break;
+                case AdviceState.Later:
+                    <span class="text-sm text-stone-400">From level @Advice.FromLevel</span> break;
+            }
+        </button>
+        @if (CanTick)
         {
-            <span class="px-2 py-0.5 rounded text-xs bg-violet-900 text-violet-100">@Advice.Spirit spirit</span>
-        }
-        <span class="grow"></span>
-        @switch (Advice.State)
-        {
-            case AdviceState.Done:
-                <span class="text-sm text-emerald-400">You have it</span> break;
-            case AdviceState.Next:
-                <span class="text-sm text-amber-300">Cut it now</span> break;
-            case AdviceState.Later:
-                <span class="text-sm text-stone-400">From level @Advice.FromLevel</span> break;
+            <button type="button"
+                    aria-label="@(IsDone ? "I don't have it" : "I have it")"
+                    class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(IsDone ? "bg-emerald-700 border-emerald-500 text-white" : "border-stone-500 text-stone-500")"
+                    @onclick="() => OnTick.InvokeAsync((null, !IsDone))">
+                <Icon Svg="Lucide.Check"/>
+            </button>
         }
     </div>
 
@@ -23,18 +34,54 @@
         @string.Join(" · ", Facts)
     </div>
 
+    @if (Opened == OwnInfo)
+    {
+        <GemText Gem="Advice.Gem"/>
+    }
+
     @if (Advice.Supports.Count > 0)
     {
         <div class="flex flex-wrap gap-1.5 mt-2">
             @foreach (var support in Advice.Supports)
             {
-                <span class="inline-flex items-center gap-1.5 @(support.Gem?.Art == null ? "pl-2.5" : "pl-1") pr-2.5 py-1 rounded-full text-sm border @(support.State switch
-                {
-                    AdviceState.Done => "bg-emerald-950 border-emerald-700 text-emerald-100",
-                    AdviceState.Later => "border-stone-600 text-stone-400",
-                    _ => "bg-cyan-950 border-cyan-700 text-cyan-100",
-                })" title="@support.Support.Note"><GameIcon Art="@support.Gem?.Art" Class="size-7 rounded-full"/>@support.Support.Name@(support.State == AdviceState.Later ? $" ({support.FromLevel})" : "")</span>
+                <button type="button"
+                        class="inline-flex items-center gap-1.5 min-h-11 @(support.Gem?.Art == null ? "pl-3" : "pl-1.5") pr-3 rounded-full text-sm border @(Opened == support.Support.Name ? "ring-2 ring-violet-500" : "") @(support.State switch
+                        {
+                            AdviceState.Done => "bg-emerald-950 border-emerald-700 text-emerald-100",
+                            AdviceState.Later => "border-stone-600 text-stone-400",
+                            _ => "bg-cyan-950 border-cyan-700 text-cyan-100",
+                        })"
+                        @onclick="() => Toggle(support)">
+                    <GameIcon Art="@support.Gem?.Art" Class="size-8 rounded-full"/>
+                    @support.Support.Name
+                    @if (support.State == AdviceState.Done)
+                    {
+                        <Icon Svg="Lucide.Check"/>
+                    }
+                    else if (support.State == AdviceState.Later)
+                    {
+                        <span>(@support.FromLevel)</span>
+                    }
+                </button>
             }
+        </div>
+    }
+
+    @if (Advice.Supports.FirstOrDefault(x => x.Support.Name == Opened) is { } opened)
+    {
+        <div class="mt-2 rounded-lg border border-violet-600 bg-stone-950/60 p-3">
+            <div class="font-medium text-white">@opened.Support.Name</div>
+            <GemText Gem="opened.Gem"/>
+            @if (!string.IsNullOrWhiteSpace(opened.Support.Note))
+            {
+                <div class="mt-1 text-sm text-stone-300 whitespace-pre-line">@opened.Support.Note</div>
+            }
+            <div class="mt-1 text-sm text-stone-400">@(opened.State == AdviceState.Later ? $"From level {opened.FromLevel}." : opened.Gem is { UncutLevel: > 0 } gem ? $"Needs an uncut support gem of level {gem.UncutLevel} or more." : "")</div>
+            <button type="button"
+                    class="mt-2 w-full h-11 rounded-md @(opened.State == AdviceState.Done ? "bg-stone-700" : "bg-emerald-800 text-white")"
+                    @onclick="() => OnTick.InvokeAsync((opened, opened.State != AdviceState.Done))">
+                @(opened.State == AdviceState.Done ? "I don't have this one" : "I have this one")
+            </button>
         </div>
     }
 
@@ -50,8 +97,31 @@
 
 @code {
 
+    /// <summary>
+    /// Stands for the skill itself in <see cref="Opened"/>, which has the name of a support otherwise.
+    /// </summary>
+    private const string OwnInfo = "";
+
     [Parameter]
     public required SkillAdvice Advice { get; set; }
+
+    /// <summary>
+    /// Called when a gem is ticked, with the support or null for the skill itself.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(SupportAdvice? Support, bool IsDone)> OnTick { get; set; }
+
+    /// <summary>
+    /// The gem whose text is shown, or null.
+    /// </summary>
+    private string? Opened { get; set; }
+
+    private bool IsDone => Advice.State == AdviceState.Done;
+
+    /// <summary>
+    /// Skills that come with an item or an ascendancy can't be cut.
+    /// </summary>
+    private bool CanTick => Advice.Gem?.Kind != GemKind.Granted;
 
     private IEnumerable<string> Facts
     {
@@ -62,6 +132,12 @@
             if (Advice.NextGemLevelAt is { } next) yield return $"next gem level at {next}";
             if (!Advice.Requirement.IsZero) yield return $"needs {Advice.Requirement}";
         }
+    }
+
+    private void Toggle(SupportAdvice? support)
+    {
+        var name = support?.Support.Name ?? OwnInfo;
+        Opened = Opened == name ? null : name;
     }
 
 }

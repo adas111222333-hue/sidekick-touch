@@ -28,6 +28,12 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
 
     private volatile State state = new(null, StandIn, null);
 
+    /// <summary>The character before the last tick, to take it back.</summary>
+    private volatile Before? before;
+
+    /// <summary>True while a tick is saved, since that raises the same event as news from the log.</summary>
+    private volatile bool isTicking;
+
     /// <inheritdoc/>
     public event EventHandler? Changed;
 
@@ -39,6 +45,9 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
 
     /// <inheritdoc/>
     public BuildAdvice? Advice => state.Advice;
+
+    /// <inheritdoc/>
+    public UndoableTick? LastTick => before is { } last && last.Character.Id == state.Character.Id ? last.Tick : null;
 
     /// <inheritdoc/>
     public AdviceOptions Options
@@ -78,6 +87,7 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
         if (guide == null && tracker.Current == null) return;
 
         var character = await GetCharacterAsync(guide);
+        before = null;
         await tracker.UpdateAsync(character.Id, x => x with
         {
             // Empty means that the player wants none, so the app doesn't choose one again.
@@ -105,9 +115,55 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
     public async Task TickAsync(NextStep step, bool isDone)
     {
         var character = await GetCharacterAsync(Guide);
-        if (step is { Kind: StepKind.CampaignReward, RewardId: { } reward }) await tracker.SetRewardAsync(character.Id, reward, isDone, step.RewardOptionIndex);
-        else await tracker.UpdateAsync(character.Id, x => Tick(x, step, isDone));
+        await SaveTickAsync(character, step.Title, () => step is { Kind: StepKind.CampaignReward, RewardId: { } reward }
+                                                      ? tracker.SetRewardAsync(character.Id, reward, isDone, step.RewardOptionIndex)
+                                                      : tracker.UpdateAsync(character.Id, x => Tick(x, step, isDone)));
+    }
 
+    /// <inheritdoc/>
+    public Task TickGemAsync(SkillAdvice skill, SupportAdvice? support, bool isDone)
+    {
+        var id = skill.Skill.GemId ?? skill.Skill.Name;
+        return TickAsync(new NextStep
+        {
+            Id = support == null ? StepIds.Gem(id) : StepIds.Support(id, support.Support.GemId ?? support.Support.Name),
+            Kind = support == null ? StepKind.SkillGem : StepKind.SupportGem,
+            Title = support?.Support.Name ?? skill.Skill.Name,
+            GemId = support == null ? skill.Skill.GemId : support.Support.GemId,
+        }, isDone);
+    }
+
+    /// <inheritdoc/>
+    public async Task TickPassivesAsync(IReadOnlyList<(int NodeId, int WeaponSet)> passives, bool isTaken)
+    {
+        if (passives.Count == 0) return;
+
+        var character = await GetCharacterAsync(Guide);
+        var title = passives.Count == 1 ? gameData.FindPassive(passives[0].NodeId)?.Name ?? "1 passive" : $"{passives.Count} passives";
+        await SaveTickAsync(character, title, () => tracker.UpdateAsync(character.Id, x => x with
+        {
+            Passives = passives.Aggregate(x.Passives, (all, passive) => With(all, passive.NodeId, passive.WeaponSet, isTaken)),
+        }));
+    }
+
+    /// <inheritdoc/>
+    public async Task UndoAsync()
+    {
+        if (LastTick == null || before is not { Character: { } old }) return;
+
+        before = null;
+
+        // Only what can be ticked. The log may have changed the level or the area since then.
+        await tracker.UpdateAsync(old.Id, x => x with
+        {
+            Passives = old.Passives,
+            Gems = old.Gems,
+            DoneSteps = old.DoneSteps,
+            Rewards = old.Rewards,
+            TrialsDone = old.TrialsDone,
+            Spirit = old.Spirit,
+            Attributes = old.Attributes,
+        });
         Refresh();
     }
 
@@ -263,6 +319,23 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
         return other;
     }
 
+    /// <summary>Saves a tick, and remembers how the character was before it.</summary>
+    private async Task SaveTickAsync(CharacterState character, string title, Func<Task> save)
+    {
+        isTicking = true;
+        try
+        {
+            await save();
+        }
+        finally
+        {
+            isTicking = false;
+        }
+
+        before = new Before(character, new UndoableTick(title, DateTimeOffset.Now));
+        Refresh();
+    }
+
     /// <summary>The played character. When the game's log didn't show one yet, one is made that the real one takes over later.</summary>
     private async Task<CharacterState> GetCharacterAsync(BuildGuide? guide) => tracker.Current ?? await tracker.AddAsync(CharacterBook.PlaceholderName, guide?.ClassName, 1);
 
@@ -287,7 +360,14 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
 
     private void OnLibraryChanged(object? sender, EventArgs args) => Schedule();
 
-    private void OnCharacterChanged(object? sender, CharacterChangedEventArgs args) => Schedule();
+    private void OnCharacterChanged(object? sender, CharacterChangedEventArgs args)
+    {
+        // The log or an import brought something new, which would be lost with an undo.
+        const CharacterChange News = CharacterChange.Selected | CharacterChange.Passives | CharacterChange.Rewards;
+        if (!isTicking && (args.Change & News) != CharacterChange.None) before = null;
+
+        Schedule();
+    }
 
     private void Schedule()
     {
@@ -338,6 +418,9 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>A character before something was ticked.</summary>
+    private sealed record Before(CharacterState Character, UndoableTick Tick);
 
     /// <summary>All results of one calculation, so that they always fit together.</summary>
     private sealed record State(BuildGuide? Guide, CharacterState Character, BuildAdvice? Advice);

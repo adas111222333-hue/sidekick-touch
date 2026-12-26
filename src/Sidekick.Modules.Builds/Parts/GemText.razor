@@ -1,0 +1,16 @@
+@* What a gem does, in the words of the game. *@
+@if (Gem is { } gem)
+{
+    @if (gem.Tags.Count > 0)
+    {
+        <div class="mt-1 text-xs text-stone-400">@string.Join(", ", gem.Tags)</div>
+    }
+    <div class="mt-1 text-sm text-sky-200">@(gem.Description ?? "The game data has no text for this one.")</div>
+}
+
+@code {
+
+    [Parameter]
+    public GemInfo? Gem { get; set; }
+
+}

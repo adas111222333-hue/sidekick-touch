@@ -1,3 +1,5 @@
+@inherits BuildComponent
+
 <div class="grid grid-cols-3 gap-3">
     <div class="col-span-2 space-y-4">
         @foreach (var group in Advice.Skills.Groups)
@@ -13,7 +15,9 @@
                 <div class="space-y-2">
                     @foreach (var skill in group.Skills)
                     {
-                        <SkillCard Advice="skill"/>
+                        <Spotlight IsOn="IsTarget(skill)">
+                            <SkillCard Advice="skill" OnTick="x => RunAsync(() => Session.TickGemAsync(skill, x.Support, x.IsDone))"/>
+                        </Spotlight>
                     }
                 </div>
             </div>
@@ -39,14 +43,30 @@
                 <div class="text-sm text-stone-300">@string.Join(", ", Advice.Skills.NotNeeded)</div>
             </BuildCard>
         }
+
+        <div class="text-xs text-stone-400">Tap a gem to read what it does, and the circle when you have it.</div>
     </div>
 </div>
 
 @code {
 
     [Parameter]
-    public required BuildAdvice Advice { get; set; }
+    public required new BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// The id of the step that leads here, e.g. "support:skill:gem", or null.
+    /// </summary>
+    [Parameter]
+    public string? Target { get; set; }
 
     private static string Show(AttributeValues values) => values.IsZero ? "nothing" : values.ToString();
+
+    private bool IsTarget(SkillAdvice skill)
+    {
+        // All steps about gems have the skill at the second place, only its supports are after that.
+        var id = skill.Skill.GemId ?? skill.Skill.Name;
+        var start = Target?.IndexOf(':') ?? -1;
+        return start > 0 && Target![(start + 1)..] is var rest && (rest == id || rest.StartsWith(id + ":", StringComparison.Ordinal));
+    }
 
 }

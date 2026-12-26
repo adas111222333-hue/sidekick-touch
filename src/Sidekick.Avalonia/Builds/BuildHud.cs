@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Platform;
@@ -8,19 +9,31 @@ using Sidekick.Builds.Advice;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Modules.Builds;
+using Sidekick.Modules.Builds.Parts;
 
 namespace Sidekick.Avalonia.Builds;
 
 /// <summary>
 /// Shows the next steps of the followed build above the game, and keeps them up to date.
 /// </summary>
-public class BuildHud(IBuildSession session, ISettingsService settingsService, ILogger<BuildHud> logger)
+public class BuildHud(IBuildSession session, BuildHudIcons icons, ISettingsService settingsService, ILogger<BuildHud> logger)
 {
+    /// <summary>
+    /// After a tick the next step moves up below the finger, so a second tap right after it would tick that one too.
+    /// </summary>
+    private static readonly TimeSpan TickPause = TimeSpan.FromMilliseconds(500);
+
     private BuildHudWindow? window;
 
     private TouchSheetWindow? sheet;
 
     private BuildAdvice? shown;
+
+    private UndoableTick? shownTick;
+
+    private volatile bool hasNewIcons;
+
+    private long tickedAt;
 
     private bool isFolded;
 
@@ -50,8 +63,24 @@ public class BuildHud(IBuildSession session, ISettingsService settingsService, I
         await LoadSettingsAsync();
         sheet = new TouchSheetWindow(platform);
         window = new BuildHudWindow(platform);
-        window.Face.Opened += step => PageRequested?.Invoke($"/build/{BuildStyles.GetTab(step.Kind)}");
-        window.Face.Ticked += step => _ = RunAsync(() => session.TickAsync(step, true));
+        window.Face.GetIcon = icons.Get;
+        icons.Loaded += () =>
+        {
+            hasNewIcons = true;
+            Dispatcher.UIThread.Post(() => Changed?.Invoke());
+        };
+        window.Face.Opened += step => PageRequested?.Invoke(BuildStyles.GetPage(step));
+        window.Face.Undone += () => _ = RunAsync(session.UndoAsync);
+        window.Face.Ticked += step =>
+        {
+            if (Stopwatch.GetElapsedTime(tickedAt) < TickPause)
+            {
+                return;
+            }
+
+            tickedAt = Stopwatch.GetTimestamp();
+            _ = RunAsync(() => session.TickAsync(step, true));
+        };
         window.Face.Folded += () =>
         {
             isFolded = !isFolded;
@@ -109,10 +138,13 @@ public class BuildHud(IBuildSession session, ISettingsService settingsService, I
             return;
         }
 
-        if (!ReferenceEquals(advice, shown) || isFolded != wasFolded)
+        var tick = session.LastTick is { } last && DateTimeOffset.Now - last.At < UndoBar.Time ? last : null;
+        if (!ReferenceEquals(advice, shown) || isFolded != wasFolded || tick != shownTick || hasNewIcons)
         {
-            window.Face.Update(advice, isFolded);
+            hasNewIcons = false;
+            window.Face.Update(advice, isFolded, tick);
             shown = advice;
+            shownTick = tick;
             wasFolded = isFolded;
         }
 

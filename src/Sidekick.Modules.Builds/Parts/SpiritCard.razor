@@ -7,7 +7,6 @@
             @foreach (var use in Spirit.Uses.Where(x => x.CanUse && x.Spirit > 0))
             {
                 <div class="h-full border-r border-stone-950 @(use.Fits ? "bg-violet-600" : "bg-red-700")"
-                     title="@use.Name"
                      style="width: @((100d * use.Spirit / Total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div>
             }
         </div>

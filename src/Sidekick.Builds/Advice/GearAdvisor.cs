@@ -95,6 +95,6 @@ internal sealed class GearAdvisor
 
         var (score, stats) = ItemScore.Rate(wanted.Stats, item, level);
         var missing = stats.Where(x => !x.IsMatch).Select(x => x.Wanted.Text).ToList();
-        return (score, missing, missing.Count == 0 ? "Has all wanted stats" : $"Missing: {string.Join(", ", missing.Take(3))}{(missing.Count > 3 ? " and more" : "")}");
+        return (score, missing, missing.Count == 0 ? "Has all wanted stats" : $"Missing: {string.Join(", ", missing.Take(3).Select(StatName.Get))}{(missing.Count > 3 ? " and more" : "")}");
     }
 }

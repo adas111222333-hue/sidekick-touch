@@ -298,6 +298,9 @@ internal sealed class CharacterTracker(
                 Name = name,
             });
 
+            // A site shows how the character was some levels ago. The log has every passive since then, and also the ones that were given back.
+            var isBehind = snapshot.Name != null && snapshot.Level < target.Level && target is { PassivesAreComplete: true, Passives.Count: > 0 };
+
             character = target with
             {
                 ClassName = snapshot.ClassName ?? target.ClassName,
@@ -307,7 +310,7 @@ internal sealed class CharacterTracker(
                 Level = Math.Clamp(snapshot.Name != null ? Math.Max(target.Level, snapshot.Level) : snapshot.Level, 1, 100),
                 ProfileUrl = snapshot.Url ?? target.ProfileUrl,
                 Equipment = snapshot.Equipment.Count > 0 ? snapshot.Equipment : target.Equipment,
-                Passives = snapshot.Passives.Count > 0 ? snapshot.Passives : target.Passives,
+                Passives = snapshot.Passives.Count > 0 && !isBehind ? snapshot.Passives : target.Passives,
                 PassivesAreComplete = snapshot.Passives.Count > 0 || target.PassivesAreComplete,
 
                 // Not every site knows the levels. Then what was known before is better than nothing.

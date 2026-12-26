@@ -102,6 +102,13 @@ public class ItemAdvisorTests
 
     private readonly ItemAdvisor advisor = new(GameData);
 
+    [Theory]
+    [InlineData("Adds # to # Lightning Damage", "Lightning Damage")]
+    [InlineData("#% increased Attack Speed", "Attack Speed")]
+    [InlineData("+(80-99) to maximum Life", "Life")]
+    [InlineData("+2 to Level of all Projectile Skills", "+2 to Level of all Projectile Skills")]
+    public void StatsAreShortToRead(string stat, string expected) => Assert.Equal(expected, StatName.Get(stat));
+
     [Fact]
     public void ReadsARing()
     {

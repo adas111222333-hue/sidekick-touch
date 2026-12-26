@@ -4,11 +4,12 @@ using Sidekick.Builds.Models;
 namespace Sidekick.Builds.Advice;
 
 /// <summary>
-/// Turns the parts of the advice into a short list of things to do. Titles stay below 32 letters and details in one line, they are read while playing.
+/// Turns the parts of the advice into a short list of things to do. Titles and details stay short, they are read while playing.
 /// </summary>
 internal sealed class StepsAdvisor
 {
-    private const int MaxTitle = 32;
+    /// <summary>Two lines of the panel in the game. Only names from a guide are longer.</summary>
+    private const int MaxTitle = 56;
 
     /// <summary>A difference between the levels of area and character that makes fights much harder.</summary>
     private const int DangerousLevels = 5;
@@ -81,6 +82,9 @@ internal sealed class StepsAdvisor
             Title = $"This guide is for a {wanted}",
             Detail = $"{facts.Character.Name} is a {own}. A new {wanted} follows the guide on its own.",
             Urgency = StepUrgency.Now,
+
+            // Some play a guide with another class on purpose, and then it would take the first place forever.
+            CanTick = true,
         });
     }
 

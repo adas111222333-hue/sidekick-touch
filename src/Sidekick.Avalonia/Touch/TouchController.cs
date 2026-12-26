@@ -384,6 +384,7 @@ public sealed class TouchController : IGearScanner, IDisposable
         {
             logger.LogError(e, "[Touch] Could not start picking the next item.");
             StopPicking();
+            isScanning = false;
         }
         finally
         {
@@ -621,6 +622,7 @@ public sealed class TouchController : IGearScanner, IDisposable
         catch (Exception e)
         {
             logger.LogError(e, "[Touch] The price check failed.");
+            isScanning = false;
             sheet.OpenHole(null);
             sheet.Hide();
             state = TouchButtonState.Ready;
@@ -751,6 +753,11 @@ public sealed class TouchController : IGearScanner, IDisposable
             await clipboardReady;
             if (!string.IsNullOrEmpty(clipboardBefore) && await settingsService.GetBoolAsync(SettingKeys.RetainClipboard))
             {
+                await clipboardProvider.SetText(clipboardBefore);
+            }
+            else if (await clipboardProvider.GetText() == ClipboardPlaceholder)
+            {
+                // Nothing was copied, so the placeholder would be what the player pastes next.
                 await clipboardProvider.SetText(clipboardBefore);
             }
         }

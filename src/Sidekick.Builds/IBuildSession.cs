@@ -51,6 +51,23 @@ public interface IBuildSession
     /// <param name="isDone">True when it is done.</param>
     Task TickAsync(NextStep step, bool isDone);
 
+    /// <summary>Ticks a skill of the build, or one of its supports, without a step for it.</summary>
+    /// <param name="skill">The skill.</param>
+    /// <param name="support">The support in the skill, or null for the skill itself.</param>
+    /// <param name="isDone">Whether the character has it.</param>
+    Task TickGemAsync(SkillAdvice skill, SupportAdvice? support, bool isDone);
+
+    /// <summary>Changes several passives of the character at once.</summary>
+    /// <param name="passives">The numbers of the passives with their weapon set, 0 for all sets.</param>
+    /// <param name="isTaken">Whether the character has them.</param>
+    Task TickPassivesAsync(IReadOnlyList<(int NodeId, int WeaponSet)> passives, bool isTaken);
+
+    /// <summary>What was ticked last, or null when nothing can be taken back.</summary>
+    UndoableTick? LastTick { get; }
+
+    /// <summary>Takes the last tick back.</summary>
+    Task UndoAsync();
+
     /// <summary>Says what a copied item is worth for the build. Null without a guide.</summary>
     /// <param name="itemText">The text copied in the game.</param>
     ItemVerdict? Evaluate(string? itemText);

@@ -85,7 +85,7 @@ class PassiveTree {
 
     /* The build and the character */
 
-    async update(data) {
+    update(data) {
         const { tree } = this;
         this.states = new Map(data.passives.map(([id, state, set, order]) => [id, { state, set, order }]));
         this.next = data.next ?? [];
@@ -663,12 +663,19 @@ const further = (first, second) => {
 
 const trees = new Map();
 
+// The newest data of trees that are still loading.
+const waiting = new Map();
+
 export default {
-    async open(id, dotNetRef, data) {
+    async open(id, dotNetRef, data, target) {
         const canvas = document.getElementById(id);
         if (!canvas) return;
 
-        const tree = await loadArt();
+        waiting.set(id, data);
+        const tree = await loadArt().finally(() => {
+            data = waiting.get(id) ?? data;
+            waiting.delete(id);
+        });
 
         // The page can be closed again before everything is loaded.
         if (!canvas.isConnected) return;
@@ -676,15 +683,14 @@ export default {
         trees.get(id)?.close();
         const view = new PassiveTree(canvas, dotNetRef, tree);
         trees.set(id, view);
-        await view.update(data);
-        if (data.selected) {
-            view.selected = tree.byId.get(data.selected) ?? null;
-            view.show([data.selected], true);
-        } else {
-            view.show("next", true);
-        }
+        view.update(data);
+        view.show("next", true);
+        if (target) view.select(target, true);
     },
-    update: (id, data) => trees.get(id)?.update(data),
+    update(id, data) {
+        if (waiting.has(id)) waiting.set(id, data);
+        else trees.get(id)?.update(data);
+    },
     show: (id, target) => trees.get(id)?.show(target),
     select: (id, passive, isShown) => trees.get(id)?.select(passive, isShown),
     zoom: (id, factor) => {

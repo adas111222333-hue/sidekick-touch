@@ -264,6 +264,79 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public async Task TheLastTickCanBeTakenBack()
+    {
+        await session.StartAsync();
+        await session.FollowAsync(Sample.Guide);
+        Assert.Null(session.LastTick);
+
+        var before = session.Character;
+        var step = session.Advice!.AllSteps.First(x => x is { CanTick: true, Kind: StepKind.SkillGem, IsDone: false });
+        await session.TickAsync(step, true);
+        Assert.Equal(step.Title, session.LastTick?.Title);
+        Assert.NotEmpty(session.Character.Gems);
+
+        await session.UndoAsync();
+        Assert.Null(session.LastTick);
+        Assert.Equal(before.Gems.Count, session.Character.Gems.Count);
+        Assert.Contains(session.Advice!.AllSteps, x => x.Id == step.Id && !x.IsDone);
+
+        // A second time there is nothing left to take back.
+        await session.UndoAsync();
+        Assert.Equal(before.Gems.Count, session.Character.Gems.Count);
+    }
+
+    [Fact]
+    public async Task RewardsCanBeTakenBackToo()
+    {
+        await session.StartAsync();
+        await session.FollowAsync(Sample.Guide);
+        var reward = provider.GetRequiredService<ICampaignData>().Rewards.First(x => x.Options.Count == 0);
+
+        await session.TickAsync(new NextStep { Id = "reward:" + reward.Id, Kind = StepKind.CampaignReward, RewardId = reward.Id, Title = "Reward" }, true);
+        Assert.Contains(reward.Id, session.Character.Rewards.Keys);
+        Assert.NotNull(session.LastTick);
+
+        await session.UndoAsync();
+        Assert.DoesNotContain(reward.Id, session.Character.Rewards.Keys);
+    }
+
+    [Fact]
+    public async Task SeveralPassivesAreOneTick()
+    {
+        await session.StartAsync();
+        await session.FollowAsync(Sample.Guide);
+        var passives = Sample.Nearest.Take(4).Select(x => (x, 0)).ToList();
+
+        await session.TickPassivesAsync(passives, true);
+        Assert.Equal(4, session.Character.Passives.Count);
+        Assert.Equal("4 passives", session.LastTick?.Title);
+
+        await session.TickPassivesAsync(passives.Take(1).ToList(), false);
+        Assert.Equal(3, session.Character.Passives.Count);
+
+        await session.UndoAsync();
+        Assert.Equal(4, session.Character.Passives.Count);
+    }
+
+    [Fact]
+    public async Task GemsAreTickedWithoutAStep()
+    {
+        await session.StartAsync();
+        await session.FollowAsync(Sample.Guide);
+        var skill = session.Advice!.Skills.All.First(x => x.Supports.Count > 0 && x.State != AdviceState.Done);
+
+        await session.TickGemAsync(skill, null, true);
+        await session.TickGemAsync(skill, skill.Supports[0], true);
+        var ticked = session.Advice!.Skills.All.First(x => x.Skill.Name == skill.Skill.Name);
+        Assert.Equal(AdviceState.Done, ticked.State);
+        Assert.Equal(AdviceState.Done, ticked.Supports[0].State);
+
+        await session.TickGemAsync(ticked, ticked.Supports[0], false);
+        Assert.NotEqual(AdviceState.Done, session.Advice!.Skills.All.First(x => x.Skill.Name == skill.Skill.Name).Supports[0].State);
+    }
+
+    [Fact]
     public async Task AnImportedCharacterMakesTheAdviceExact()
     {
         await session.StartAsync();

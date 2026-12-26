@@ -1,0 +1,61 @@
+@inherits BuildComponent
+
+@* Shows for a few seconds what was ticked, to take it back. *@
+@if (Tick is { } tick)
+{
+    <div class="fixed bottom-3 inset-x-0 z-30 flex justify-center pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-3 max-w-[90%] rounded-lg border border-violet-500 bg-stone-950 pl-4 pr-1.5 py-1.5 shadow-xl">
+            <span class="min-w-0 truncate text-stone-200">Saved: @tick.Title</span>
+            <button type="button" class="h-11 px-4 shrink-0 rounded-md bg-violet-700 text-white font-medium" @onclick="UndoAsync">Undo</button>
+        </div>
+    </div>
+}
+
+@code {
+
+    /// <summary>
+    /// How long the bar stays. The panel in the game uses the same time.
+    /// </summary>
+    public static readonly TimeSpan Time = TimeSpan.FromSeconds(7);
+
+    private UndoableTick? Tick { get; set; }
+
+    private bool isDisposed;
+
+    protected override void OnChanged()
+    {
+        if (Session.LastTick == Tick) return;
+
+        Tick = Session.LastTick is { } last && DateTimeOffset.Now - last.At < Time ? last : null;
+        if (Tick != null)
+        {
+            _ = HideLaterAsync(Tick);
+        }
+    }
+
+    private async Task HideLaterAsync(UndoableTick shown)
+    {
+        await Task.Delay(Time);
+        if (isDisposed || Tick != shown) return;
+
+        await InvokeAsync(() =>
+        {
+            Tick = null;
+            StateHasChanged();
+        });
+    }
+
+    private Task UndoAsync() => RunAsync(async () =>
+    {
+        Tick = null;
+        await Session.UndoAsync();
+    });
+
+    public override void Dispose()
+    {
+        isDisposed = true;
+        base.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+}

@@ -12,7 +12,7 @@
         <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" disabled="@(Index <= 0)" @onclick="() => Pin(Index - 1)">
             <Icon Svg="Lucide.ChevronLeft"/>
         </button>
-        <button type="button" class="w-44 h-11 px-1 leading-tight" title="Follow my level again" @onclick="() => RunAsync(() => Session.PinStageAsync(null))">
+        <button type="button" class="w-44 h-11 px-1 leading-tight" @onclick="() => RunAsync(() => Session.PinStageAsync(null))">
             <div class="truncate text-sm font-medium text-white">@Advice.Stage.Name</div>
             <div class="truncate text-xs @(IsPinned ? "text-amber-400" : "text-stone-400")">@(IsPinned ? "Pinned, tap to follow my level" : Advice.Stage.LevelText)</div>
         </button>

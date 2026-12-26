@@ -27,13 +27,18 @@
                 <ButtonPrimary Disabled="IsBusy" OnClick="Follow">Follow this build</ButtonPrimary>
             }
         }
-        <button type="button" class="size-11 shrink-0 flex items-center justify-center text-violet-300" title="Close" @onclick="Dismiss"><Icon Svg="Lucide.X"/></button>
+        else if (Retry != null)
+        {
+            <ButtonPrimary Disabled="IsBusy" OnClick="() => Use(Retry)">Try again</ButtonPrimary>
+        }
+        <button type="button" class="size-11 shrink-0 flex items-center justify-center text-violet-300" aria-label="Close" @onclick="Dismiss"><Icon Svg="Lucide.X"/></button>
     </div>
 }
 
 @inject IClipboardProvider Clipboard
 @inject IGuideImporter Importer
 @inject IBuildLibrary Library
+@inject ICharacterTracker Tracker
 @inject GuideFollower Follower
 
 @code {
@@ -57,6 +62,11 @@
 
     private bool IsBusy { get; set; }
 
+    /// <summary>
+    /// What to do again when it failed, like without internet.
+    /// </summary>
+    private Func<Task<FollowResult?>>? Retry { get; set; }
+
     private bool IsCharacter => Kind == PastedTextKind.MobalyticsCharacterUrl;
 
     private bool IsCode => Kind == PastedTextKind.PathOfBuildingCode;
@@ -67,7 +77,7 @@
         await RunAsync(async () =>
         {
             Text = (await Clipboard.GetText())?.Trim();
-            if (string.IsNullOrEmpty(Text) || Text == handled || Library.Guides.Any(x => x.Url == Text || x.PathOfBuildingCode == Text))
+            if (string.IsNullOrEmpty(Text) || Text == handled || Library.Guides.Any(x => x.Url == Text || x.PathOfBuildingCode == Text) || IsLoadedCharacter(Text))
             {
                 return;
             }
@@ -76,26 +86,44 @@
         });
     }
 
+    /// <summary>
+    /// The link stays in the clipboard, so without this it would be offered again after each start. Loading it again is what the
+    /// Update button is for.
+    /// </summary>
+    private bool IsLoadedCharacter(string link) => Tracker.Characters.Any(x => string.Equals(x.ProfileUrl, link.Split('?', '#')[0].TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
+
     private Task Follow() => Use(async () =>
     {
         var result = await Follower.FollowTextAsync(Text!);
-        if (result?.IsSuccess == true)
+        if (result is { IsSuccess: true, IsCharacter: false })
         {
             Kind = null;
             await OnFollowed.InvokeAsync();
         }
 
-        return result?.Message;
+        return result;
     });
 
-    private Task LoadCharacter() => Use(async () => (await Follower.LoadCharacterAsync(Text!))?.Message);
+    private Task LoadCharacter() => Use(() => Follower.LoadCharacterAsync(Text!));
 
-    private async Task Use(Func<Task<string?>> action)
+    private async Task Use(Func<Task<FollowResult?>> action)
     {
         IsBusy = true;
-        handled = Text;
-        await RunAsync(async () => Message = await action());
+        Retry = null;
+        FollowResult? result = null;
+        await RunAsync(async () => result = await action());
         IsBusy = false;
+
+        // Without a result, the player closed the browser. Then both buttons are there again.
+        Message = result?.Message;
+        if (result is { IsSuccess: true })
+        {
+            handled = Text;
+        }
+        else if (result != null)
+        {
+            Retry = action;
+        }
     }
 
     private void Dismiss()

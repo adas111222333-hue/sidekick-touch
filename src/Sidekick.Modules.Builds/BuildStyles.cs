@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using System.Globalization;
 using Blazicons;
 using Sidekick.Builds.Advice;
 using Sidekick.Builds.Items;
@@ -9,19 +9,8 @@ namespace Sidekick.Modules.Builds;
 /// <summary>
 /// The icons and colors that mean the same thing everywhere on the build pages.
 /// </summary>
-public static partial class BuildStyles
+public static class BuildStyles
 {
-    /// <summary>
-    /// Gets a stat of a guide without the signs for "any number": "+(80-99) to maximum Life" is only "Life" to look for.
-    /// Exact numbers stay, since the author wrote them on purpose.
-    /// </summary>
-    public static string GetStatName(string text)
-    {
-        var name = PlaceholderExpression().Replace(text, string.Empty);
-        name = FillerExpression().Replace(name.Trim(), string.Empty).Trim();
-        return name.Length == 0 ? text : char.ToUpperInvariant(name[0]) + name[1..];
-    }
-
     /// <summary>
     /// Gets the icon and the color classes of a kind of step.
     /// </summary>
@@ -48,12 +37,27 @@ public static partial class BuildStyles
     /// </summary>
     public static string GetTab(StepKind kind) => kind switch
     {
-        StepKind.SkillGem or StepKind.GemUpgrade or StepKind.SupportGem or StepKind.SpiritGem or StepKind.Spirit => "gems",
+        StepKind.SkillGem or StepKind.GemUpgrade or StepKind.SupportGem or StepKind.SpiritGem or StepKind.Spirit or StepKind.Attributes => "gems",
         StepKind.Passive or StepKind.WeaponSetPassive or StepKind.AscendancyPassive => "tree",
-        StepKind.Gear or StepKind.Resistance or StepKind.Attributes => "gear",
+        StepKind.Gear or StepKind.Resistance => "gear",
         StepKind.CampaignReward or StepKind.AscendancyTrial or StepKind.AreaLevel => "campaign",
         _ => "next",
     };
+
+    /// <summary>
+    /// Gets the address of the page that shows more about a step, at the passive, gem or slot it is about.
+    /// </summary>
+    public static string GetPage(NextStep step)
+    {
+        var target = GetTab(step.Kind) switch
+        {
+            "tree" when step.NodeIds.Count > 0 => step.NodeIds[^1].ToString(CultureInfo.InvariantCulture),
+            "gems" when step.GemId != null => step.Id,
+            "gear" when step.Slot != null => step.Slot.ToString(),
+            _ => null,
+        };
+        return $"/build/{GetTab(step.Kind)}{(target == null ? string.Empty : $"/{Uri.EscapeDataString(target)}")}";
+    }
 
     /// <summary>
     /// Gets the color classes of a verdict about an item.
@@ -114,10 +118,4 @@ public static partial class BuildStyles
         WeaponSets.Set3 => "bg-blue-900 text-blue-100",
         _ => "bg-stone-700 text-stone-200",
     };
-
-    [GeneratedRegex(@"[+-]?(#|\([\d.]+\s*[-–]\s*[\d.]+\))%?")]
-    private static partial Regex PlaceholderExpression();
-
-    [GeneratedRegex(@"^(Adds\s+to\s+|(to\s+)?maximum\s+|to\s+|increased\s+)", RegexOptions.IgnoreCase)]
-    private static partial Regex FillerExpression();
 }

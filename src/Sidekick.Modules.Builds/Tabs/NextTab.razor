@@ -11,7 +11,7 @@
         }
         @foreach (var step in Shown)
         {
-            <StepRow @key="step.Id" Step="step" OnTick="Tick" OnOpen="@(x => OnOpen.InvokeAsync(BuildStyles.GetTab(x.Kind)))"/>
+            <StepRow @key="step.Id" Step="step" OnTick="Tick" OnOpen="OnOpen"/>
         }
 
         @if (Advice.NextSteps.Count == 0)
@@ -96,8 +96,11 @@
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
 
+    /// <summary>
+    /// Called when a step is tapped, to show more about it.
+    /// </summary>
     [Parameter]
-    public EventCallback<string> OnOpen { get; set; }
+    public EventCallback<NextStep> OnOpen { get; set; }
 
     private bool IsAllShown { get; set; }
 

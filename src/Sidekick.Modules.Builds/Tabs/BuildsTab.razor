@@ -52,7 +52,7 @@
                         {
                             <ButtonPrimary OnClick="() => Follow(guide)">Follow</ButtonPrimary>
                         }
-                        <button type="button" class="size-11 flex items-center justify-center text-stone-400" title="Delete" @onclick="() => Delete(guide)"><Icon Svg="Lucide.Trash"/></button>
+                        <DeleteButton @key="guide.Id" OnDelete="() => Delete(guide)"/>
                     </div>
                 }
             </div>
@@ -77,10 +77,16 @@
                     @foreach (var character in Tracker.Characters.OrderByDescending(x => x.LastSeen).Take(6))
                     {
                         var isCurrent = character.Id == Tracker.Current?.Id;
-                        <button type="button" class="w-full flex items-center gap-2 rounded-lg p-2 min-h-11 text-left @(isCurrent ? "bg-violet-950 border border-violet-600" : "bg-stone-800")" @onclick="() => RunAsync(() => Tracker.SelectAsync(character.Id))">
-                            <span class="grow truncate text-white">@character.Name</span>
-                            <span class="text-sm text-stone-400">@character.Summary</span>
-                        </button>
+                        <div @key="character.Id" class="flex items-center rounded-lg @(isCurrent ? "bg-violet-950 border border-violet-600" : "bg-stone-800")">
+                            <button type="button" class="grow min-w-0 flex items-center gap-2 p-2 min-h-11 text-left" @onclick="() => RunAsync(() => Tracker.SelectAsync(character.Id))">
+                                <span class="grow truncate text-white">@character.Name</span>
+                                <span class="shrink-0 text-sm text-stone-400">@character.Summary</span>
+                            </button>
+                            @if (!isCurrent)
+                            {
+                                <DeleteButton OnDelete="() => RunAsync(() => Tracker.RemoveAsync(character.Id))"/>
+                            }
+                        </div>
                     }
                 </div>
             }

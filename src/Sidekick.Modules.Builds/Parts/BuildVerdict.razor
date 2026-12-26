@@ -21,7 +21,7 @@
                 <SetChip Sets="slot.Slot.GetWeaponSet()"/>
                 @foreach (var stat in slot.Stats)
                 {
-                    <span class="px-2 py-0.5 rounded @(stat.IsMatch ? "bg-emerald-900 text-emerald-100" : "bg-stone-950/60 text-stone-400 line-through")">@BuildStyles.GetStatName(stat.Wanted.Text)</span>
+                    <span class="px-2 py-0.5 rounded @(stat.IsMatch ? "bg-emerald-900 text-emerald-100" : "bg-stone-950/60 text-stone-400 line-through")">@StatName.Get(stat.Wanted.Text)</span>
                 }
             </div>
             @if (slot.Equipped is { } worn && slot.Differences.Count > 0)

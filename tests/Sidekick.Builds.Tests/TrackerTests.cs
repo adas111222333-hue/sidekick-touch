@@ -87,6 +87,42 @@ public sealed class TrackerTests : IDisposable
     }
 
     [Fact]
+    public async Task ASiteThatIsBehindDoesNotTakePassivesAway()
+    {
+        using var tracker = CreateTracker();
+        await tracker.ApplySnapshotAsync(null, new CharacterSnapshot
+        {
+            Name = "SmukArrows",
+            Level = 14,
+            Passives = new Dictionary<int, int> { [1] = 0, [2] = 0 },
+        });
+        var id = tracker.Current!.Id;
+
+        // Two levels later in the game, with one passive given back and three taken.
+        await tracker.UpdateAsync(id, x => x with
+        {
+            Level = 16,
+            Passives = new Dictionary<int, int> { [1] = 0, [3] = 0, [4] = 0, [5] = 0 },
+        });
+        var character = await tracker.ApplySnapshotAsync(null, new CharacterSnapshot
+        {
+            Name = "SmukArrows",
+            Level = 14,
+            Passives = new Dictionary<int, int> { [1] = 0, [2] = 0 },
+        });
+        Assert.Equal([1, 3, 4, 5], character.Passives.Keys.Order());
+
+        // Once the site is up to date, it is right again.
+        character = await tracker.ApplySnapshotAsync(null, new CharacterSnapshot
+        {
+            Name = "SmukArrows",
+            Level = 16,
+            Passives = new Dictionary<int, int> { [1] = 0, [3] = 0, [4] = 0 },
+        });
+        Assert.Equal([1, 3, 4], character.Passives.Keys.Order());
+    }
+
+    [Fact]
     public void HalfLinesWaitForTheirEnd()
     {
         var log = CreateLog();

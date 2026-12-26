@@ -29,7 +29,7 @@
     @if (Step.CanTick)
     {
         <button type="button"
-                title="@(Step.IsDone ? "Not done yet" : "Done")"
+                aria-label="@(Step.IsDone ? "Not done yet" : "Done")"
                 class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(Step.IsDone ? "bg-emerald-700 border-emerald-500" : "border-stone-500 text-stone-500 hover:border-emerald-500")"
                 @onclick="() => OnTick.InvokeAsync(Step)">
             <Icon Svg="Lucide.Check"/>

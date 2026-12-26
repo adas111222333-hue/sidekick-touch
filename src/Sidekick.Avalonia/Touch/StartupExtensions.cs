@@ -21,6 +21,7 @@ public static class StartupExtensions
         services.TryAddSingleton<TouchController>();
         services.TryAddSingleton<IGearScanner>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
         services.TryAddSingleton<BuildHud>();
+        services.TryAddSingleton<BuildHudIcons>();
         services.TryAddSingleton<IGuideBrowser, GuideBrowser>();
         foreach (var (key, value) in TouchSettingKeys.Defaults)
         {

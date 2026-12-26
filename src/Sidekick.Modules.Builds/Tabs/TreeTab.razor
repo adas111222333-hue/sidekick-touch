@@ -57,7 +57,6 @@
 
 @inject SafeJsRuntime JsRuntime
 @inject IBuildGameData GameData
-@inject ICharacterTracker Tracker
 
 @code {
 
@@ -65,6 +64,12 @@
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// The passive a step leads to, or null.
+    /// </summary>
+    [Parameter]
+    public int? Target { get; set; }
 
     private string Id { get; } = UiUtilities.GenerateId();
 
@@ -94,10 +99,17 @@
 
     private string? drawnText;
 
+    private int? shownTarget;
+
     private PassiveNode? SelectedNode => Selected is { } id && GameData.FindPassive(id) is { } node ? GameData.GetPassiveFor(node, Advice.Guide.ClassName) : null;
 
     protected override void OnParametersSet()
     {
+        if (Target != shownTarget && Target != null)
+        {
+            Selected = Target;
+        }
+
         var passives = Advice.Passives;
         All = passives.All.Concat(passives.ToRefund).GroupBy(x => x.Node.Id).ToDictionary(x => x.Key, x => x.MinBy(item => item.State)!);
         Orders = [];
@@ -132,17 +144,25 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (dataText == drawnText) return;
-
-        drawnText = dataText;
+        // Before the first wait, since the page can be drawn again meanwhile.
+        var isChanged = dataText != drawnText;
+        var target = Target != shownTarget ? Target : null;
+        (drawnText, shownTarget) = (dataText, Target);
         if (firstRender)
         {
             Reference = DotNetObjectReference.Create(this);
-            await JsRuntime.InvokeVoidAsync($"{Script}.open", Id, Reference, Data);
+            await JsRuntime.InvokeVoidAsync($"{Script}.open", Id, Reference, Data, target);
+            return;
         }
-        else
+
+        if (isChanged)
         {
             await JsRuntime.InvokeVoidAsync($"{Script}.update", Id, Data);
+        }
+
+        if (target != null)
+        {
+            await JsRuntime.InvokeVoidAsync($"{Script}.select", Id, target, true);
         }
     }
 
@@ -172,21 +192,11 @@
 
     private PassiveAdvice? Find(int id) => All.GetValueOrDefault(id);
 
-    private Task Toggle(PassiveNode node, bool isTaken) => SetAsync(node.Id, isTaken, Find(node.Id)?.Passive.WeaponSet ?? 0);
+    private Task Toggle(PassiveNode node, bool isTaken) => RunAsync(() => Session.TickPassivesAsync([(node.Id, Find(node.Id)?.Passive.WeaponSet ?? 0)], isTaken));
 
-    private async Task TakeAsync(IReadOnlyList<PassiveAdvice> passives)
-    {
-        foreach (var passive in passives)
-        {
-            await SetAsync(passive.Node.Id, passive.State != AdviceState.Remove, passive.Passive.WeaponSet);
-        }
-    }
-
-    private Task SetAsync(int id, bool isTaken, int weaponSet) => RunAsync(async () =>
-    {
-        var character = Tracker.Current ?? await Tracker.AddAsync("My character", Advice.Guide.ClassName, Advice.Character.Level);
-        await Tracker.SetPassiveAsync(character.Id, id, isTaken, weaponSet);
-    });
+    private Task TakeAsync(IReadOnlyList<PassiveAdvice> passives) => RunAsync(() => Session.TickPassivesAsync(
+        [.. passives.Select(x => (x.Node.Id, x.Passive.WeaponSet))],
+        passives.All(x => x.State != AdviceState.Remove)));
 
     public override void Dispose()
     {

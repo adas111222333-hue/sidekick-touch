@@ -1,0 +1,31 @@
+@* Marks the part of a page that a step leads to, and brings it into view. *@
+<div @ref="Element" class="rounded-lg @(IsOn ? "ring-2 ring-violet-500" : "")">
+    @ChildContent
+</div>
+
+@inject SafeJsRuntime JsRuntime
+
+@code {
+
+    [Parameter]
+    public bool IsOn { get; set; }
+
+    [Parameter]
+    public required RenderFragment ChildContent { get; set; }
+
+    private ElementReference Element { get; set; }
+
+    private bool wasOn;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOn == wasOn) return;
+
+        wasOn = IsOn;
+        if (IsOn)
+        {
+            await JsRuntime.InvokeVoidAsync("sidekick.app.scrollToElement", Element);
+        }
+    }
+
+}

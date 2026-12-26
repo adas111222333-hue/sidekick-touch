@@ -1,10 +1,11 @@
 @page "/build"
 @page "/build/{Tab}"
+@page "/build/{Tab}/{*Target}"
 @inherits BuildComponent
 
 <LayoutMenu>
     <ChildContent>
-        <div class="h-full flex flex-col text-stone-200">
+        <div @ref="Top" class="h-full flex flex-col text-stone-200">
             @if (Advice is { } advice)
             {
                 <BuildHeader Advice="advice"/>
@@ -31,15 +32,15 @@
                     @switch (Current)
                     {
                         case "gems":
-                            <GemsTab Advice="current"/> break;
+                            <GemsTab Advice="current" Target="@Target"/> break;
                         case "tree":
-                            <TreeTab Advice="current"/> break;
+                            <TreeTab Advice="current" Target="@(int.TryParse(Target, out var node) ? node : null)"/> break;
                         case "gear":
-                            <GearTab Advice="current"/> break;
+                            <GearTab Advice="current" Target="@(Enum.TryParse<GearSlot>(Target, out var slot) ? slot : null)"/> break;
                         case "campaign":
                             <CampaignTab Advice="current"/> break;
                         default:
-                            <NextTab Advice="current" OnOpen="Open"/> break;
+                            <NextTab Advice="current" OnOpen="x => NavigationManager.NavigateTo(BuildStyles.GetPage(x))"/> break;
                     }
                 }
                 else
@@ -47,11 +48,14 @@
                     <BuildsTab OnFollowed="@(() => Open("next"))"/>
                 }
             </div>
+
+            <UndoBar/>
         </div>
     </ChildContent>
 </LayoutMenu>
 
 @inject NavigationManager NavigationManager
+@inject SafeJsRuntime JsRuntime
 
 @code {
 
@@ -68,7 +72,31 @@
     [Parameter]
     public string? Tab { get; set; }
 
+    /// <summary>
+    /// What a step is about: the number of a passive, the id of the step for a gem, or a gear slot. Null for the whole tab.
+    /// </summary>
+    [Parameter]
+    public string? Target { get; set; }
+
     private string Current => Advice == null ? "builds" : Tabs.Any(x => x.Id == Tab) ? Tab! : "next";
+
+    private ElementReference Top { get; set; }
+
+    private string? shown;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await base.OnAfterRenderAsync(firstRender);
+        if (shown == Current) return;
+
+        // Each tab starts at its top, and not where the one before it was left. A step scrolls to its own place.
+        var isOther = shown != null;
+        shown = Current;
+        if (isOther && Target == null)
+        {
+            await JsRuntime.InvokeVoidAsync("sidekick.app.scrollToElement", Top, "start");
+        }
+    }
 
     private void Open(string tab) => NavigationManager.NavigateTo($"/build/{tab}");
 
