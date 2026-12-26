@@ -1,0 +1,22 @@
+using Microsoft.Extensions.DependencyInjection;
+using Sidekick.Builds;
+using Sidekick.Common;
+
+namespace Sidekick.Modules.Builds;
+
+/// <summary>
+/// Startup configuration functions for following a build.
+/// </summary>
+public static class StartupExtensions
+{
+    /// <summary>
+    /// Adds the pages to follow a build, and the services behind them.
+    /// </summary>
+    public static IServiceCollection AddSidekickBuildPages(this IServiceCollection services)
+    {
+        services.AddSidekickModule(typeof(StartupExtensions).Assembly);
+        services.AddSidekickBuilds(SidekickPaths.GetDataFilePath("builds"));
+        services.AddTransient<GuideFollower>();
+        return services;
+    }
+}

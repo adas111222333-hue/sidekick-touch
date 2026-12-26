@@ -1,0 +1,39 @@
+using Sidekick.Builds.Models;
+
+namespace Sidekick.Builds.Characters;
+
+/// <summary>
+/// A character as imported from a Path of Building code or a profile link: what it wears and has right now.
+/// </summary>
+public sealed record CharacterSnapshot
+{
+    /// <summary>The name, or null when the code has none (Path of Building codes don't).</summary>
+    public string? Name { get; init; }
+
+    /// <summary>The class.</summary>
+    public string? ClassName { get; init; }
+
+    /// <summary>The ascendancy.</summary>
+    public string? Ascendancy { get; init; }
+
+    /// <summary>The level.</summary>
+    public int Level { get; init; } = 1;
+
+    /// <summary>Item text per slot, in the same form as an item copied in the game.</summary>
+    public IReadOnlyDictionary<GearSlot, string> Equipment { get; init; } = new Dictionary<GearSlot, string>();
+
+    /// <summary>Passives: node number to weapon set (0 for both sets).</summary>
+    public IReadOnlyDictionary<int, int> Passives { get; init; } = new Dictionary<int, int>();
+
+    /// <summary>Gems in use.</summary>
+    public IReadOnlyList<SnapshotGem> Gems { get; init; } = [];
+
+    /// <summary>Attributes, when the code has them.</summary>
+    public AttributeValues? Attributes { get; init; }
+
+    /// <summary>Total spirit, when the code has it.</summary>
+    public int? Spirit { get; init; }
+
+    /// <summary>Things that could not be read.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+}

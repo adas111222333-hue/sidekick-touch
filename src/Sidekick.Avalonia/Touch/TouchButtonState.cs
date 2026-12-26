@@ -26,6 +26,11 @@ public enum TouchButtonState
     Close,
 
     /// <summary>
+    /// The small button for the followed build. A tap opens its page.
+    /// </summary>
+    Build,
+
+    /// <summary>
     /// The small button next to the main one. A tap opens the keyboard.
     /// </summary>
     Keyboard,

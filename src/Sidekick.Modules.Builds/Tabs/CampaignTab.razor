@@ -1,0 +1,81 @@
+@inherits BuildComponent
+
+<div class="mb-3 text-sm text-stone-300">
+    @Advice.Campaign.Done of @Advice.Campaign.Rewards.Count permanent rewards.
+    @if (Advice.Campaign.Missed > 0)
+    {
+        <span class="text-amber-300">@Advice.Campaign.Missed behind you, go back for the spirit and passive points.</span>
+    }
+</div>
+
+@foreach (var act in Advice.Campaign.Rewards.GroupBy(x => x.Reward.Act).OrderBy(x => x.Key == 0).ThenBy(x => x.Key))
+{
+    <details class="mb-2 rounded-lg bg-stone-950/60" open="@(act.Key == Advice.Campaign.Act)">
+        <summary class="p-3 cursor-pointer font-caps text-white">@(act.Key == 0 ? "After the campaign" : $"Act {act.Key}") <span class="text-sm text-stone-400">@act.Count(x => x.IsDone) of @act.Count()</span></summary>
+        <div class="px-3 pb-3 space-y-2">
+            @foreach (var reward in act)
+            {
+                <div class="flex items-center gap-3 rounded-lg p-2 @(reward.IsHere ? "bg-emerald-950 border border-emerald-700" : "bg-stone-800") @(reward.IsDone ? "opacity-60" : "")">
+                    <div class="grow min-w-0">
+                        <div class="font-medium text-white">
+                            @reward.Reward.Reward
+                            @if (!reward.IsDone && reward.IsPassed)
+                            {
+                                <span class="text-xs text-amber-300">missed</span>
+                            }
+                        </div>
+                        <div class="text-sm text-stone-300">@reward.Reward.AreaName@(reward.Reward.AreaLevel > 0 ? $" ({reward.Reward.AreaLevel})" : ""): @reward.Reward.Task</div>
+                        @if (reward.Reward.Hint != null)
+                        {
+                            <div class="text-xs text-stone-400">@reward.Reward.Hint</div>
+                        }
+                        @if (reward.Reward.Options.Count > 0)
+                        {
+                            <div class="flex flex-wrap gap-1.5 mt-1.5">
+                                @for (var index = 0; index < reward.Reward.Options.Count; index++)
+                                {
+                                    var option = index;
+                                    <button type="button"
+                                            class="px-3 min-h-9 rounded-full border text-sm @(reward.PickedOption == option ? "bg-emerald-800 border-emerald-500 text-white" : reward.GuideOption == option ? "border-violet-500 text-violet-200" : "border-stone-600 text-stone-300")"
+                                            @onclick="() => Set(reward, true, option)">@reward.Reward.Options[option].Text@(reward.GuideOption == option ? " (guide)" : "")</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <button type="button"
+                            class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(reward.IsDone ? "bg-emerald-700 border-emerald-500" : "border-stone-500 text-stone-500")"
+                            @onclick="() => Set(reward, !reward.IsDone, reward.PickedOption ?? reward.GuideOption)">
+                        <Icon Svg="Lucide.Check"/>
+                    </button>
+                </div>
+            }
+        </div>
+    </details>
+}
+
+<BuildCard Title="Ascendancy trials" Icon="Lucide.Crown" Class="mt-3">
+    <div class="space-y-2 text-sm">
+        @foreach (var trial in Advice.Campaign.Trials)
+        {
+            <div class="@(trial.IsDone ? "opacity-50" : "")">
+                <span class="font-medium @(trial.CanDoNow ? "text-amber-300" : "text-white")">@trial.Trial.Name, level @trial.Trial.Level: @trial.Trial.Points points</span>
+                <div class="text-stone-300">@trial.Trial.Task</div>
+            </div>
+        }
+    </div>
+</BuildCard>
+
+@inject ICharacterTracker Tracker
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    private Task Set(CampaignRewardAdvice reward, bool isDone, int? option) => RunAsync(async () =>
+    {
+        var character = Tracker.Current ?? await Tracker.AddAsync("My character", Advice.Guide.ClassName, Advice.Character.Level);
+        await Tracker.SetRewardAsync(character.Id, reward.Reward.Id, isDone, option);
+    });
+
+}

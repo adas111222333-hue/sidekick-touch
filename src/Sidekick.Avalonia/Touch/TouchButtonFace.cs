@@ -23,6 +23,9 @@ public class TouchButtonFace : Control
     private static readonly Geometry CrossIcon = Geometry.Parse("M18,6 L6,18 M6,6 L18,18");
     private static readonly Geometry DotsIcon = Geometry.Parse("M5,12 L5.01,12 M12,12 L12.01,12 M19,12 L19.01,12");
 
+    // Three nodes of a passive tree.
+    private static readonly Geometry BuildIcon = Geometry.Parse("M9.5,5.5 A2.5,2.5 0 1 0 14.5,5.5 A2.5,2.5 0 1 0 9.5,5.5 Z M3,18 A2.5,2.5 0 1 0 8,18 A2.5,2.5 0 1 0 3,18 Z M16,18 A2.5,2.5 0 1 0 21,18 A2.5,2.5 0 1 0 16,18 Z M12,8 V12 M12,12 L6.8,15.8 M12,12 L17.2,15.8");
+
     private static readonly Geometry KeyboardIcon = Geometry.Parse("M4,5 H20 A2,2 0 0 1 22,7 V17 A2,2 0 0 1 20,19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z M6,9 L6.01,9 M10,9 L10.01,9 M14,9 L14.01,9 M18,9 L18.01,9 M8,12.2 L8.01,12.2 M12,12.2 L12.01,12.2 M16,12.2 L16.01,12.2 M8,15.5 H16");
 
     private TouchButtonState state;
@@ -92,6 +95,7 @@ public class TouchButtonFace : Control
             TouchButtonState.Checking => (CheckingBrush, DotsIcon),
             TouchButtonState.Close => (CloseBrush, CrossIcon),
             TouchButtonState.Keyboard => (KeyboardBrush, KeyboardIcon),
+            TouchButtonState.Build => (KeyboardBrush, BuildIcon),
             TouchButtonState.KeyboardOpen => (ReadyBrush, KeyboardIcon),
             _ => (ReadyBrush, TagIcon),
         };
@@ -102,7 +106,7 @@ public class TouchButtonFace : Control
         var transform = Matrix.CreateTranslation(-12, -12) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(center.X, center.Y);
         using (context.PushTransform(transform))
         {
-            var pen = new Pen(Brushes.White, State is TouchButtonState.Ready or TouchButtonState.Keyboard or TouchButtonState.KeyboardOpen ? 2 : 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
+            var pen = new Pen(Brushes.White, State is TouchButtonState.Ready or TouchButtonState.Build or TouchButtonState.Keyboard or TouchButtonState.KeyboardOpen ? 2 : 3.2, lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
             context.DrawGeometry(null, pen, icon);
             if (State == TouchButtonState.Ready)
             {

@@ -1,0 +1,94 @@
+using Sidekick.Builds.Campaign;
+using Sidekick.Builds.Characters;
+using Sidekick.Builds.Data;
+using Sidekick.Builds.Guides;
+using Sidekick.Builds.Items;
+
+namespace Sidekick.Builds.Advice;
+
+/// <summary>
+/// Puts the parts of the advice together.
+/// </summary>
+internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campaign, IItemAdvisor items) : IBuildAdvisor
+{
+    private readonly SkillsAdvisor skills = new(gameData);
+
+    private readonly SpiritAdvisor spirit = new(gameData, new SkillsAdvisor(gameData));
+
+    private readonly PassivesAdvisor passives = new(gameData);
+
+    private readonly AttributesAdvisor attributes = new(gameData);
+
+    private readonly ResistancesAdvisor resistances = new(campaign);
+
+    private readonly GearAdvisor gear = new();
+
+    private readonly CampaignAdvisor checklist = new(campaign);
+
+    private readonly StageComparer comparer = new(gameData);
+
+    private readonly StepsAdvisor steps = new();
+
+    /// <inheritdoc/>
+    public BuildAdvice GetAdvice(BuildGuide guide, CharacterState character, AdviceOptions? options = null)
+    {
+        options ??= AdviceOptions.Default;
+        var (stage, reason) = StagePicker.Pick(guide, character);
+        var facts = new CharacterFacts(gameData, campaign, items, guide, stage, character);
+        var next = GetNextStage(guide, stage);
+
+        var skillsAdvice = skills.GetAdvice(facts);
+        var passivesAdvice = passives.GetAdvice(facts, next, options);
+        var advice = new BuildAdvice
+        {
+            Guide = guide,
+            Character = character,
+            Stage = stage,
+            StageReason = reason,
+            NextStage = next,
+            NextStageChange = next == null ? null : comparer.Compare(stage, next, character),
+            Skills = skillsAdvice,
+            Passives = passivesAdvice,
+            Spirit = spirit.GetAdvice(facts, skillsAdvice, passivesAdvice),
+            Attributes = attributes.GetAdvice(facts, skillsAdvice, passivesAdvice, options),
+            Resistances = resistances.GetAdvice(facts, passivesAdvice),
+            Gear = gear.GetAdvice(facts),
+            Campaign = checklist.GetAdvice(facts),
+        };
+
+        var all = steps.GetSteps(advice, facts, options);
+        return advice with
+        {
+            AllSteps = all,
+            NextSteps = Shorten(all.Where(x => !x.IsDone).ToList(), options.MaxSteps),
+        };
+    }
+
+    /// <inheritdoc/>
+    public (BuildStage Stage, StageReason Reason) GetStage(BuildGuide guide, CharacterState character) => StagePicker.Pick(guide, character);
+
+    /// <inheritdoc/>
+    public StageChange Compare(BuildStage from, BuildStage to, CharacterState? character = null) => comparer.Compare(from, to, character);
+
+    /// <inheritdoc/>
+    public PassiveGraph GetFullGraph(BuildGuide guide, BuildStage stage, CharacterState character) => passives.GetFullGraph(new CharacterFacts(gameData, campaign, items, guide, stage, character));
+
+    /// <summary>The stage after one, without those that are only other ways to play at the same level.</summary>
+    private static BuildStage? GetNextStage(BuildGuide guide, BuildStage stage)
+    {
+        var later = guide.Stages.SkipWhile(x => x.Id != stage.Id).Skip(1).ToList();
+        return later.FirstOrDefault(x => x.MinLevel > stage.MinLevel) ?? later.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The short list. A new stage can bring a dozen gems at once, and they would hide everything else, so a kind gets only a few places at first.
+    /// </summary>
+    private static List<NextStep> Shorten(List<NextStep> open, int count)
+    {
+        const int PlacesPerKind = 3;
+        var first = open.GroupBy(x => x.Kind).SelectMany(x => x.Take(PlacesPerKind)).ToHashSet();
+        var chosen = open.Where(first.Contains).Take(count).ToHashSet();
+        foreach (var step in open.TakeWhile(_ => chosen.Count < count)) chosen.Add(step);
+        return open.Where(chosen.Contains).ToList();
+    }
+}

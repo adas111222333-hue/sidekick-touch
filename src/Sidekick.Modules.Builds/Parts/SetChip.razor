@@ -1,0 +1,11 @@
+@if (BuildStyles.GetSetName(Sets) is { } name)
+{
+    <span class="px-2 py-0.5 rounded text-xs font-medium whitespace-nowrap @BuildStyles.GetSetColor(Sets)">@name</span>
+}
+
+@code {
+
+    [Parameter]
+    public WeaponSets Sets { get; set; }
+
+}

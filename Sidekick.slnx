@@ -32,6 +32,7 @@
     <Project Path="src/Sidekick.Apis.PoeWiki/Sidekick.Apis.PoeWiki.csproj" />
   </Folder>
   <Folder Name="/Common/">
+    <Project Path="src/Sidekick.Builds/Sidekick.Builds.csproj" />
     <Project Path="src/Sidekick.Common.Database/Sidekick.Common.Database.csproj" />
     <Project Path="src/Sidekick.Common.Dialogs/Sidekick.Common.Dialogs.csproj">
       <BuildType Solution="Linux-Debug|Any CPU" Project="Debug" />
@@ -75,6 +76,7 @@
       <BuildType Solution="Linux-Debug|*" Project="Debug" />
       <BuildType Solution="Linux-Release|*" Project="Debug" />
     </Project>
+    <Project Path="src/Sidekick.Modules.Builds/Sidekick.Modules.Builds.csproj" />
     <Project Path="src/Sidekick.Modules.Items/Sidekick.Modules.Items.csproj" />
     <Project Path="src/Sidekick.Modules.Logs/Sidekick.Modules.Logs.csproj">
       <BuildType Solution="Linux-Debug|Any CPU" Project="Debug" />
@@ -88,6 +90,7 @@
     <Project Path="src/Sidekick.Modules.Wealth/Sidekick.Modules.Wealth.csproj" />
   </Folder>
   <Folder Name="/Tests/">
+    <Project Path="tests/Sidekick.Builds.Tests/Sidekick.Builds.Tests.csproj" />
     <Project Path="tests/Sidekick.Common.Tests/Sidekick.Common.Tests.csproj">
       <BuildType Solution="Linux-Debug|Any CPU" Project="Debug" />
       <BuildType Solution="Linux-Release|Any CPU" Project="Debug" />

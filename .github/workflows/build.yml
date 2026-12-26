@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths-ignore: ["**.md"]
   schedule:
-    # Once a day, looks for a new release of the original Sidekick.
+    # Once a day, looks for a new release of the original Sidekick and for new game data.
     - cron: "23 7 * * *"
   workflow_dispatch:
 
@@ -40,10 +40,17 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           ./.touch/sync-upstream.sh | tee -a "$GITHUB_OUTPUT"
 
+      - name: Get the newest game data for the build helper
+        id: data
+        if: github.event_name != 'push'
+        # The price checks don't need it, so a problem here must not hold back an update of the original.
+        continue-on-error: true
+        run: ./.touch/sync-build-data.sh | tee -a "$GITHUB_OUTPUT"
+
       - name: Decide what to do
         id: plan
         run: |
-          if [[ "${{ github.event_name }}" == "schedule" && "${{ steps.sync.outputs.updated }}" != "true" ]]; then
+          if [[ "${{ github.event_name }}" == "schedule" && "${{ steps.sync.outputs.updated }}" != "true" && "${{ steps.data.outputs.updated }}" != "true" ]]; then
             echo "build=false" >> "$GITHUB_OUTPUT"
             echo "Nothing new today."
           else
@@ -60,7 +67,9 @@ jobs:
 
       - name: Test
         if: steps.plan.outputs.build == 'true'
-        run: dotnet test tests/Sidekick.Common.Platform.Tests -c Release
+        run: |
+          dotnet test tests/Sidekick.Common.Platform.Tests -c Release
+          dotnet test tests/Sidekick.Builds.Tests -c Release
 
       - name: Build the app
         if: steps.plan.outputs.build == 'true'
@@ -76,8 +85,8 @@ jobs:
           docker run --rm --volume "$GITHUB_WORKSPACE:/work" --workdir /work sidekick-appimage-builder:22.04 \
             ./scripts/build-appimage.sh --appdir-output artifacts/appimage/Sidekick.AppDir --skip-appimage
 
-      - name: Save the update from the original
-        if: steps.plan.outputs.build == 'true' && steps.sync.outputs.updated == 'true'
+      - name: Save the updates
+        if: steps.plan.outputs.build == 'true' && (steps.sync.outputs.updated == 'true' || steps.data.outputs.updated == 'true')
         run: git push origin HEAD:${{ github.ref_name }}
 
       - name: Release
@@ -86,7 +95,7 @@ jobs:
           v="${{ steps.plan.outputs.version }}"
           repo="https://github.com/${{ github.repository }}"
           upstream="$(cat .touch/upstream-version)"
-          printf 'Based on [Sidekick %s](https://github.com/Sidekick-Poe/Sidekick/releases/tag/%s), with the touch button.\n' "$upstream" "$upstream" > notes.md
+          printf 'Based on [Sidekick %s](https://github.com/Sidekick-Poe/Sidekick/releases/tag/%s), with the touch button and the build helper.\n' "$upstream" "$upstream" > notes.md
 
           dotnet tool install -g vpk
           export PATH="$PATH:$HOME/.dotnet/tools"

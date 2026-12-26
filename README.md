@@ -1,6 +1,6 @@
 # Sidekick Touch
 
-[Sidekick](https://github.com/Sidekick-Poe/Sidekick), the price checker for Path of Exile 1 and 2, with a button for touchscreens. Made for the Legion Go on Bazzite, and it should work on other Linux handhelds with KDE.
+[Sidekick](https://github.com/Sidekick-Poe/Sidekick), the price checker for Path of Exile 1 and 2, with a button for touchscreens and a helper that follows your PoE 2 build. Made for the Legion Go on Bazzite, and it should work on other Linux handhelds with KDE.
 
 **[Download the latest version](../../releases/latest)** (`SidekickTouch-linux-x64.AppImage`)
 
@@ -16,8 +16,26 @@
 ### Keyboard
 
 - Tap a number, like the minimum of a stat, and a number pad opens next to it. Other text fields open a full keyboard with a number row.
-- The small button below the purple one opens the keyboard at any time. It types in the game too, like in the stash search.
+- The small button below the purple one opens the keyboard at any time. It types in the game too, like in the stash search. **Paste** puts in what you copied last.
 - Drag the bar at its top to move it. Tap Shift or Ctrl once for the next key, or Shift twice to lock it.
+
+### Follow a build (PoE 2)
+
+1. Tap the small build button below the purple one, or **Build** in the menu.
+2. **Find a build on Mobalytics** opens the site in the app. Open a build and tap **Follow this build**. You can also copy a link in any browser and open the Build page, paste a link or a Path of Building code (pobb.in works too), or open a downloaded `.build` file.
+3. Play. A small panel in the game shows what to do next. Tick things off, drag it by its top, or tap the top to fold it.
+
+What it knows:
+
+- **Your level and area**, from the log file the game writes. The stage of the build changes with it, or pick one yourself.
+- **Gems**: what to cut next, which supports go in, and which weapon set each skill belongs to.
+- **Spirit**: what your build reserves, and when the next spirit reward comes.
+- **Passives**: the next points in order, with weapon set points and refunds, drawn as a tree.
+- **Gear** for both weapon sets, with the stats to look for. Price checks also say if an item is good for your build and better than what you wear.
+- **Campaign rewards** that are permanent, and those you walked past.
+- It also puts the build into the game's own Build Planner, so the game marks your passives and gems.
+
+The game only lets approved apps read your account, so gear, gems and passives can't load by themselves. Use **Read my gear** and tap what you wear, or paste the Path of Building code of your character (poe.ninja has a button for it).
 
 ## Good to know
 
@@ -34,4 +52,6 @@
 
 ## Credits
 
-All the price checking is the work of the [Sidekick team](https://github.com/Sidekick-Poe/Sidekick). Problems with the touch button belong here, not with them. MIT license, like the original.
+All the price checking is the work of the [Sidekick team](https://github.com/Sidekick-Poe/Sidekick). Problems with the touch button or the build helper belong here, not with them. MIT license, like the original.
+
+The build helper uses gem, passive and item data of [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2) and others, see [NOTICE.md](src/Sidekick.Builds/NOTICE.md). Builds belong to their authors, the app only reads the one page you open. Not affiliated with Grinding Gear Games or Mobalytics.

@@ -1,0 +1,108 @@
+@inherits BuildComponent
+
+@* The quickest way to share a page with Sidekick: copy its link anywhere, then open the build page. *@
+@if (Kind != null)
+{
+    <div class="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-violet-600 bg-violet-950 p-2 pl-3">
+        <Icon Svg="Lucide.ClipboardPaste"/>
+        <div class="grow min-w-0">
+            <div class="text-white">@(IsBusy ? "Reading the build..." : Message ?? (IsCode ? "You copied a Path of Building code" : "You copied a link to a build"))</div>
+            @if (!IsCode)
+            {
+                <div class="truncate text-xs text-violet-300">@Text</div>
+            }
+        </div>
+        @if (Message == null)
+        {
+            @if (Kind != PastedTextKind.MobalyticsGuideUrl && Tracker.Current != null)
+            {
+                <ButtonSecondary Disabled="IsBusy" OnClick="LoadCharacter">That's my character</ButtonSecondary>
+            }
+            <ButtonPrimary Disabled="IsBusy" OnClick="Follow">Follow this build</ButtonPrimary>
+        }
+        <button type="button" class="size-11 shrink-0 flex items-center justify-center text-violet-300" title="Close" @onclick="Dismiss"><Icon Svg="Lucide.X"/></button>
+    </div>
+}
+
+@inject IClipboardProvider Clipboard
+@inject IGuideImporter Importer
+@inject IBuildLibrary Library
+@inject ICharacterTracker Tracker
+@inject GuideFollower Follower
+
+@code {
+
+    /// <summary>
+    /// What the player already followed or closed, so that the same link isn't offered each time the page opens.
+    /// </summary>
+    private static string? handled;
+
+    /// <summary>
+    /// Called when the copied build is followed now.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnFollowed { get; set; }
+
+    private string? Text { get; set; }
+
+    private PastedTextKind? Kind { get; set; }
+
+    private string? Message { get; set; }
+
+    private bool IsBusy { get; set; }
+
+    private bool IsCode => Kind == PastedTextKind.PathOfBuildingCode;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await RunAsync(async () =>
+        {
+            Text = (await Clipboard.GetText())?.Trim();
+            if (string.IsNullOrEmpty(Text) || Text == handled || Library.Guides.Any(x => x.Url == Text || x.PathOfBuildingCode == Text))
+            {
+                return;
+            }
+
+            Kind = Importer.Detect(Text) is var kind and (PastedTextKind.MobalyticsGuideUrl or PastedTextKind.PathOfBuildingUrl or PastedTextKind.PathOfBuildingCode) ? kind : null;
+        });
+    }
+
+    private Task Follow() => Use(async () =>
+    {
+        var result = await Follower.FollowTextAsync(Text!);
+        if (result?.IsSuccess == true)
+        {
+            Kind = null;
+            await OnFollowed.InvokeAsync();
+        }
+
+        return result?.Message;
+    });
+
+    private Task LoadCharacter() => Use(async () =>
+    {
+        var result = await Importer.ImportCharacterAsync(Text!);
+        if (result is { IsSuccess: true, Character: { } snapshot })
+        {
+            await Tracker.ApplySnapshotAsync(Tracker.Current?.Id, snapshot);
+        }
+
+        return result.Message;
+    });
+
+    private async Task Use(Func<Task<string?>> action)
+    {
+        IsBusy = true;
+        handled = Text;
+        await RunAsync(async () => Message = await action());
+        IsBusy = false;
+    }
+
+    private void Dismiss()
+    {
+        handled = Text;
+        Kind = null;
+    }
+
+}

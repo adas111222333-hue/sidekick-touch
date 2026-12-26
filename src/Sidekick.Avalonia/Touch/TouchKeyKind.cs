@@ -31,6 +31,11 @@ public enum TouchKeyKind
     Clear,
 
     /// <summary>
+    /// Types what was copied last.
+    /// </summary>
+    Paste,
+
+    /// <summary>
     /// Switches between the letters and the number pad.
     /// </summary>
     Switch,

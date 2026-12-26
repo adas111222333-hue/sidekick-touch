@@ -1,0 +1,59 @@
+@if (Passives.Count > 0)
+{
+    <div>
+        <div class="font-caps text-white mb-1">@Title</div>
+        <div class="space-y-1">
+            @foreach (var (passive, index) in Passives.Take(12).Select((x, i) => (x, i)))
+            {
+                <div class="flex items-center gap-2 rounded-lg bg-stone-800 pl-2">
+                    <button type="button" class="grow min-w-0 text-left py-2" @onclick="() => OnSelect.InvokeAsync(passive.Node.Id)">
+                        <div class="flex items-center gap-2">
+                            <span class="text-amber-300 text-sm w-4 text-right">@(index + 1)</span>
+                            <span class="truncate @(passive.Node.Kind is PassiveKind.Notable or PassiveKind.Keystone or PassiveKind.AscendancyNotable ? "text-white font-medium" : "text-stone-300")">
+                                @(passive.Node.Kind == PassiveKind.Attribute && (passive.Passive.Attribute ?? BestPick) is { } pick ? $"{passive.Node.Name}: {pick}" : passive.Node.Name)
+                            </span>
+                            <SetChip Sets="GetSets(passive.Passive.WeaponSet)"/>
+                        </div>
+                        <div class="text-xs text-stone-400 truncate pl-6">@(passive.Goal is { } goal && goal.Id != passive.Node.Id ? $"on the way to {goal.Name}" : string.Join(", ", passive.Node.Stats))</div>
+                    </button>
+                    <button type="button" class="size-11 shrink-0 flex items-center justify-center text-stone-400" @onclick="() => OnTake.InvokeAsync(Passives.Take(index + 1).ToList())">
+                        <Icon Svg="Lucide.Check"/>
+                    </button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+
+    [Parameter]
+    public required string Title { get; set; }
+
+    [Parameter]
+    public required IReadOnlyList<PassiveAdvice> Passives { get; set; }
+
+    /// <summary>
+    /// The attribute to pick where the guide doesn't say one.
+    /// </summary>
+    [Parameter]
+    public GameAttribute? BestPick { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnSelect { get; set; }
+
+    /// <summary>
+    /// Called with the ticked passive and all before it, since those are on the way to it.
+    /// </summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<PassiveAdvice>> OnTake { get; set; }
+
+    private static WeaponSets GetSets(int weaponSet) => weaponSet switch
+    {
+        1 => WeaponSets.Set1,
+        2 => WeaponSets.Set2,
+        3 => WeaponSets.Set3,
+        _ => WeaponSets.None,
+    };
+
+}

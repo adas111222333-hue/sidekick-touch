@@ -21,6 +21,11 @@ public static class TouchKeyboardLayout
     public const ushort SelectAllCode = 30;
 
     /// <summary>
+    /// The Linux key code of V, which pastes together with Ctrl.
+    /// </summary>
+    public const ushort PasteCode = 47;
+
+    /// <summary>
     /// The Linux key code of Backspace.
     /// </summary>
     public const ushort BackspaceCode = 14;
@@ -49,7 +54,7 @@ public static class TouchKeyboardLayout
         ],
         [
             new(TouchKeyKind.Action, "Esc", 1, Width: 1.5), new(TouchKeyKind.Switch, "123", Width: 1.75),
-            new(TouchKeyKind.Character, " ", 57, Width: 6.25),
+            new(TouchKeyKind.Character, " ", 57, Width: 4.5), new(TouchKeyKind.Paste, "Paste", Width: 1.75),
             new(TouchKeyKind.Action, "←", 105), new(TouchKeyKind.Action, "↑", 103), new(TouchKeyKind.Action, "↓", 108), new(TouchKeyKind.Action, "→", 106),
             new(TouchKeyKind.Close, "Hide", Width: 1.5),
         ],

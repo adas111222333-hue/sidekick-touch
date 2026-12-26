@@ -1,0 +1,48 @@
+<BuildCard Title="Spirit" Icon="Lucide.Flame">
+    <Right>
+        <span class="text-sm @(Spirit.Missing > 0 ? "text-red-400" : "text-stone-300")">@Spirit.NeededNow of @(Spirit.IsEstimate ? "about " : "")@Spirit.Available</span>
+    </Right>
+    <ChildContent>
+        <div class="h-3 rounded-full bg-stone-800 overflow-hidden flex">
+            @foreach (var use in Spirit.Uses.Where(x => x.CanUse && x.Spirit > 0))
+            {
+                <div class="h-full border-r border-stone-950 @(use.Fits ? "bg-violet-600" : "bg-red-700")"
+                     title="@use.Name"
+                     style="width: @((100d * use.Spirit / Total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+            }
+        </div>
+        <div class="text-sm text-stone-300 mt-1">@Spirit.Summary</div>
+        @if (Spirit.AvailablePerSet.Distinct().Count() > 1)
+        {
+            <div class="text-sm text-stone-400">@string.Join(", ", Spirit.AvailablePerSet.Select((x, i) => $"set {new string('I', i + 1)} has {x}"))</div>
+        }
+        @if (IsDetailed)
+        {
+            <div class="mt-2 space-y-1 text-sm">
+                @foreach (var use in Spirit.Uses)
+                {
+                    <div class="flex gap-2 @(use.CanUse ? "" : "opacity-50")">
+                        <span class="grow truncate">@use.Name</span>
+                        <span class="text-stone-400">@(use.CanUse ? use.Fits ? "fits" : "too much" : $"from level {use.FromLevel}")</span>
+                        <span class="text-right">@use.Spirit@(use.IsPerMinion ? " each" : "")</span>
+                    </div>
+                }
+                <div class="border-t border-stone-700 pt-1 text-stone-400">
+                    @string.Join(", ", Spirit.Sources.Select(x => $"{x.Amount} from {x.Name}"))
+                </div>
+            </div>
+        }
+    </ChildContent>
+</BuildCard>
+
+@code {
+
+    [Parameter]
+    public required SpiritAdvice Spirit { get; set; }
+
+    [Parameter]
+    public bool IsDetailed { get; set; }
+
+    private int Total => Math.Max(1, Math.Max(Spirit.Available, Spirit.Uses.Where(x => x.CanUse).Sum(x => x.Spirit)));
+
+}

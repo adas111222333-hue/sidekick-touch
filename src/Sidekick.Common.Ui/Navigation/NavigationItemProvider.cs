@@ -22,6 +22,8 @@ public class NavigationItemProvider(
 
         result.Add(new NavigationItem(Lucide.Sword, resources.Items, "/item"));
 
+        result.Add(new NavigationItem(Lucide.Route, "Build", "/build"));
+
         if (configuration.Value.ApplicationType.SupportsAuthentication())
         {
             result.Add(new NavigationItem(Lucide.PiggyBank, resources.Wealth, "/wealth"));

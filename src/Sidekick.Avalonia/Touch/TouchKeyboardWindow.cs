@@ -185,6 +185,11 @@ public class TouchKeyboardWindow : FloatingWindow
                 Type(TouchKeyboardLayout.SelectAllCode, TouchKeyboardLayout.ControlCode);
                 Type(TouchKeyboardLayout.BackspaceCode);
                 break;
+            case TouchKeyKind.Paste when typeOnPage(new TouchInput("Paste")):
+                break;
+            case TouchKeyKind.Paste:
+                Type(TouchKeyboardLayout.PasteCode, TouchKeyboardLayout.ControlCode);
+                break;
             case TouchKeyKind.Character or TouchKeyKind.Action when typeOnPage(GetInput(key)):
                 StartRepeating(finger, GetInput(key)!);
                 face.IsShiftOn = face.IsShiftLocked;

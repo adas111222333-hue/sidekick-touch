@@ -1,0 +1,29 @@
+# Notices of the build helper
+
+`Sidekick.Builds` holds data that comes from other projects. How it is made is described in [.touch/build-data](../../.touch/build-data/README.md).
+
+## Path of Building for PoE 2
+
+Gems, passives, items and areas in `Resources` are made from the data of [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). The addresses for shared builds (pobb.in and others) are the ones it uses too.
+
+> Copyright (c) 2016 David Gowor
+
+## RePoE for PoE 2
+
+Names of runes, a few gems, and the names of classes and item classes in other languages are from [repoe-fork/poe2](https://github.com/repoe-fork/poe2). Its license file names no copyright holder.
+
+## MIT license
+
+Both are under this license:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Thanks
+
+How Mobalytics pages and `.build` files are made up was learned from [guide2pob](https://github.com/maxrenke/guide2pob), [Poe2-Build-Overlay](https://github.com/AlexOnGidhup/Poe2-Build-Overlay) and [poe2-build-overlay](https://github.com/Inlandhysteria/poe2-build-overlay). No code of them is used.
+
+The names, numbers and texts of the game belong to Grinding Gear Games. This project is not affiliated with or endorsed by Grinding Gear Games, Mobalytics or the projects above.

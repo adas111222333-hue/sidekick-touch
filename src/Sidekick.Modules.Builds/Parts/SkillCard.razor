@@ -1,0 +1,66 @@
+<div class="rounded-lg bg-stone-800 p-3 @(Advice.State == AdviceState.Later ? "opacity-60" : "")">
+    <div class="flex items-center gap-2 flex-wrap">
+        <span class="font-medium text-white text-lg">@Advice.Skill.Name</span>
+        <SetChip Sets="Advice.Skill.WeaponSets"/>
+        @if (Advice.Spirit > 0)
+        {
+            <span class="px-2 py-0.5 rounded text-xs bg-violet-900 text-violet-100">@Advice.Spirit spirit</span>
+        }
+        <span class="grow"></span>
+        @switch (Advice.State)
+        {
+            case AdviceState.Done:
+                <span class="text-sm text-emerald-400">You have it</span> break;
+            case AdviceState.Next:
+                <span class="text-sm text-amber-300">Cut it now</span> break;
+            case AdviceState.Later:
+                <span class="text-sm text-stone-400">From level @Advice.FromLevel</span> break;
+        }
+    </div>
+
+    <div class="text-sm text-stone-400">
+        @string.Join(" · ", Facts)
+    </div>
+
+    @if (Advice.Supports.Count > 0)
+    {
+        <div class="flex flex-wrap gap-1.5 mt-2">
+            @foreach (var support in Advice.Supports)
+            {
+                <span class="px-2.5 py-1 rounded-full text-sm border @(support.State switch
+                {
+                    AdviceState.Done => "bg-emerald-950 border-emerald-700 text-emerald-100",
+                    AdviceState.Later => "border-stone-600 text-stone-400",
+                    _ => "bg-cyan-950 border-cyan-700 text-cyan-100",
+                })" title="@support.Support.Note">@support.Support.Name@(support.State == AdviceState.Later ? $" ({support.FromLevel})" : "")</span>
+            }
+        </div>
+    }
+
+    @if (Advice.Warning != null)
+    {
+        <div class="mt-2 text-sm text-amber-300">@Advice.Warning</div>
+    }
+    @if (!string.IsNullOrWhiteSpace(Advice.Skill.Note))
+    {
+        <div class="mt-2 text-sm text-stone-300 whitespace-pre-line">@Advice.Skill.Note</div>
+    }
+</div>
+
+@code {
+
+    [Parameter]
+    public required SkillAdvice Advice { get; set; }
+
+    private IEnumerable<string> Facts
+    {
+        get
+        {
+            if (Advice.GemLevel is { } level) yield return $"Yours is level {level}";
+            if (Advice.UsableGemLevel > 0) yield return $"You can use a level {Advice.UsableGemLevel} gem";
+            if (Advice.NextGemLevelAt is { } next) yield return $"next gem level at {next}";
+            if (!Advice.Requirement.IsZero) yield return $"needs {Advice.Requirement}";
+        }
+    }
+
+}

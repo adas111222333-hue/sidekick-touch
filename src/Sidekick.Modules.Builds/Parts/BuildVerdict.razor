@@ -1,0 +1,69 @@
+@inherits BuildComponent
+
+@if (Verdict is { } verdict && verdict.Kind != VerdictKind.NotAnItem)
+{
+    <div class="mb-5 rounded-lg border p-2 @BuildStyles.GetVerdict(verdict.Kind)">
+        <div class="flex items-center gap-2">
+            <Icon Svg="@(verdict.Kind is VerdictKind.Perfect or VerdictKind.Good ? Lucide.ThumbsUp : verdict.Kind == VerdictKind.Usable ? Lucide.CircleQuestionMark : Lucide.ThumbsDown)"/>
+            <span class="grow font-medium">@verdict.Summary</span>
+            @if (verdict.Best is { } best && !IsWorn)
+            {
+                <button type="button" class="h-11 px-3 shrink-0 rounded-md bg-stone-950/50" @onclick="() => Wear(best.Slot)">I wear this</button>
+            }
+            else if (IsWorn)
+            {
+                <span class="text-sm">Saved as worn</span>
+            }
+        </div>
+        @if (verdict.Best is { } slot)
+        {
+            <div class="flex flex-wrap items-center gap-1 mt-1 text-xs">
+                <SetChip Sets="slot.Slot.GetWeaponSet()"/>
+                @foreach (var stat in slot.Stats)
+                {
+                    <span class="px-2 py-0.5 rounded @(stat.IsMatch ? "bg-emerald-900 text-emerald-100" : "bg-stone-950/60 text-stone-400 line-through")">@BuildStyles.GetStatName(stat.Wanted.Text)</span>
+                }
+            </div>
+            @if (slot.Equipped is { } worn && slot.Differences.Count > 0)
+            {
+                <div class="text-sm mt-1">@(slot.IsUpgrade == true ? "Better" : slot.IsUpgrade == false ? "Not better" : "Similar") than @worn.Name: @string.Join(", ", slot.Differences)</div>
+            }
+        }
+        @foreach (var problem in verdict.Problems)
+        {
+            <div class="text-sm mt-1 text-amber-300">@problem</div>
+        }
+        @if (verdict.KeepForLater != null)
+        {
+            <div class="text-sm mt-1">@verdict.KeepForLater</div>
+        }
+    </div>
+}
+
+@code {
+
+    [Parameter]
+    public string? ItemText { get; set; }
+
+    private ItemVerdict? Verdict { get; set; }
+
+    private bool IsWorn { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        IsWorn = false;
+        Verdict = Session.Evaluate(ItemText);
+        base.OnParametersSet();
+    }
+
+    protected override void OnChanged()
+    {
+        if (!IsWorn)
+        {
+            Verdict = Session.Evaluate(ItemText);
+        }
+    }
+
+    private Task Wear(GearSlot slot) => RunAsync(async () => IsWorn = await Session.EquipAsync(ItemText ?? string.Empty, slot) != null);
+
+}

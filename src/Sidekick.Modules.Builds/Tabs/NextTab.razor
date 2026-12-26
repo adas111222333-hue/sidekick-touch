@@ -1,0 +1,146 @@
+@inherits BuildComponent
+
+<div class="grid grid-cols-3 gap-3">
+    <div class="col-span-2 space-y-2">
+        @if (IsStartingLate)
+        {
+            <div class="flex items-center gap-3 rounded-lg border border-violet-600 bg-violet-950 p-3 text-sm">
+                <span class="grow">Already playing this build? The game doesn't tell me which gems you have, so tick them off once.</span>
+                <ButtonPrimary Class="shrink-0 whitespace-nowrap" Disabled="IsTicking" OnClick="TickGems">I have these gems</ButtonPrimary>
+            </div>
+        }
+        @foreach (var step in Shown)
+        {
+            <StepRow @key="step.Id" Step="step" OnTick="Tick" OnOpen="@(x => OnOpen.InvokeAsync(BuildStyles.GetTab(x.Kind)))"/>
+        }
+
+        @if (Advice.NextSteps.Count == 0)
+        {
+            <div class="rounded-lg bg-stone-800 p-4">All done for now. Keep playing, the next step shows up as you level.</div>
+        }
+
+        @if (Advice.AllSteps.Count > Advice.NextSteps.Count)
+        {
+            <button type="button" class="w-full h-11 rounded-md bg-stone-800 text-stone-300" @onclick="() => IsAllShown = !IsAllShown">
+                @(IsAllShown ? "Show less" : $"Show all {Advice.AllSteps.Count} steps")
+            </button>
+        }
+    </div>
+
+    <div class="space-y-3">
+        <SpiritCard Spirit="Advice.Spirit"/>
+
+        <BuildCard Title="Passive points" Icon="Lucide.Sparkles">
+            <div class="grid grid-cols-3 gap-2 text-center">
+                <div><div class="text-xl text-white">@Advice.Passives.Free</div><div class="text-xs text-stone-400">to spend</div></div>
+                <div><div class="text-xl text-white">@Advice.Passives.FreeWeaponSet.DefaultIfEmpty(0).Max()</div><div class="text-xs text-stone-400">weapon set</div></div>
+                <div><div class="text-xl text-white">@Advice.Passives.FreeAscendancy</div><div class="text-xs text-stone-400">ascendancy</div></div>
+            </div>
+            @if (!Advice.Passives.IsExact)
+            {
+                <div class="text-xs text-stone-400 mt-1">Worked out from your level. Tick passives in the tree to make it exact.</div>
+            }
+        </BuildCard>
+
+        <BuildCard Title="Resistances" Icon="Lucide.Shield">
+            @if (Advice.Resistances.IsKnown)
+            {
+                <div class="grid grid-cols-4 gap-1 text-center">
+                    @foreach (var (name, value, color) in Resistances)
+                    {
+                        <div><div class="text-lg @color">@value%</div><div class="text-xs text-stone-400">@name</div></div>
+                    }
+                </div>
+            }
+            <div class="text-sm text-stone-300">@Advice.Resistances.Summary</div>
+        </BuildCard>
+
+        @if (Advice.NextStageChange is { IsEmpty: false } change)
+        {
+            <BuildCard Title="@($"Then: {change.To.Name}")" Icon="Lucide.Flag">
+                <div class="text-sm text-stone-300 space-y-1">
+                    <div class="text-stone-400">@change.To.LevelText</div>
+                    @if (change.NewSkills.Count > 0)
+                    {
+                        <div>New gems: @string.Join(", ", change.NewSkills.Select(x => x.Name))</div>
+                    }
+                    @if (change.DroppedSkills.Count > 0)
+                    {
+                        <div>Drop: @string.Join(", ", change.DroppedSkills.Select(x => x.Name))</div>
+                    }
+                    @if (change.RefundedPassives.Count > 0)
+                    {
+                        <div>Refund @change.RefundedPassives.Count passives, take @change.NewPassives.Count new ones</div>
+                    }
+                </div>
+            </BuildCard>
+        }
+
+        @if (Notes.Count > 0)
+        {
+            <BuildCard Title="From the guide" Icon="Lucide.Quote">
+                @foreach (var note in Notes)
+                {
+                    <details class="border-t border-stone-800 first:border-0">
+                        <summary class="py-2 cursor-pointer text-sm">@note.Title</summary>
+                        <div class="text-sm text-stone-300 whitespace-pre-line pb-2">@note.Text</div>
+                    </details>
+                }
+            </BuildCard>
+        }
+    </div>
+</div>
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnOpen { get; set; }
+
+    private bool IsAllShown { get; set; }
+
+    private IReadOnlyList<NextStep> Shown => IsAllShown ? Advice.AllSteps : Advice.NextSteps;
+
+    private List<GuideNote> Notes => [.. Advice.Stage.Notes, .. Advice.Guide.Notes];
+
+    private (string Name, int Value, string Color)[] Resistances =>
+    [
+        ("Fire", Advice.Resistances.Fire, GetColor(Advice.Resistances.Fire, "text-red-400")),
+        ("Cold", Advice.Resistances.Cold, GetColor(Advice.Resistances.Cold, "text-sky-400")),
+        ("Light.", Advice.Resistances.Lightning, GetColor(Advice.Resistances.Lightning, "text-yellow-400")),
+        ("Chaos", Advice.Resistances.Chaos, GetColor(Advice.Resistances.Chaos, "text-fuchsia-400")),
+    ];
+
+    private string GetColor(int value, string color) => value >= Advice.Resistances.Limit ? "text-emerald-400" : color;
+
+    private bool IsTicking { get; set; }
+
+    /// <summary>
+    /// Someone who starts to follow a build in the middle of the campaign has gems that nobody ticked.
+    /// </summary>
+    private bool IsStartingLate => Advice.Character is { Level: > 8, Gems.Count: 0 } && GemSteps.Any();
+
+    private IEnumerable<NextStep> GemSteps => (Session.Advice ?? Advice).AllSteps
+        .Where(x => x is { IsDone: false, CanTick: true, Urgency: StepUrgency.Now, Kind: StepKind.SkillGem or StepKind.SpiritGem or StepKind.SupportGem });
+
+    private async Task TickGems()
+    {
+        // Supports only become steps when their skill is there, and the advice only holds so many at a time.
+        const int Rounds = 5;
+        IsTicking = true;
+        for (var round = 0; round < Rounds && GemSteps.ToList() is { Count: > 0 } steps; round++)
+        {
+            foreach (var step in steps)
+            {
+                await RunAsync(() => Session.TickAsync(step, true));
+            }
+        }
+
+        IsTicking = false;
+    }
+
+    private Task Tick(NextStep step) => RunAsync(() => Session.TickAsync(step, !step.IsDone));
+
+}

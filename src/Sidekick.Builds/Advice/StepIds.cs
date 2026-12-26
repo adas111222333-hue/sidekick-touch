@@ -1,0 +1,37 @@
+namespace Sidekick.Builds.Advice;
+
+/// <summary>
+/// The ids of steps. They are saved when the player ticks a step, so they must not change between versions.
+/// </summary>
+internal static class StepIds
+{
+    /// <summary>Passives to give back.</summary>
+    public const string Refund = "refund";
+
+    /// <summary>A skill gem to cut.</summary>
+    /// <param name="gem">The gem id or name.</param>
+    public static string Gem(string gem) => $"gem:{gem}";
+
+    /// <summary>A better version of a skill gem.</summary>
+    /// <param name="gem">The gem id.</param>
+    /// <param name="level">The gem level.</param>
+    public static string Upgrade(string gem, int level) => $"upgrade:{gem}:{level}";
+
+    /// <summary>A support gem in a skill.</summary>
+    /// <param name="skill">The id or name of the skill.</param>
+    /// <param name="support">The id or name of the support.</param>
+    public static string Support(string skill, string support) => $"support:{skill}:{support}";
+
+    /// <summary>A passive to take.</summary>
+    /// <param name="node">The last passive of the way.</param>
+    /// <param name="weaponSet">The weapon set.</param>
+    public static string Passive(int node, int weaponSet) => $"passive:{weaponSet}:{node}";
+
+    /// <summary>A campaign reward.</summary>
+    /// <param name="reward">The reward id.</param>
+    public static string Reward(string reward) => $"reward:{reward}";
+
+    /// <summary>An ascendancy trial.</summary>
+    /// <param name="step">The number of the trial.</param>
+    public static string Trial(int step) => $"trial:{step}";
+}

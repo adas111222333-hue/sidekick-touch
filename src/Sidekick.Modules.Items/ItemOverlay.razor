@@ -15,6 +15,7 @@
 @using Sidekick.Modules.Items.Valuation
 @using Sidekick.Modules.Items.Wiki
 @using Sidekick.Modules.Items.Trade
+@using Sidekick.Modules.Builds.Parts
 
 <LayoutItem>
     <LeftContent>
@@ -32,6 +33,7 @@
             <CascadingValue Value="Item"
                             IsFixed="true">
                 <AppContainer>
+                    <BuildVerdict ItemText="@ItemText.DecodeBase64Url()"/>
                     <div class="sticky top-0 z-10 pb-1 mb-2 -mt-3 pt-2 bg-stone-900">
                         <TabList @ref="TabList"
                                  OnChange="StateHasChanged">

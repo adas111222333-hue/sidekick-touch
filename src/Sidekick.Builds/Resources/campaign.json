@@ -1,0 +1,239 @@
+{
+  "gameVersion": "1.0",
+  "acts": [
+    { "number": 1, "name": "Act 1", "minLevel": 1, "maxLevel": 15 },
+    { "number": 2, "name": "Act 2", "minLevel": 16, "maxLevel": 32 },
+    { "number": 3, "name": "Act 3", "minLevel": 33, "maxLevel": 45 },
+    { "number": 4, "name": "Act 4", "minLevel": 46, "maxLevel": 53 },
+    { "number": 5, "name": "Act 5", "minLevel": 54, "maxLevel": 60 },
+    { "number": 6, "name": "Act 6", "minLevel": 61, "maxLevel": 64 }
+  ],
+  "resistancePenalties": [
+    { "afterAct": 1, "elementalTotal": -10, "chaosTotal": 0, "text": "Act 1 done: fire, cold and lightning resistance are 10% lower." },
+    { "afterAct": 2, "elementalTotal": -20, "chaosTotal": 0, "text": "Act 2 done: fire, cold and lightning resistance are 20% lower in total." },
+    { "afterAct": 3, "elementalTotal": -30, "chaosTotal": 0, "text": "Act 3 done: fire, cold and lightning resistance are 30% lower in total." },
+    { "afterAct": 4, "elementalTotal": -40, "chaosTotal": 0, "text": "Act 4 done: fire, cold and lightning resistance are 40% lower in total." },
+    { "afterAct": 5, "elementalTotal": -50, "chaosTotal": 0, "text": "Act 5 done: fire, cold and lightning resistance are 50% lower in total." },
+    { "afterAct": 6, "elementalTotal": -60, "chaosTotal": 0, "text": "Campaign done: fire, cold and lightning resistance are 60% lower in total." }
+  ],
+  "trials": [
+    {
+      "id": "trial-1", "step": 1, "name": "Trial of the Sekhemas", "act": 2, "areaName": "Trial of the Sekhemas",
+      "areaIds": [ "G2_2", "G2_13", "Sanctum_1", "Sanctum_1_Foyer_1", "Sanctum_1_Foyer_2", "Sanctum_1_Foyer_3" ], "level": 22, "points": 2,
+      "task": "Beat Balbala in Traitor's Passage for her Barya, then clear one floor of the trial."
+    },
+    {
+      "id": "trial-2", "step": 2, "name": "Trial of Chaos", "act": 3, "areaName": "The Temple of Chaos",
+      "areaIds": [ "G3_5", "G3_10_Airlock", "G3_10" ], "level": 38, "points": 2,
+      "task": "Beat Xyclucian in Chimeral Wetlands for the Ultimatum, then clear 4 rounds. Two floors of the Sekhemas (Barya level 45+) work too."
+    },
+    {
+      "id": "trial-3", "step": 3, "name": "Trial of the Sekhemas or Chaos", "act": 0, "areaName": "Endgame",
+      "areaIds": [ "G2_13", "Sanctum_3", "Sanctum_3_Foyer_1", "Sanctum_3_Foyer_2", "Sanctum_3_Foyer_3", "G3_10_Airlock", "G3_10" ], "level": 60, "points": 2,
+      "task": "Clear 3 floors with a Djinn Barya of level 60+, or 10 rounds of Chaos."
+    },
+    {
+      "id": "trial-4", "step": 4, "name": "Trial of the Sekhemas or Chaos", "act": 0, "areaName": "Endgame",
+      "areaIds": [ "G2_13", "Sanctum_4", "Sanctum_4_Foyer_1", "Sanctum_4_Foyer_2", "Sanctum_4_Foyer_3", "G3_10_Airlock", "G3_10" ], "level": 75, "points": 2,
+      "task": "Clear 4 floors and Zarokh with a Barya of level 75+, or bring the three Fates of Chaos to the Trialmaster."
+    }
+  ],
+  "rewards": [
+    {
+      "id": "a1-clearfell", "act": 1, "areaName": "Clearfell", "areaIds": [ "G1_2" ], "areaLevel": 2,
+      "task": "Kill Beira of the Rotten Pack and use the wolf head.", "reward": "+10% cold resistance", "values": { "coldResistance": 10 },
+      "passiveId": "QuestFlagRewardPassiveCroneDropUsed"
+    },
+    {
+      "id": "a1-hunting-grounds", "act": 1, "areaName": "Hunting Grounds", "areaIds": [ "G1_11" ], "areaLevel": 10,
+      "task": "Kill The Crowbell and use the book.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a1-freythorn", "act": 1, "areaName": "Freythorn", "areaIds": [ "G1_12" ], "areaLevel": 11,
+      "task": "Kill The King in the Mists and use the Gembloom Skull.", "reward": "+30 spirit", "values": { "spirit": 30 },
+      "hint": "Finish the rituals in the area to make him appear.", "passiveId": "QuestFlagRewardPassiveSpiritDraught1Used"
+    },
+    {
+      "id": "a1-ogham-farmlands", "act": 1, "areaName": "Ogham Farmlands", "areaIds": [ "G1_13_1" ], "areaLevel": 12,
+      "task": "Find Una's Lute and bring it to Una in town.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a1-ogham-village", "act": 1, "areaName": "Ogham Village", "areaIds": [ "G1_13_2" ], "areaLevel": 13,
+      "task": "Find the smithing tools and bring them to Renly.", "reward": "Salvage bench", "isOptional": true
+    },
+    {
+      "id": "a1-ogham-manor", "act": 1, "areaName": "Ogham Manor", "areaIds": [ "G1_15" ], "areaLevel": 15,
+      "task": "Kill Candlemass, the Living Rite and use the essence.", "reward": "+20 life", "values": { "life": 20 },
+      "passiveId": "QuestFlagRewardPassiveManorGargoyleUsed"
+    },
+    {
+      "id": "a2-keth", "act": 2, "areaName": "Keth", "areaIds": [ "G2_4_1" ], "areaLevel": 21,
+      "task": "Kill Kabala, Constrictor Queen and use the book.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a2-valley-of-the-titans", "act": 2, "areaName": "Valley of the Titans", "areaIds": [ "G2_6", "G2_4_1", "G2_5_2" ], "areaLevel": 21,
+      "task": "Put both clan relics on the altar.", "reward": "Charm slot and a choice",
+      "hint": "One relic drops in Keth, the other one in The Bone Pits.", "canChangeLater": true,
+      "options": [
+        { "text": "+1 charm slot, 30% increased charm charges gained", "values": { "charmSlots": 1 } },
+        { "text": "+1 charm slot, 30% increased charm effect duration", "values": { "charmSlots": 1 } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveMedallion"
+    },
+    {
+      "id": "a2-deshar", "act": 2, "areaName": "Deshar", "areaIds": [ "G2_8", "G2_8a" ], "areaLevel": 28,
+      "task": "Find the Final Letter and bring it to Shambrin.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a2-spires-of-deshar", "act": 2, "areaName": "The Spires of Deshar", "areaIds": [ "G2_9_2" ], "areaLevel": 30,
+      "task": "Touch the shrine of the Sisters of Garukhan.", "reward": "+10% lightning resistance", "values": { "lightningResistance": 10 },
+      "passiveId": "QuestFlagRewardPassiveKinarhaShrineActivated"
+    },
+    {
+      "id": "a3-jungle-ruins", "act": 3, "areaName": "Jungle Ruins", "areaIds": [ "G3_3" ], "areaLevel": 34,
+      "task": "Kill Mighty Silverfist and use the book.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a3-venom-crypts", "act": 3, "areaName": "The Venom Crypts", "areaIds": [ "G3_4" ], "areaLevel": 35,
+      "task": "Bring the snake venom to Servi and drink one draught.", "reward": "A choice of three",
+      "hint": "Most guides say this choice is final.",
+      "options": [
+        { "text": "25% increased stun threshold", "values": { } },
+        { "text": "30% increased elemental ailment threshold", "values": { } },
+        { "text": "25% increased mana regeneration rate", "values": { } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveSnakeLadyPotion_"
+    },
+    {
+      "id": "a3-jiquanis-machinarium", "act": 3, "areaName": "Jiquani's Machinarium", "areaIds": [ "G3_6_1" ], "areaLevel": 37,
+      "task": "Kill Blackjaw, the Remnant and use The Flame Core.", "reward": "+10% fire resistance", "values": { "fireResistance": 10 },
+      "hint": "Small soul cores open the way to him.", "passiveId": "QuestFlagRewardPassiveSoulCoreConsumableUsed"
+    },
+    {
+      "id": "a3-azak-bog", "act": 3, "areaName": "The Azak Bog", "areaIds": [ "G3_7" ], "areaLevel": 40,
+      "task": "Kill Ignagduk, the Bog Witch and use the Gemrot Skull.", "reward": "+30 spirit", "values": { "spirit": 30 },
+      "hint": "The way in is from The Matlan Waterways.", "passiveId": "QuestFlagRewardPassiveSpiritDraught2Used"
+    },
+    {
+      "id": "a3-molten-vault", "act": 3, "areaName": "The Molten Vault", "areaIds": [ "G3_9" ], "areaLevel": 41,
+      "task": "Kill Mektul and bring the hammer to Oswald.", "reward": "Reforging bench", "isOptional": true
+    },
+    {
+      "id": "a3-aggorat", "act": 3, "areaName": "Aggorat", "areaIds": [ "G3_16", "G3_14" ], "areaLevel": 44,
+      "task": "Use a Sacrificial Heart at the blood altar.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 },
+      "hint": "The heart drops from enemies in Utzaal and Aggorat."
+    },
+    {
+      "id": "a4-isle-of-kin", "act": 4, "areaName": "Isle of Kin", "areaIds": [ "G4_1_1" ], "areaLevel": 46,
+      "task": "Kill The Blind Beast and use the Sulphite Potion.", "reward": "+10% lightning resistance", "values": { "lightningResistance": 10 },
+      "isUncertain": true, "hint": "Some lists leave this reward out."
+    },
+    {
+      "id": "a4-eye-of-hinekora", "act": 4, "areaName": "Eye of Hinekora", "areaIds": [ "G4_4_1" ], "areaLevel": 46,
+      "task": "Visit Navali's rest in the Silent Hall.", "reward": "5% increased mana", "values": { "manaPercent": 5 },
+      "passiveId": "QuestFlagRewardPassiveNavaliCorpseActivated"
+    },
+    {
+      "id": "a4-whakapanu-island", "act": 4, "areaName": "Whakapanu Island", "areaIds": [ "G4_3_1" ], "areaLevel": 46,
+      "task": "Kill the Great White One and bring its fin to the Karui boat.", "reward": "A choice of defences",
+      "options": [
+        { "text": "30% increased armour, evasion and energy shield", "values": { } },
+        { "text": "Armour also for elemental damage, deflection, faster energy shield recharge", "values": { } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveAct4Totem"
+    },
+    {
+      "id": "a4-abandoned-prison", "act": 4, "areaName": "Abandoned Prison", "areaIds": [ "G4_5_1" ], "areaLevel": 46,
+      "task": "Find the Goddess of Justice and pick a bonus.", "reward": "Better flasks", "canChangeLater": true,
+      "options": [
+        { "text": "30% increased life recovery from flasks", "values": { } },
+        { "text": "30% increased mana recovery from flasks", "values": { } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveJusticeScaleActive"
+    },
+    {
+      "id": "a4-journeys-end", "act": 4, "areaName": "Journey's End", "areaIds": [ "G4_2_2" ], "areaLevel": 47,
+      "task": "Beat Omniphobia in the Dark Mists and use the tome.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a4-test-of-tawhoa", "act": 4, "areaName": "Halls of the Dead", "areaIds": [ "G4_4_2" ], "areaLevel": 47,
+      "task": "Finish Tawhoa's test and pick a tattoo.", "reward": "Lightning resistance or dexterity",
+      "options": [
+        { "text": "+5 dexterity", "values": { "dexterity": 5 } },
+        { "text": "+5% lightning resistance", "values": { "lightningResistance": 5 } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveTattoo1_"
+    },
+    {
+      "id": "a4-test-of-tasalio", "act": 4, "areaName": "Halls of the Dead", "areaIds": [ "G4_4_2" ], "areaLevel": 47,
+      "task": "Finish Tasalio's test and pick a tattoo.", "reward": "Cold resistance or intelligence",
+      "options": [
+        { "text": "+5 intelligence", "values": { "intelligence": 5 } },
+        { "text": "+5% cold resistance", "values": { "coldResistance": 5 } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveTattoo2"
+    },
+    {
+      "id": "a4-test-of-ngamahu", "act": 4, "areaName": "Halls of the Dead", "areaIds": [ "G4_4_2" ], "areaLevel": 47,
+      "task": "Finish Ngamahu's test and pick a tattoo.", "reward": "Fire resistance or strength",
+      "options": [
+        { "text": "+5 strength", "values": { "strength": 5 } },
+        { "text": "+5% fire resistance", "values": { "fireResistance": 5 } }
+      ],
+      "passiveId": "QuestFlagRewardPassiveTattoo3"
+    },
+    {
+      "id": "a4-yama", "act": 4, "areaName": "Halls of the Dead", "areaIds": [ "G4_4_2", "G4_4_3" ], "areaLevel": 47,
+      "task": "Kill Yama the White and bring the Silver Coin to Navali.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a5-cisterns", "act": 5, "areaName": "The Cisterns", "areaIds": [ "G5_3_1" ], "areaLevel": 55,
+      "task": "Clear the roach nests at the waterwheel, then see Elwynian.", "reward": "5% increased life", "values": { "lifePercent": 5 },
+      "hint": "Use the Mysterious Vial you get for it.", "passiveId": "QuestFlagRewardPassiveWaterWheelVial-TitansHeadUsed"
+    },
+    {
+      "id": "a5-grand-arena", "act": 5, "areaName": "The Grand Arena", "areaIds": [ "G5_6", "G5_5" ], "areaLevel": 56,
+      "task": "Kill Thrax and bring Veronica back to town.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 },
+      "hint": "Cedrus in the Plaza of Patrons starts it."
+    },
+    {
+      "id": "a5-blighted-crypt", "act": 5, "areaName": "Blighted Crypt", "areaIds": [ "G5_8_2", "G5_8_1" ], "areaLevel": 58,
+      "task": "Kill the Blighted Revulsion and use the Gemcrust Skull.", "reward": "+40 spirit", "values": { "spirit": 40 },
+      "hint": "The way in is from The Hallowed Tombs.", "passiveId": "QuestFlagRewardPassiveGemcrustSkullUsed"
+    },
+    {
+      "id": "a5-den-of-pleasure", "act": 5, "areaName": "Den of Pleasure", "areaIds": [ "G5_4" ], "areaLevel": 59,
+      "task": "Kill Armando, the Showman and use the book.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 },
+      "hint": "The way in is from Fallen Estates or The Undercroft."
+    },
+    {
+      "id": "a6-orianas-dream", "act": 6, "areaName": "Oriana's Dream", "areaIds": [ "G6_5" ], "areaLevel": 63,
+      "task": "Kill Oriana and use the book.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 }
+    },
+    {
+      "id": "a6-campaign-end", "act": 6, "areaName": "Nexus of Nightmare", "areaIds": [ "G6_6_2", "G_Endgame_Town" ], "areaLevel": 64,
+      "task": "Finish the campaign, then talk to Doryani.", "reward": "2 weapon set points", "values": { "weaponSetPoints": 2 },
+      "isUncertain": true, "hint": "Lists differ: from The Beast itself, or from Doryani in The Ziggurat Refuge."
+    },
+    {
+      "id": "e-uhtred", "act": 0, "areaName": "Expedition", "areaIds": [ "ExpeditionSubArea_UhtredBoss" ], "areaLevel": 65,
+      "task": "Get Uhtred's Boon from the expedition.", "reward": "+10 spirit", "values": { "spirit": 10 },
+      "passiveId": "QuestFlagRewardPassiveLogbookQuestRune3Used"
+    },
+    {
+      "id": "e-vorana", "act": 0, "areaName": "Expedition", "areaIds": [ "ExpeditionSubArea_VoranaBoss" ], "areaLevel": 65,
+      "task": "Get Vorana's Boon from the expedition.", "reward": "+5% elemental resistances", "values": { "fireResistance": 5, "coldResistance": 5, "lightningResistance": 5 },
+      "passiveId": "QuestFlagRewardPassiveLogbookQuestRune2Used_"
+    },
+    {
+      "id": "e-medved", "act": 0, "areaName": "Expedition", "areaIds": [ "ExpeditionSubArea_MedvedBoss" ], "areaLevel": 65,
+      "task": "Get Medved's Boon from the expedition.", "reward": "5% increased life and mana", "values": { "lifePercent": 5, "manaPercent": 5 },
+      "passiveId": "QuestFlagRewardPassiveLogbookQuestRune4Used__"
+    },
+    {
+      "id": "e-olroth", "act": 0, "areaName": "Expedition", "areaIds": [ "ExpeditionSubArea_OlrothBoss" ], "areaLevel": 65,
+      "task": "Get Olroth's Boon from the expedition.", "reward": "1 weapon set point", "values": { "weaponSetPoints": 1 },
+      "isUncertain": true, "hint": "Found in only one list."
+    }
+  ]
+}

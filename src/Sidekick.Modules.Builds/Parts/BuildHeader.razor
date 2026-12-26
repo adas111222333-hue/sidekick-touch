@@ -1,0 +1,54 @@
+@inherits BuildComponent
+
+<div class="flex items-center gap-3 px-3 pt-2">
+    <div class="min-w-0 grow">
+        <div class="truncate text-lg font-caps text-white">@Advice!.Guide.Name</div>
+        <div class="truncate text-sm text-stone-400">
+            @string.Join(" · ", new[] { Advice.Guide.Ascendancy ?? Advice.Guide.ClassName, Advice.Guide.Author is { } author ? $"by {author}" : null }.Where(x => x != null))
+        </div>
+    </div>
+
+    <div class="flex items-center rounded-md bg-stone-800">
+        <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" disabled="@(Index <= 0)" @onclick="() => Pin(Index - 1)">
+            <Icon Svg="Lucide.ChevronLeft"/>
+        </button>
+        <button type="button" class="w-44 h-11 px-1 leading-tight" title="Follow my level again" @onclick="() => RunAsync(() => Session.PinStageAsync(null))">
+            <div class="truncate text-sm font-medium text-white">@Advice.Stage.Name</div>
+            <div class="truncate text-xs @(IsPinned ? "text-amber-400" : "text-stone-400")">@(IsPinned ? "Pinned, tap to follow my level" : Advice.Stage.LevelText)</div>
+        </button>
+        <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" disabled="@(Index >= Advice.Guide.Stages.Count - 1)" @onclick="() => Pin(Index + 1)">
+            <Icon Svg="Lucide.ChevronRight"/>
+        </button>
+    </div>
+
+    <div class="flex items-center rounded-md bg-stone-800">
+        <button type="button" class="size-11 flex items-center justify-center" @onclick="() => ChangeLevel(-1)"><Icon Svg="Lucide.Minus"/></button>
+        <div class="min-w-20 text-center leading-tight">
+            <div class="text-sm font-medium text-white">Level @Advice.Character.Level</div>
+            <div class="text-xs text-stone-400 truncate max-w-28">@(Advice.Character.AreaName ?? Advice.Character.Name)</div>
+        </div>
+        <button type="button" class="size-11 flex items-center justify-center" @onclick="() => ChangeLevel(1)"><Icon Svg="Lucide.Plus"/></button>
+    </div>
+</div>
+
+@inject ICharacterTracker Tracker
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    private bool IsPinned => Advice.StageReason == StageReason.Pinned;
+
+    private int Index => Advice.Guide.Stages.ToList().FindIndex(x => x.Id == Advice.Stage.Id);
+
+    private Task Pin(int index) => RunAsync(() => Session.PinStageAsync(Advice.Guide.Stages[index].Id));
+
+    private Task ChangeLevel(int change) => RunAsync(async () =>
+    {
+        // Before the game was started once, there is no character yet that could have a level.
+        var character = Tracker.Current ?? await Tracker.AddAsync("My character", Advice.Guide.ClassName, 1);
+        await Tracker.SetLevelAsync(character.Id, Math.Clamp(character.Level + change, 1, 100));
+    });
+
+}

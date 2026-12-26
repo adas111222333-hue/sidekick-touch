@@ -1,0 +1,265 @@
+@inherits BuildComponent
+
+<div class="grid grid-cols-2 gap-3 pt-1">
+    <div class="space-y-3">
+        <BuildCard Title="Get a build" Icon="Lucide.Download">
+            @if (Follower.CanBrowse)
+            {
+                <ButtonPrimary Class="w-full h-14 text-lg" Disabled="IsBusy" OnClick="() => Import(Follower.BrowseAsync)"><Icon Svg="Lucide.Globe"/> Find a build on Mobalytics</ButtonPrimary>
+                <div class="text-sm text-stone-400 mt-1 mb-3">Open any PoE 2 build there and tap "Follow this build".</div>
+            }
+
+            <div class="text-sm mb-1">Or paste a link, a Path of Building code or a pobb.in link:</div>
+            <div class="flex gap-2">
+                <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="https://mobalytics.gg/poe-2/builds/..." @bind="Text" @bind:event="oninput"/>
+                <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(Text))" OnClick="() => Import(() => Follower.FollowTextAsync(Text!))">Follow</ButtonPrimary>
+            </div>
+
+            <label class="mt-3 flex items-center justify-center gap-2 h-11 rounded-md bg-stone-800 cursor-pointer">
+                <Icon Svg="Lucide.FolderOpen"/> Open a downloaded build file
+                <InputFile class="hidden" multiple accept=".build,.zip,.json,.txt,.html" OnChange="ImportFiles"/>
+            </label>
+
+            @if (IsBusy)
+            {
+                <div class="mt-3 text-violet-300">Reading the build...</div>
+            }
+            else if (Message != null)
+            {
+                <div class="mt-3 @(IsProblem ? "text-amber-300" : "text-emerald-300")">@Message</div>
+            }
+        </BuildCard>
+
+        <BuildCard Title="My builds" Icon="Lucide.BookOpen">
+            @if (Library.Guides.Count == 0)
+            {
+                <div class="text-sm text-stone-400">None yet.</div>
+            }
+            <div class="space-y-2">
+                @foreach (var guide in Library.Guides.OrderByDescending(x => x.ImportedAt))
+                {
+                    var isFollowed = guide.Id == Session.Guide?.Id;
+                    <div class="flex items-center gap-2 rounded-lg bg-stone-800 p-2 @(isFollowed ? "border border-violet-500" : "")">
+                        <div class="grow min-w-0">
+                            <div class="truncate text-white">@guide.Name</div>
+                            <div class="truncate text-xs text-stone-400">@string.Join(" · ", new[] { guide.Ascendancy ?? guide.ClassName, $"{guide.Stages.Count} {(guide.Stages.Count == 1 ? "stage" : "stages")}", guide.Author }.Where(x => x != null))</div>
+                        </div>
+                        @if (isFollowed)
+                        {
+                            <span class="text-sm text-violet-300 px-2">Following</span>
+                        }
+                        else
+                        {
+                            <ButtonPrimary OnClick="() => Follow(guide)">Follow</ButtonPrimary>
+                        }
+                        <button type="button" class="size-11 flex items-center justify-center text-stone-400" title="Delete" @onclick="() => Delete(guide)"><Icon Svg="Lucide.Trash"/></button>
+                    </div>
+                }
+            </div>
+            @if (Session.Guide is { Warnings.Count: > 0 } current)
+            {
+                <details class="mt-2 text-sm text-stone-400">
+                    <summary class="cursor-pointer py-1">@current.Warnings.Count things in this guide could not be read</summary>
+                    @foreach (var warning in current.Warnings)
+                    {
+                        <div>@warning</div>
+                    }
+                </details>
+            }
+        </BuildCard>
+    </div>
+
+    <div class="space-y-3">
+        <BuildCard Title="My character" Icon="Lucide.User">
+            @if (Tracker.Characters.Count > 0)
+            {
+                <div class="space-y-1">
+                    @foreach (var character in Tracker.Characters.OrderByDescending(x => x.LastSeen).Take(6))
+                    {
+                        var isCurrent = character.Id == Tracker.Current?.Id;
+                        <button type="button" class="w-full flex items-center gap-2 rounded-lg p-2 min-h-11 text-left @(isCurrent ? "bg-violet-950 border border-violet-600" : "bg-stone-800")" @onclick="() => RunAsync(() => Tracker.SelectAsync(character.Id))">
+                            <span class="grow truncate text-white">@character.Name</span>
+                            <span class="text-sm text-stone-400">@character.Summary</span>
+                        </button>
+                    }
+                </div>
+            }
+            <div class="text-sm text-stone-400 mt-2">@(Tracker.Status.Message ?? "Level and zone come from the game by themselves while you play.")</div>
+
+            <details class="mt-2">
+                <summary class="cursor-pointer py-2">Load my gems, gear and passives</summary>
+                <div class="text-sm text-stone-300 mb-2">
+                    The game only lets approved apps read your account, so this takes one step from you: open your character on poe.ninja,
+                    copy its Path of Building code, and paste it here. Or just use "Read my gear" in the Gear tab.
+                </div>
+                <div class="flex gap-2">
+                    <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="Path of Building code or pobb.in link" @bind="CharacterText" @bind:event="oninput"/>
+                    <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(CharacterText))" OnClick="ImportCharacter">Load</ButtonPrimary>
+                </div>
+                @if (CharacterMessage != null)
+                {
+                    <div class="mt-2 text-sm text-amber-300">@CharacterMessage</div>
+                }
+            </details>
+
+            @if (!Tracker.Status.IsRunning)
+            {
+                <details class="mt-1">
+                    <summary class="cursor-pointer py-2">The game's log wasn't found</summary>
+                    <div class="text-sm text-stone-300 mb-2">Paste the path of Client.txt, it is in the "logs" folder of the game:</div>
+                    <div class="flex gap-2">
+                        <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" @bind="LogPath" @bind:event="oninput"/>
+                        <ButtonPrimary OnClick="() => RunAsync(async () => await Tracker.SetLogPathAsync(LogPath))">Use it</ButtonPrimary>
+                    </div>
+                </details>
+            }
+        </BuildCard>
+
+        <BuildCard Title="Inside the game" Icon="Lucide.Gamepad2">
+            <div class="text-sm text-stone-300">
+                PoE 2 can mark a build in its own passive tree, gem window and inventory. I put your build there each time you follow one.
+                In the game, open the passive tree and pick it in the list at the top left, one entry for each stage.
+            </div>
+            @if (PlannerMessage != null)
+            {
+                <div class="text-sm text-emerald-300 mt-2">@PlannerMessage</div>
+            }
+            <div class="flex gap-2 mt-2">
+                <ButtonSecondary Disabled="Session.Guide == null" OnClick="() => WritePlanner(Session.Guide!)">Put it there again</ButtonSecondary>
+                <ButtonSecondary OnClick="RemovePlanner">Remove mine</ButtonSecondary>
+            </div>
+        </BuildCard>
+    </div>
+</div>
+
+@inject IBuildLibrary Library
+@inject IGuideImporter Importer
+@inject ICharacterTracker Tracker
+@inject IGamePlanner Planner
+@inject GuideFollower Follower
+
+@code {
+
+    private const long MaximumFileSize = 20 * 1024 * 1024;
+
+    [Parameter]
+    public EventCallback OnFollowed { get; set; }
+
+    private string? Text { get; set; }
+
+    private string? CharacterText { get; set; }
+
+    private string? CharacterMessage { get; set; }
+
+    private string? LogPath { get; set; }
+
+    private string? Message { get; set; }
+
+    private string? PlannerMessage { get; set; }
+
+    private bool IsProblem { get; set; }
+
+    private bool IsBusy { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Tracker.StatusChanged += OnStatusChanged;
+        Library.Changed += OnStatusChanged;
+        await base.OnInitializedAsync();
+    }
+
+    private void OnStatusChanged(object? sender, EventArgs e) => InvokeAsync(StateHasChanged);
+
+    private async Task ImportFiles(InputFileChangeEventArgs e) => await Import(async () =>
+    {
+        var folder = Directory.CreateTempSubdirectory("sidekick-build");
+        try
+        {
+            var paths = new List<string>();
+            foreach (var file in e.GetMultipleFiles(40))
+            {
+                var path = Path.Combine(folder.FullName, Path.GetFileName(file.Name));
+                await using (var target = File.Create(path))
+                {
+                    await file.OpenReadStream(MaximumFileSize).CopyToAsync(target);
+                }
+
+                paths.Add(path);
+            }
+
+            return await Follower.FollowFilesAsync(paths);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    });
+
+    private async Task Import(Func<Task<GuideImportResult?>> import)
+    {
+        IsBusy = true;
+        Message = null;
+        GuideImportResult? result = null;
+        await RunAsync(async () => result = await import());
+        IsBusy = false;
+        if (result == null)
+        {
+            return;
+        }
+
+        IsProblem = !result.IsSuccess;
+        Message = result.Message;
+        if (result.IsSuccess)
+        {
+            Text = null;
+            await OnFollowed.InvokeAsync();
+        }
+    }
+
+    private Task Follow(BuildGuide guide) => RunAsync(async () =>
+    {
+        await Follower.FollowAsync(guide);
+        await OnFollowed.InvokeAsync();
+    });
+
+    private Task Delete(BuildGuide guide) => RunAsync(async () =>
+    {
+        if (guide.Id == Session.Guide?.Id)
+        {
+            await Session.FollowAsync((string?)null);
+        }
+
+        await Library.DeleteAsync(guide.Id);
+    });
+
+    private Task WritePlanner(BuildGuide guide) => RunAsync(async () => PlannerMessage = (await Planner.WriteAsync(guide)).Message);
+
+    private Task RemovePlanner() => RunAsync(async () => PlannerMessage = (await Planner.RemoveAsync()).Message);
+
+    private Task ImportCharacter() => RunAsync(async () =>
+    {
+        IsBusy = true;
+        try
+        {
+            var result = await Importer.ImportCharacterAsync(CharacterText!);
+            CharacterMessage = result.Message;
+            if (result is { IsSuccess: true, Character: { } snapshot })
+            {
+                await Tracker.ApplySnapshotAsync(Tracker.Current?.Id, snapshot);
+                CharacterText = null;
+            }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    });
+
+    public override void Dispose()
+    {
+        Tracker.StatusChanged -= OnStatusChanged;
+        Library.Changed -= OnStatusChanged;
+        base.Dispose();
+    }
+
+}

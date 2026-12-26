@@ -5,12 +5,16 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Sidekick.Avalonia.Builds;
 using Sidekick.Avalonia.Controls;
+using Sidekick.Builds;
+using Sidekick.Builds.Models;
 using Sidekick.Common.Cache;
 using Sidekick.Common.Extensions;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Common.Ui.Views;
+using Sidekick.Modules.Builds;
 
 namespace Sidekick.Avalonia.Touch;
 
@@ -19,9 +23,14 @@ namespace Sidekick.Avalonia.Touch;
 /// the second tap isn't a click in the game. Sidekick then moves the real mouse pointer to the item and copies it, like a
 /// hotkey would.
 /// </summary>
-public sealed class TouchController : IDisposable
+public sealed class TouchController : IGearScanner, IDisposable
 {
     private const string ClipboardPlaceholder = "Sidekick Touch is waiting for an item.";
+
+    /// <summary>
+    /// How long to try to bring a window of Sidekick in front of the game.
+    /// </summary>
+    private static readonly TimeSpan OverlayFocusTimeout = TimeSpan.FromSeconds(8);
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(250);
 
@@ -60,6 +69,8 @@ public sealed class TouchController : IDisposable
     private readonly ISettingsService settingsService;
     private readonly IApplicationService applicationService;
     private readonly TouchKeyboard keyboard;
+    private readonly BuildHud buildHud;
+    private readonly IBuildSession buildSession;
     private readonly ILogger<TouchController> logger;
 
     private DispatcherTimer? timer;
@@ -70,6 +81,12 @@ public sealed class TouchController : IDisposable
     private TouchCurtain? curtain;
     private TouchAim? aim;
     private TouchButtonWindow? nextButton;
+    private TouchButtonWindow? buildButton;
+
+    /// <summary>
+    /// Whether the picked items are remembered as worn, instead of looking up their price.
+    /// </summary>
+    private bool isScanning;
     private OverlayWindow? overlay;
 
     private TouchButtonState state = TouchButtonState.Ready;
@@ -112,6 +129,8 @@ public sealed class TouchController : IDisposable
         ISettingsService settingsService,
         IApplicationService applicationService,
         TouchKeyboard keyboard,
+        BuildHud buildHud,
+        IBuildSession buildSession,
         ILogger<TouchController> logger)
     {
         platform = serviceProvider.GetService<ITouchPlatform>();
@@ -123,6 +142,8 @@ public sealed class TouchController : IDisposable
         this.settingsService = settingsService;
         this.applicationService = applicationService;
         this.keyboard = keyboard;
+        this.buildHud = buildHud;
+        this.buildSession = buildSession;
         this.logger = logger;
     }
 
@@ -175,6 +196,7 @@ public sealed class TouchController : IDisposable
 
                 curtain?.Hide();
                 HideSmallButtons();
+                buildHud.Refresh(screen, isPlaying: false);
                 if (!isPlaying)
                 {
                     keyboard.Close();
@@ -199,6 +221,7 @@ public sealed class TouchController : IDisposable
             }
 
             RefreshSmallButtons(screen, button);
+            buildHud.Refresh(screen, processProvider.IsPathOfExileInFocus && state == TouchButtonState.Ready && !IsOverlayVisible && !button.IsTouched && !keyboard.IsOpen);
         }
         catch (Exception e)
         {
@@ -263,6 +286,13 @@ public sealed class TouchController : IDisposable
             nextButton = new TouchButtonWindow(touchPlatform);
             nextButton.ButtonTapped += () => _ = CheckNextAsync();
             nextButton.Dropped += _ => Refresh();
+
+            buildButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Build };
+            buildButton.ButtonTapped += () => OpenFromTouch("/build");
+            buildButton.Dropped += _ => Refresh();
+            buildHud.PageRequested += OpenFromTouch;
+            buildHud.Changed += Refresh;
+            await buildHud.StartAsync(touchPlatform);
 
             keyboardButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Keyboard };
             keyboardButton.ButtonTapped += () => _ = keyboard.ToggleAsync();
@@ -333,6 +363,13 @@ public sealed class TouchController : IDisposable
         }
     }
 
+    /// <inheritdoc/>
+    void IGearScanner.Start() => Dispatcher.UIThread.Post(() =>
+    {
+        isScanning = true;
+        _ = CheckNextAsync();
+    });
+
     /// <param name="isSliding">Whether the finger is already on its way from the button to an item.</param>
     private async Task StartPickingAsync(bool isSliding)
     {
@@ -343,6 +380,7 @@ public sealed class TouchController : IDisposable
 
         if (!await WaitForGameAsync())
         {
+            isScanning = false;
             ShowHint("Tap into Path of Exile first, then try again.");
             return;
         }
@@ -384,7 +422,7 @@ public sealed class TouchController : IDisposable
                 }
             }
 
-            sheet.ShowPicking(area, PickingHint, IsHintAtBottom, GetSlotSize(area));
+            sheet.ShowPicking(area, isScanning ? "Tap each item you wear, one after the other" : PickingHint, IsHintAtBottom, GetSlotSize(area));
             sheet.Raise();
             RaiseControls();
             pickingSince = Stopwatch.GetTimestamp();
@@ -413,6 +451,11 @@ public sealed class TouchController : IDisposable
         {
             state = TouchButtonState.Ready;
             _ = RestoreClipboardAsync();
+            if (isScanning)
+            {
+                isScanning = false;
+                OpenFromTouch("/build/gear");
+            }
         }
 
         if (sheet is { IsVisible: true })
@@ -520,7 +563,13 @@ public sealed class TouchController : IDisposable
                 text = await CopyItemAsync(platform, position);
             }
 
-            if (text != null)
+            if (text != null && isScanning)
+            {
+                var slot = await buildSession.EquipAsync(text);
+                clipboardReady = clipboardProvider.SetText(ClipboardPlaceholder);
+                PickAgain(GetArea(screen), slot is { } worn ? $"Saved: {worn.GetName()}. Tap the next item, or the orange button when done" : "That can't be worn. Tap the next item, or the orange button when done");
+            }
+            else if (text != null)
             {
                 logger.LogInformation("[Touch] Copied an item.");
                 sheet.OpenHole(null);
@@ -558,13 +607,13 @@ public sealed class TouchController : IDisposable
     /// <summary>
     /// After a miss, the player can tap again without going back to the button.
     /// </summary>
-    private void PickAgain(TouchArea screen)
+    private void PickAgain(TouchArea screen, string message = "No item found there, tap it again. Items on the ground don't work.")
     {
         state = TouchButtonState.Picking;
         pickingSince = Stopwatch.GetTimestamp();
         aimTarget = null;
         aimedAt = null;
-        sheet?.ShowPicking(screen, "No item found there, tap it again. Items on the ground don't work.", IsHintAtBottom, GetSlotSize(screen));
+        sheet?.ShowPicking(screen, message, IsHintAtBottom, GetSlotSize(screen));
         _ = FollowAimAsync();
     }
 
@@ -861,16 +910,23 @@ public sealed class TouchController : IDisposable
     {
         try
         {
-            // The window manager ignores the request until it knows the new window.
+            // The window manager ignores the request until it knows the new window, which takes a while on a busy computer. Without the
+            // focus, the window stays behind a game in fullscreen. The game can also take it back once, so one success isn't enough.
             var start = Stopwatch.GetTimestamp();
-            while (window.IsVisible && !processProvider.IsSidekickInFocus && Stopwatch.GetElapsedTime(start) < TimeSpan.FromSeconds(2))
+            var successes = 0;
+            while (window.IsVisible && successes < 3 && Stopwatch.GetElapsedTime(start) is var elapsed && elapsed < OverlayFocusTimeout)
             {
-                if (window.TryGetPlatformHandle() is { } handle)
+                if (processProvider.IsSidekickInFocus)
                 {
+                    successes++;
+                }
+                else if (window.TryGetPlatformHandle() is { } handle)
+                {
+                    successes = 0;
                     platform?.Activate(handle.Handle, handle.HandleDescriptor);
                 }
 
-                await Task.Delay(40);
+                await Task.Delay(elapsed < TimeSpan.FromSeconds(1) ? 40 : 200);
             }
         }
         catch (Exception e)
@@ -926,7 +982,7 @@ public sealed class TouchController : IDisposable
 
         // Together with the smaller buttons below it.
         var prices = GetWindowArea(window);
-        var height = place.Height * 3;
+        var height = place.Height * 4;
         if (place.X >= prices.Right || place.Right <= prices.X || place.Y >= prices.Bottom || place.Y + height <= prices.Y)
         {
             return place;
@@ -950,6 +1006,7 @@ public sealed class TouchController : IDisposable
     {
         button?.Raise();
         nextButton?.Raise();
+        buildButton?.Raise();
         keyboardButton?.Raise();
         keyboard.Raise();
     }
@@ -968,6 +1025,7 @@ public sealed class TouchController : IDisposable
         var isReady = state == TouchButtonState.Ready && !main.IsTouched;
         var index = 0;
         Refresh(nextButton, isReady && IsOverlayVisible);
+        Refresh(buildButton, isReady);
         if (keyboardButton != null)
         {
             keyboardButton.State = keyboard.IsOpen ? TouchButtonState.KeyboardOpen : TouchButtonState.Keyboard;
@@ -996,7 +1054,7 @@ public sealed class TouchController : IDisposable
             var pixels = main.Area.Width * 4 / 5;
             var gap = (int)(SmallButtonGap * screen.Scaling);
             var step = index++ * (pixels + gap);
-            var isBelow = main.Area.Bottom + 2 * (gap + pixels) <= area.Bottom;
+            var isBelow = main.Area.Bottom + 3 * (gap + pixels) <= area.Bottom;
             var y = isBelow ? main.Area.Bottom + gap + step : main.Area.Y - gap - pixels - step;
             var wasVisible = small.IsVisible;
             small.IdleOpacity = opacity;
@@ -1012,7 +1070,7 @@ public sealed class TouchController : IDisposable
 
     private void HideSmallButtons()
     {
-        foreach (var small in new[] { nextButton, keyboardButton })
+        foreach (var small in new[] { nextButton, buildButton, keyboardButton })
         {
             if (small is { IsVisible: true, IsTouched: false })
             {
@@ -1129,6 +1187,8 @@ public sealed class TouchController : IDisposable
                 {
                     keyboard.ReloadPlace();
                 }
+
+                await buildHud.LoadSettingsAsync();
 
                 if (isEnabled)
                 {

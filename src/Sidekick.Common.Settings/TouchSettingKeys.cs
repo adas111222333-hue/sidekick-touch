@@ -58,6 +58,26 @@ public static class TouchSettingKeys
     public const string KeyboardY = "Touch_KeyboardY";
 
     /// <summary>
+    /// Whether the next steps of the followed build are shown above the game.
+    /// </summary>
+    public const string BuildPanel = "Touch_BuildPanel";
+
+    /// <summary>
+    /// Whether only the top of that panel is shown.
+    /// </summary>
+    public const string BuildPanelFolded = "Touch_BuildPanelFolded";
+
+    /// <summary>
+    /// Where that panel is, from 0 (left) to 1 (right) of the space it can move in.
+    /// </summary>
+    public const string BuildPanelX = "Touch_BuildPanelX";
+
+    /// <summary>
+    /// Where the top of that panel is, from 0 (top) to 1 (bottom) of the screen.
+    /// </summary>
+    public const string BuildPanelY = "Touch_BuildPanelY";
+
+    /// <summary>
     /// Gets the default values.
     /// </summary>
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
@@ -72,5 +92,9 @@ public static class TouchSettingKeys
         [KeyboardInGame] = true,
         [KeyboardX] = string.Empty,
         [KeyboardY] = string.Empty,
+        [BuildPanel] = true,
+        [BuildPanelFolded] = false,
+        [BuildPanelX] = "0",
+        [BuildPanelY] = "0.22",
     };
 }

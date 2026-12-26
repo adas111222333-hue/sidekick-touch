@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Sidekick.Avalonia.Builds;
 using Sidekick.Common.Settings;
 using Sidekick.Common.Ui.Touch;
+using Sidekick.Modules.Builds;
 
 namespace Sidekick.Avalonia.Touch;
 
@@ -17,6 +19,9 @@ public static class StartupExtensions
         services.TryAddSingleton<TouchKeyboard>();
         services.TryAddSingleton<ITouchKeyboard>(serviceProvider => serviceProvider.GetRequiredService<TouchKeyboard>());
         services.TryAddSingleton<TouchController>();
+        services.TryAddSingleton<IGearScanner>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
+        services.TryAddSingleton<BuildHud>();
+        services.TryAddSingleton<IGuideBrowser, GuideBrowser>();
         foreach (var (key, value) in TouchSettingKeys.Defaults)
         {
             services.SetSidekickDefaultSetting(key, value);

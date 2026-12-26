@@ -1,0 +1,75 @@
+@page "/build"
+@page "/build/{Tab}"
+@inherits BuildComponent
+
+<LayoutMenu>
+    <ChildContent>
+        <div class="h-full flex flex-col text-stone-200">
+            @if (Advice is { } advice)
+            {
+                <BuildHeader Advice="advice"/>
+            }
+
+            <CopiedBuild OnFollowed="@(() => Open("next"))"/>
+
+            <div class="sticky top-0 z-10 grid grid-cols-6 gap-1 px-3 py-2 bg-stone-900">
+                @foreach (var (id, label, icon) in Tabs)
+                {
+                    <button type="button"
+                            disabled="@(Advice == null && id != "builds")"
+                            @onclick="() => Open(id)"
+                            class="flex items-center justify-center gap-2 h-11 rounded-md font-caps text-base transition-colors disabled:opacity-40 @(id == Current ? "bg-violet-700 text-white" : "bg-stone-800 hover:enabled:bg-stone-700")">
+                        <Icon Svg="icon"/>
+                        <span>@label</span>
+                    </button>
+                }
+            </div>
+
+            <div class="grow px-3 pb-3 min-h-0">
+                @if (Advice is { } current && Current != "builds")
+                {
+                    @switch (Current)
+                    {
+                        case "gems":
+                            <GemsTab Advice="current"/> break;
+                        case "tree":
+                            <TreeTab Advice="current"/> break;
+                        case "gear":
+                            <GearTab Advice="current"/> break;
+                        case "campaign":
+                            <CampaignTab Advice="current"/> break;
+                        default:
+                            <NextTab Advice="current" OnOpen="Open"/> break;
+                    }
+                }
+                else
+                {
+                    <BuildsTab OnFollowed="@(() => Open("next"))"/>
+                }
+            </div>
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private static readonly (string Id, string Label, SvgIcon Icon)[] Tabs =
+    [
+        ("next", "Next", Lucide.ListChecks),
+        ("gems", "Gems", Lucide.Gem),
+        ("tree", "Tree", Lucide.Network),
+        ("gear", "Gear", Lucide.Shirt),
+        ("campaign", "Campaign", Lucide.Map),
+        ("builds", "Builds", Lucide.BookOpen),
+    ];
+
+    [Parameter]
+    public string? Tab { get; set; }
+
+    private string Current => Advice == null ? "builds" : Tabs.Any(x => x.Id == Tab) ? Tab! : "next";
+
+    private void Open(string tab) => NavigationManager.NavigateTo($"/build/{tab}");
+
+}

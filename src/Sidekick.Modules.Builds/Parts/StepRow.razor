@@ -1,0 +1,42 @@
+@{
+    var (icon, color) = BuildStyles.GetStep(Step.Kind);
+}
+
+<div class="flex items-center gap-3 rounded-lg p-2 @(Step.IsDone ? "opacity-50" : Step.Urgency == StepUrgency.Now ? "bg-stone-800 border-l-4 border-violet-500" : "bg-stone-800/60 border-l-4 border-stone-700")">
+    <button type="button" class="flex items-center gap-3 grow min-w-0 text-left" @onclick="() => OnOpen.InvokeAsync(Step)">
+        <span class="size-10 shrink-0 rounded-full flex items-center justify-center @color"><Icon Svg="icon"/></span>
+        <span class="min-w-0 grow">
+            <span class="block font-medium text-white leading-snug @(Step.IsDone ? "line-through" : "")">@Step.Title</span>
+            @if (Step.Detail != null)
+            {
+                <span class="block text-sm text-stone-300 leading-snug">@Step.Detail</span>
+            }
+        </span>
+        @if (Step.When != null)
+        {
+            <span class="shrink-0 text-xs text-stone-400 text-right max-w-28">@Step.When</span>
+        }
+    </button>
+    @if (Step.CanTick)
+    {
+        <button type="button"
+                title="@(Step.IsDone ? "Not done yet" : "Done")"
+                class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(Step.IsDone ? "bg-emerald-700 border-emerald-500" : "border-stone-500 text-stone-500 hover:border-emerald-500")"
+                @onclick="() => OnTick.InvokeAsync(Step)">
+            <Icon Svg="Lucide.Check"/>
+        </button>
+    }
+</div>
+
+@code {
+
+    [Parameter]
+    public required NextStep Step { get; set; }
+
+    [Parameter]
+    public EventCallback<NextStep> OnTick { get; set; }
+
+    [Parameter]
+    public EventCallback<NextStep> OnOpen { get; set; }
+
+}

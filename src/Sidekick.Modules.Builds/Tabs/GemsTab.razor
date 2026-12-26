@@ -1,0 +1,52 @@
+<div class="grid grid-cols-3 gap-3">
+    <div class="col-span-2 space-y-4">
+        @foreach (var group in Advice.Skills.Groups)
+        {
+            <div>
+                <div class="flex items-center gap-2 mb-2">
+                    <span class="font-caps text-lg text-white">@group.Title</span>
+                    @if (group.Weapons != null)
+                    {
+                        <span class="text-sm text-stone-400">@group.Weapons</span>
+                    }
+                </div>
+                <div class="space-y-2">
+                    @foreach (var skill in group.Skills)
+                    {
+                        <SkillCard Advice="skill"/>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+    <div class="space-y-3">
+        <SpiritCard Spirit="Advice.Spirit" IsDetailed="true"/>
+
+        <BuildCard Title="Attributes" Icon="Lucide.Dumbbell">
+            <div class="text-sm space-y-1">
+                @if (Advice.Attributes.Current is { } current)
+                {
+                    <div class="flex justify-between"><span class="text-stone-400">You have@(Advice.Attributes.IsEstimate ? " about" : "")</span><span>@current</span></div>
+                }
+                <div class="flex justify-between"><span class="text-stone-400">Gems need now</span><span>@Show(Advice.Attributes.NeededNow)</span></div>
+                <div class="flex justify-between"><span class="text-stone-400">Soon</span><span>@Show(Advice.Attributes.NeededSoon)</span></div>
+            </div>
+        </BuildCard>
+
+        @if (Advice.Skills.NotNeeded.Count > 0)
+        {
+            <BuildCard Title="Not in this build" Icon="Lucide.Trash">
+                <div class="text-sm text-stone-300">@string.Join(", ", Advice.Skills.NotNeeded)</div>
+            </BuildCard>
+        }
+    </div>
+</div>
+
+@code {
+
+    [Parameter]
+    public required BuildAdvice Advice { get; set; }
+
+    private static string Show(AttributeValues values) => values.IsZero ? "nothing" : values.ToString();
+
+}

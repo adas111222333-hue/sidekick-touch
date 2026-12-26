@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Sidekick.Avalonia.Builds;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Common.Ui.Touch;
@@ -196,7 +197,19 @@ public sealed class TouchKeyboard(
     {
         if (typingPage is not { } page || !IsInFront(page.View))
         {
+            // Pages of others, like in the browser for build guides, get regular keys.
+            if (processProvider.IsSidekickInFocus)
+            {
+                FocusPage();
+            }
+
             return false;
+        }
+
+        if (input is { Action: "Paste" })
+        {
+            _ = PasteAsync(page);
+            return true;
         }
 
         if (input != null)
@@ -207,6 +220,21 @@ public sealed class TouchKeyboard(
 
         FocusPage();
         return false;
+    }
+
+    private async Task PasteAsync(ITouchPage page)
+    {
+        try
+        {
+            if (await serviceProvider.GetRequiredService<IClipboardProvider>().GetText() is { Length: > 0 } text)
+            {
+                page.Type(new TouchInput("text", text.Trim()));
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not paste.");
+        }
     }
 
     /// <summary>
@@ -221,7 +249,7 @@ public sealed class TouchKeyboard(
     /// </summary>
     private void FocusPage()
     {
-        foreach (var owner in GetWindows().Where(owner => owner is OverlayWindow or StandardWindow && owner.IsVisible))
+        foreach (var owner in GetWindows().Where(owner => owner is OverlayWindow or StandardWindow or GuideBrowserWindow && owner.IsVisible))
         {
             if (owner.TryGetPlatformHandle() is { } handle)
             {
@@ -265,8 +293,9 @@ public sealed class TouchKeyboard(
             };
         }
 
-        // At the top when the bottom would cover the field.
-        return field is { } covered && covered.Bottom > place.Y - margin ? place with { Y = area.Y + margin } : place;
+        // At the top when the bottom would cover the field, or wherever it covers less of it on a small screen.
+        var top = place with { Y = area.Y + margin };
+        return field is { } covered && covered.Bottom - place.Y > Math.Max(0, top.Bottom - covered.Y) ? top : place;
     }
 
     /// <summary>

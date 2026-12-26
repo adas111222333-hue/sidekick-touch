@@ -1,0 +1,24 @@
+using Sidekick.Builds.Models;
+
+namespace Sidekick.Builds.Data;
+
+/// <summary>
+/// A base type of an item.
+/// </summary>
+public sealed record BaseItemInfo
+{
+    /// <summary>The name, e.g. "Withered Wand".</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>The item class as in the game's item text, e.g. "Wands".</summary>
+    public string ItemClass { get; init; } = "";
+
+    /// <summary>Character level needed to use it.</summary>
+    public int Level { get; init; }
+
+    /// <summary>Attributes needed to use it.</summary>
+    public AttributeValues Requirements { get; init; }
+
+    /// <summary>Spirit the base gives (sceptres and some others), 0 for most.</summary>
+    public int Spirit { get; init; }
+}
