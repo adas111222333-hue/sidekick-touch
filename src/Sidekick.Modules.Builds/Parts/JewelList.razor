@@ -1,0 +1,45 @@
+@inherits BuildComponent
+
+@* The jewels of the stage. No file or page tells which ones a character has, so the player ticks them. *@
+@if (Jewels.Count > 0)
+{
+    <BuildCard Title="Jewels" Icon="Lucide.Diamond" Class="mt-3">
+        <div class="grid grid-cols-2 gap-2 text-sm">
+            @foreach (var jewel in Jewels)
+            {
+                <div @key="jewel.Id" class="flex min-w-0 items-start gap-3 rounded-lg bg-stone-800 p-2 @(jewel.IsOwned ? "opacity-60" : "")">
+                    <ItemTile UniqueName="@(jewel.IsUnique ? jewel.Name : null)" BaseType="@jewel.BaseType" Rarity="Rare" Fallback="Lucide.Diamond" Class="size-12"/>
+                    <div class="min-w-0 grow leading-snug">
+                        <div class="@(jewel.IsUnique ? "text-orange-400" : "text-yellow-200")">@(jewel.Count > 1 ? $"{jewel.Count}x " : "")@jewel.Name</div>
+                        @if (jewel.Stats.Count > 0)
+                        {
+                            <div class="text-stone-300">@string.Join(", ", jewel.Stats.Select(x => StatName.Get(x.Text)))</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(jewel.Note))
+                        {
+                            <div class="mt-1 whitespace-pre-line text-stone-300">@jewel.Note</div>
+                        }
+                        @if (jewel.NodeId is { } node)
+                        {
+                            <button type="button" class="h-11 text-violet-300" @onclick="@(() => NavigationManager.NavigateTo($"/build/tree/{node}"))">Show its socket</button>
+                        }
+                    </div>
+                    <button type="button" aria-label="@(jewel.IsOwned ? "I don't have it" : "I have it")" class="size-11 shrink-0 rounded-full border-2 flex items-center justify-center @(jewel.IsOwned ? "bg-emerald-700 border-emerald-500 text-white" : "border-stone-500 text-stone-500")" @onclick="() => RunAsync(() => Session.TickAsync(jewel.ToStep(), !jewel.IsOwned))">
+                        <Icon Svg="Lucide.Check"/>
+                    </button>
+                </div>
+            }
+        </div>
+    </BuildCard>
+}
+
+@inject NavigationManager NavigationManager
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    private List<WantedItem> Jewels => Advice.WantedItems.Where(x => x.Kind == WantedKind.Jewel).ToList();
+
+}

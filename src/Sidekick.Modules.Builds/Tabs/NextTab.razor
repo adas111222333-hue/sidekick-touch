@@ -72,24 +72,17 @@
                     {
                         <div>Refund @change.RefundedPassives.Count passives, take @change.NewPassives.Count new ones</div>
                     }
+                    <button type="button" class="h-11 w-full rounded-lg bg-stone-800 text-violet-300" @onclick="@(() => NavigationManager.NavigateTo($"/build/guide/{Uri.EscapeDataString(change.To.Id)}"))">What do I need for it?</button>
                 </div>
             </BuildCard>
         }
 
-        @if (Notes.Count > 0)
-        {
-            <BuildCard Title="From the guide" Icon="Lucide.Quote">
-                @foreach (var note in Notes)
-                {
-                    <details class="border-t border-stone-800 first:border-0">
-                        <summary class="py-2 cursor-pointer text-sm">@note.Title</summary>
-                        <div class="text-sm text-stone-300 whitespace-pre-line pb-2">@note.Text</div>
-                    </details>
-                }
-            </BuildCard>
-        }
+        <TopicNotes Stage="Advice.Stage" Title="From the guide"/>
+        <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-800 text-sm text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/build/guide"))"><Icon Svg="Lucide.BookOpen"/> Read the whole guide</button>
     </div>
 </div>
+
+@inject NavigationManager NavigationManager
 
 @code {
 
@@ -105,8 +98,6 @@
     private bool IsAllShown { get; set; }
 
     private IReadOnlyList<NextStep> Shown => IsAllShown ? Advice.AllSteps : Advice.NextSteps;
-
-    private List<GuideNote> Notes => [.. Advice.Stage.Notes, .. Advice.Guide.Notes];
 
     private (string Name, int Value, string Color)[] Resistances =>
     [

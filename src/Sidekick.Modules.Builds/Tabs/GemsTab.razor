@@ -42,8 +42,22 @@
                 }
                 <div class="flex justify-between"><span class="text-stone-400">Gems need now</span><span>@Show(Advice.Attributes.NeededNow)</span></div>
                 <div class="flex justify-between"><span class="text-stone-400">Soon</span><span>@Show(Advice.Attributes.NeededSoon)</span></div>
+                <div class="flex justify-between gap-2 border-t border-stone-800 pt-1"><span class="text-stone-400">All supports together</span><span class="text-right">@Show(Advice.Attributes.Supports)</span></div>
+                <div class="flex justify-between gap-2"><span class="text-stone-400">This whole stage</span><span class="text-right">@Show(Advice.Attributes.NeededForStage)</span></div>
+                @if (MissingForStage is { IsZero: false } missing)
+                {
+                    <div class="text-orange-300">@missing more until everything of this stage works.</div>
+                }
+                <div class="text-xs text-stone-400">Each support gem needs 5 more. Skills and gear only count with the highest one.</div>
             </div>
         </BuildCard>
+
+        @if (Advice.Stage.GemPriority.Count > 0)
+        {
+            <GemOrder Stage="Advice.Stage"/>
+        }
+
+        <TopicNotes Stage="Advice.Stage" Title="The author about gems" Topic="GuideTopic.Skills"/>
 
         @if (Advice.Skills.NotNeeded.Count > 0)
         {
@@ -83,6 +97,11 @@
     /// </summary>
     [Parameter]
     public string? Target { get; set; }
+
+    /// <summary>
+    /// What the character lacks for the gems and the gear of the whole stage, or null when nobody knows what it has.
+    /// </summary>
+    private AttributeValues? MissingForStage => Advice.Attributes.Current?.MissingFor(Advice.Attributes.NeededForStage);
 
     private static string Show(AttributeValues values) => values.IsZero ? "nothing" : values.ToString();
 

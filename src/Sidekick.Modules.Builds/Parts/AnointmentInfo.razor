@@ -1,0 +1,33 @@
+@* The notable to anoint, what it does, and what it is made of. *@
+<div class="mt-1 text-xs leading-snug">
+    <span class="text-amber-300">Anoint @Item.Anointment</span>
+    @if (Item.Emotions.Count > 0)
+    {
+        <span class="text-stone-300"> with @string.Join(", ", Item.Emotions)</span>
+    }
+    @foreach (var stat in Notable?.Stats ?? [])
+    {
+        <span class="block pl-3 text-amber-100/80">@stat</span>
+    }
+</div>
+
+@inject IBuildGameData GameData
+
+@code {
+
+    [Parameter]
+    public required StageItem Item { get; set; }
+
+    private string? found;
+
+    private PassiveNode? Notable { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (found == Item.Anointment) return;
+
+        found = Item.Anointment;
+        Notable = found == null ? null : GameData.Passives.Values.FirstOrDefault(x => x.Kind == PassiveKind.Notable && string.Equals(x.Name, found, StringComparison.OrdinalIgnoreCase));
+    }
+
+}

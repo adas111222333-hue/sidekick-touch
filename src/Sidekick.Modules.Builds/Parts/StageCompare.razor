@@ -1,0 +1,151 @@
+@* What the character needs for another stage than its own, before the player goes there. *@
+<div class="rounded-xl border border-violet-700 bg-stone-950/60 p-3">
+    <div class="flex flex-wrap items-center gap-2">
+        <div class="min-w-0 grow">
+            <div class="font-caps text-lg text-white">What you need for @Comparison.Change.To.Name</div>
+            <div class="mt-1 flex flex-wrap gap-1.5">
+                <ProgressChip Label="Gems" Value="Comparison.Overview.Gems"/>
+                <ProgressChip Label="Gear" Value="Comparison.Overview.Gear" IsKnown="Comparison.Overview.IsGearKnown"/>
+                <ProgressChip Label="Passives" Value="Comparison.Overview.Passives" IsKnown="Comparison.Overview.ArePassivesKnown"/>
+            </div>
+        </div>
+        <button type="button" class="h-12 shrink-0 rounded-xl bg-violet-700 px-4 text-white" @onclick="OnSwitch">Go to this stage</button>
+    </div>
+
+    <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
+        <div class="rounded-lg bg-stone-800 p-2.5">
+            <div class="text-stone-400">Spirit</div>
+            <div class="@(Comparison.Spirit >= Comparison.Overview.Spirit ? "text-emerald-300" : "text-orange-300")">@Comparison.Overview.Spirit needed, you have @Comparison.Spirit</div>
+        </div>
+        <div class="rounded-lg bg-stone-800 p-2.5">
+            <div class="text-stone-400">Attributes</div>
+            <div class="@(Comparison.Attributes != null && Comparison.MissingAttributes.IsZero ? "text-emerald-300" : "text-orange-300")">@(Comparison.Overview.Attributes.IsZero ? "None needed" : $"{Comparison.Overview.Attributes} needed")</div>
+            @if (Comparison.Attributes is { } own)
+            {
+                <div class="text-stone-400">@(Comparison.MissingAttributes.IsZero ? "You have enough" : $"Missing {Comparison.MissingAttributes}, you have {own}")</div>
+            }
+        </div>
+    </div>
+
+    @if (Comparison.OpenSkills.Count > 0)
+    {
+        <div class="mt-3 font-caps text-white">Gems to get</div>
+        <div class="mt-1 space-y-1.5">
+            @foreach (var (skill, index) in Comparison.OpenSkills.Select((x, i) => (x, i)))
+            {
+                <div @key="index" class="flex items-center gap-3 rounded-lg bg-stone-800 p-2">
+                    <GameIcon Art="@skill.Gem?.Art" Class="size-10 shrink-0 rounded border border-stone-600"><span class="flex size-10 shrink-0 items-center justify-center rounded bg-stone-900"><Icon Svg="Lucide.Gem"/></span></GameIcon>
+                    <div class="min-w-0 grow leading-snug">
+                        <div class="@(skill.State == AdviceState.Done ? "text-stone-300" : "text-cyan-300")">@skill.Skill.Name@(skill.State == AdviceState.Done ? "" : IsNew(skill) ? ", new" : ", missing")</div>
+                        @if (GetMissing(skill) is { Length: > 0 } supports)
+                        {
+                            <div class="text-sm text-stone-300">Supports: @supports</div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (Removed.Count > 0)
+    {
+        <div class="mt-3 font-caps text-white">Take out</div>
+        <div class="mt-1 space-y-0.5 text-sm text-stone-300">
+            @foreach (var line in Removed)
+            {
+                <div>@line</div>
+            }
+        </div>
+    }
+
+    @if (Comparison.OpenItems.Count > 0)
+    {
+        <div class="mt-3 font-caps text-white">Items to get, the first ones first</div>
+        <div class="mt-1 grid grid-cols-2 gap-1.5">
+            @foreach (var item in Comparison.OpenItems.Take(ShowsAll ? int.MaxValue : FewItems))
+            {
+                <div @key="item.Id" class="flex min-w-0 items-center gap-2.5 rounded-lg bg-stone-800 p-2">
+                    @if (item.Kind == WantedKind.Gem)
+                    {
+                        <span class="flex h-11 w-10 shrink-0 items-center justify-center rounded-md bg-stone-900 text-cyan-300"><Icon Svg="Lucide.Link"/></span>
+                    }
+                    else
+                    {
+                        <ItemTile UniqueName="@(item.IsUnique ? item.Name : null)" BaseType="@item.BaseType" Rarity="Rare" Fallback="@(item.Slot is { } slot ? BuildStyles.GetSlotIcon(slot) : Lucide.Diamond)" Class="w-10 h-11"/>
+                    }
+                    <span class="min-w-0 leading-snug">
+                        <span class="block truncate @(item.IsUnique ? "text-orange-400" : item.Kind == WantedKind.Gem ? "text-cyan-200" : "text-yellow-200")">@(item.Count > 1 ? $"{item.Count}x " : "")@item.Name</span>
+                        <span class="block truncate text-xs text-stone-400">@GetPlace(item)</span>
+                    </span>
+                </div>
+            }
+        </div>
+        @if (Comparison.OpenItems.Count > FewItems)
+        {
+            <button type="button" class="mt-1.5 h-11 w-full rounded-lg bg-stone-800 text-sm text-stone-300" @onclick="() => ShowsAll = !ShowsAll">@(ShowsAll ? "Show less" : $"{Comparison.OpenItems.Count - FewItems} more")</button>
+        }
+    }
+
+    @if (Comparison.Change.NewPassives.Count + Comparison.Change.RefundedPassives.Count > 0)
+    {
+        <div class="mt-3 font-caps text-white">Passives</div>
+        <div class="mt-1 space-y-1 text-sm text-stone-300">
+            @if (Comparison.Change.NewPassives.Count > 0)
+            {
+                <div><span class="text-emerald-300">Take @Comparison.Change.NewPassives.Count</span>@GetNames(Comparison.Change.NewPassives)</div>
+            }
+            @if (Comparison.Change.RefundedPassives.Count > 0)
+            {
+                <div><span class="text-fuchsia-300">Give back @Comparison.Change.RefundedPassives.Count</span>@GetNames(Comparison.Change.RefundedPassives)</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+
+    private const int FewItems = 8;
+
+    [Parameter]
+    public required StageComparison Comparison { get; set; }
+
+    /// <summary>
+    /// Called when the player wants to go to the other stage.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnSwitch { get; set; }
+
+    private bool ShowsAll { get; set; }
+
+    private List<string> Removed =>
+    [
+        .. Comparison.Change.DroppedSkills.Select(x => $"{x.Name} with its supports"),
+        .. Comparison.Change.ChangedSkills.Where(x => x.RemovedSupports.Count > 0).Select(x => $"{x.Skill.Name}: {string.Join(", ", x.RemovedSupports)}"),
+    ];
+
+    private bool IsNew(SkillAdvice skill) => Comparison.Change.NewSkills.Any(x => x.Name == skill.Skill.Name);
+
+    private static string GetMissing(SkillAdvice skill) => string.Join(", ", skill.Supports.Where(x => x.State != AdviceState.Done).Select(x => x.Support.Name));
+
+    private static string GetPlace(WantedItem item)
+    {
+        var place = item.Kind switch
+        {
+            WantedKind.Jewel => "Jewel",
+            WantedKind.Gem => item.ForSkill == null ? "Can't be cut" : $"For {item.ForSkill}, can't be cut",
+            _ => item.Slot?.GetName() ?? "",
+        };
+        return item.Missing.Count > 0 ? $"{place}: {string.Join(", ", item.Missing.Take(3).Select(StatName.Get))}" : place;
+    }
+
+    /// <summary>
+    /// The big ones say what it is about. Nobody knows the small ones by name.
+    /// </summary>
+    private static string GetNames(IReadOnlyList<PassiveNode> passives)
+    {
+        const int Most = 8;
+        var names = passives.Where(x => x.Kind is PassiveKind.Notable or PassiveKind.Keystone or PassiveKind.AscendancyNotable).Select(x => x.Name).Distinct().ToList();
+        return names.Count == 0 ? "" : $": {string.Join(", ", names.Take(Most))}{(names.Count > Most ? $" and {names.Count - Most} more" : "")}";
+    }
+
+}

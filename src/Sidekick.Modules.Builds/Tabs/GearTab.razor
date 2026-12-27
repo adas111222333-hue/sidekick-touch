@@ -36,6 +36,8 @@
     </div>
 }
 
+<GearOrder All="Advice.WantedItems" OnOpen="@(x => NavigationManager.NavigateTo($"/build/gear/{x.Slot}"))"/>
+
 <div class="grid grid-cols-2 gap-3">
     @foreach (var slot in Advice.Gear.Slots)
     {
@@ -85,13 +87,23 @@
                                 }
                             </div>
                         }
+                        @if (wanted.UniqueStats.Count > 0)
+                        {
+                            <details class="text-xs text-sky-200">
+                                <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-stone-400">What it does <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+                                @foreach (var stat in wanted.UniqueStats)
+                                {
+                                    <div class="whitespace-pre-line leading-snug">@stat</div>
+                                }
+                            </details>
+                        }
                         @if (wanted.Runes.Count > 0)
                         {
-                            <div class="text-xs text-stone-400 mt-1">Runes: @string.Join(", ", wanted.Runes)</div>
+                            <div class="text-xs text-stone-400 mt-1">Runes: <span class="text-indigo-300">@string.Join(", ", wanted.Runes.GroupBy(x => x).Select(x => x.Count() > 1 ? $"{x.Count()}x {x.Key}" : x.Key))</span></div>
                         }
                         @if (wanted.Anointment != null)
                         {
-                            <div class="text-xs text-stone-400 mt-1">Anoint: @wanted.Anointment</div>
+                            <AnointmentInfo Item="wanted"/>
                         }
                         @if (!string.IsNullOrWhiteSpace(wanted.Note))
                         {
@@ -105,23 +117,9 @@
     }
 </div>
 
-@if (Advice.Stage.Jewels.Count > 0)
-{
-    <BuildCard Title="Jewels" Icon="Lucide.Diamond" Class="mt-3">
-        <div class="grid grid-cols-2 gap-2 text-sm">
-            @foreach (var jewel in Advice.Stage.Jewels)
-            {
-                <div class="flex items-center gap-3">
-                    <ItemTile UniqueName="@jewel.UniqueName" BaseType="@jewel.BaseType" Rarity="Rare" Fallback="Lucide.Diamond" Class="size-12"/>
-                    <div class="min-w-0">
-                        <div class="@(jewel.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@(jewel.UniqueName ?? jewel.BaseType ?? "Jewel")</div>
-                        <div class="text-stone-300">@string.Join(", ", jewel.Stats.Select(x => StatName.Get(x.Text)))</div>
-                    </div>
-                </div>
-            }
-        </div>
-    </BuildCard>
-}
+<JewelList Advice="Advice"/>
+
+<TopicNotes Stage="Advice.Stage" Title="The author about gear" Topic="GuideTopic.Gear" Class="mt-3"/>
 
 @inject IServiceProvider ServiceProvider
 @inject IClipboardProvider Clipboard

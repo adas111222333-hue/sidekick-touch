@@ -24,14 +24,15 @@
 
             <CopiedBuild OnFollowed="@(() => Open("next"))"/>
 
-            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-6">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-7">
                 @foreach (var (id, label, icon) in Tabs)
                 {
                     <button type="button"
                             disabled="@(Advice == null && id != "builds")"
                             @onclick="() => Open(id)"
-                            class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-base disabled:opacity-40 @(id == Current ? "is-on" : "")">
-                        <Icon Svg="icon"/>
+                            class="min-w-0! flex items-center justify-center gap-1.5 h-11! px-0.5! font-caps text-sm min-[900px]:text-base disabled:opacity-40 @(id == Current ? "is-on" : "")">
+                        @* Seven tabs only have room for their names in a small window. *@
+                        <Icon Svg="icon" Class="hidden min-[900px]:inline-block"/>
                         <span>@label</span>
                     </button>
                 }
@@ -50,6 +51,8 @@
                             <GearTab Advice="current" Target="@(Enum.TryParse<GearSlot>(Target, out var slot) ? slot : null)"/> break;
                         case "campaign":
                             <CampaignTab Advice="current"/> break;
+                        case "guide":
+                            <GuideTab Advice="current" Target="@Target"/> break;
                         default:
                             <NextTab Advice="current" OnOpen="x => NavigationManager.NavigateTo(BuildStyles.GetPage(x))"/> break;
                     }
@@ -80,14 +83,15 @@
         ("tree", "Tree", Lucide.Network),
         ("gear", "Gear", Lucide.Shirt),
         ("campaign", "Campaign", Lucide.Map),
-        ("builds", "Builds", Lucide.BookOpen),
+        ("guide", "Guide", Lucide.BookOpen),
+        ("builds", "Builds", Lucide.Library),
     ];
 
     [Parameter]
     public string? Tab { get; set; }
 
     /// <summary>
-    /// What a step is about: the number of a passive, the id of the step for a gem, or a gear slot. Null for the whole tab.
+    /// What a step is about: the number of a passive, the id of the step for a gem, a gear slot, or a stage of the guide. Null for the whole tab.
     /// </summary>
     [Parameter]
     public string? Target { get; set; }

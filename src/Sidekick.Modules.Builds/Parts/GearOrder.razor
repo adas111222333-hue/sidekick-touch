@@ -1,0 +1,37 @@
+@* The gear in the order the author says to get it. One tap leads to the slot. *@
+@if (Items.Count > 1)
+{
+    <BuildCard Title="What to get first" Icon="Lucide.ListOrdered" Class="mb-3">
+        <div class="flex flex-wrap gap-1.5">
+            @foreach (var item in Items)
+            {
+                <button type="button" @key="item.Id" class="inline-flex h-11 max-w-full items-center gap-1.5 rounded-lg bg-stone-800 px-2.5 text-sm @(item.IsOwned ? "opacity-60" : "")" @onclick="() => OnOpen.InvokeAsync(item)">
+                    @if (item.IsOwned)
+                    {
+                        <Icon Svg="Lucide.Check" Class="shrink-0 text-emerald-400"/>
+                    }
+                    else
+                    {
+                        <span class="text-stone-500">@item.Place</span>
+                    }
+                    <span class="truncate @(item.IsUnique ? "text-orange-400" : "text-yellow-200")">@item.Name</span>
+                </button>
+            }
+        </div>
+    </BuildCard>
+}
+
+@code {
+
+    [Parameter]
+    public required IReadOnlyList<WantedItem> All { get; set; }
+
+    [Parameter]
+    public EventCallback<WantedItem> OnOpen { get; set; }
+
+    /// <summary>
+    /// Only what the author put in order. The usual order for the rest is nothing to show as the author's.
+    /// </summary>
+    private List<WantedItem> Items => All.Where(x => x is { HasAuthorsPlace: true, IsAlternative: false }).ToList();
+
+}
