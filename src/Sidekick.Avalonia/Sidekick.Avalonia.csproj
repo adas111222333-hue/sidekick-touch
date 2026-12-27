@@ -37,6 +37,13 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- Only for Linux, see EmojiFont in Sidekick.Common.Platform. -->
+        <Content Include="EmojiFont\**">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\Sidekick.Web\Sidekick.Web.csproj"/>
     </ItemGroup>
 

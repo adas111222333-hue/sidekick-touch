@@ -1,0 +1,20 @@
+@* "Gems 12/40", green when nothing is missing. *@
+<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs @(!IsKnown ? "bg-stone-800 text-stone-500" : Value.IsComplete ? "bg-emerald-950 text-emerald-300" : "bg-stone-800 text-stone-200")">
+    @Label <span class="font-medium">@(IsKnown ? Value.ToString() : $"?/{Value.Total}")</span>
+</span>
+
+@code {
+
+    [Parameter]
+    public required string Label { get; set; }
+
+    [Parameter]
+    public Progress Value { get; set; }
+
+    /// <summary>
+    /// False when the app can't know how many the character has.
+    /// </summary>
+    [Parameter]
+    public bool IsKnown { get; set; } = true;
+
+}

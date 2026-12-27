@@ -58,4 +58,10 @@ public enum StepKind
 
     /// <summary>Bind skills to their weapon set.</summary>
     SkillSets,
+
+    /// <summary>Put runes into an item.</summary>
+    Runes,
+
+    /// <summary>Anoint an amulet.</summary>
+    Anoint,
 }

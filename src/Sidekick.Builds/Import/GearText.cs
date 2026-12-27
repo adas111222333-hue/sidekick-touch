@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Sidekick.Builds.Data;
 using Sidekick.Builds.Guides;
 using Sidekick.Builds.Models;
 
@@ -83,6 +84,49 @@ internal static partial class GearText
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Gives uniques what the texts say about them. Authors explain an item once in a text, e.g. which flasks to use with a belt, and not in the slot.
+    /// </summary>
+    /// <param name="gear">The items of the stage.</param>
+    /// <param name="notes">The texts of the stage.</param>
+    public static IReadOnlyList<StageItem> AddNotesFromTexts(IReadOnlyList<StageItem> gear, IReadOnlyList<GuideNote> notes) => gear.Select(x => x with
+    {
+        Note = x.Note ?? FindLines(x.UniqueName, notes),
+    }).ToList();
+
+    /// <summary>The same for unique jewels.</summary>
+    /// <param name="jewels">The jewels of the stage.</param>
+    /// <param name="notes">The texts of the stage.</param>
+    public static IReadOnlyList<StageJewel> AddNotesFromTexts(IReadOnlyList<StageJewel> jewels, IReadOnlyList<GuideNote> notes) => jewels.Select(x => x with
+    {
+        Note = x.Note ?? FindLines(x.UniqueName, notes),
+    }).ToList();
+
+    /// <summary>The lines with a name in them, or null. "For X:" at the end of a line belongs to the lines after it.</summary>
+    private static string? FindLines(string? name, IReadOnlyList<GuideNote> notes)
+    {
+        const int MostLines = 6;
+        if (string.IsNullOrWhiteSpace(name)) return null;
+
+        var key = NameKey.Of(name);
+        var result = new List<string>();
+        foreach (var note in notes)
+        {
+            var lines = note.Text.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!NameKey.Of(lines[i]).Contains(key, StringComparison.Ordinal)) continue;
+
+                result.Add(lines[i].Trim());
+                var isHeading = lines[i].TrimEnd().EndsWith(':') || NameKey.Of(lines[i]).Length <= key.Length + 3;
+                while (isHeading && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0) result.Add(lines[++i].Trim());
+            }
+        }
+
+        // A line with nothing but the name says nothing.
+        return result.Count == 0 || result.All(x => NameKey.Of(x) == key) ? null : string.Join('\n', result.Distinct().Take(MostLines));
     }
 
     /// <summary>Reads a line such as "Helmet/Body Armour: Resists > Life > Armour", or returns null.</summary>

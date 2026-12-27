@@ -1,0 +1,219 @@
+@inherits BuildComponent
+
+@* Everything the author wrote, that of the stage first, and what can be used outside of the guide. *@
+@if (Advice.Guide.Stages.Count > 1)
+{
+    <div class="mb-3 flex flex-wrap gap-2">
+        @foreach (var stage in Advice.Guide.Stages)
+        {
+            <button type="button" @key="stage.Id" class="h-11 max-w-full truncate rounded-lg border px-3 text-sm @(stage.Id == Shown.Id ? "border-violet-500 bg-violet-950 text-white" : "border-transparent bg-stone-800 text-stone-300")" @onclick="() => Show(stage)">
+                @stage.Name@(stage.Id == Advice.Stage.Id ? " (now)" : "")
+            </button>
+        }
+    </div>
+}
+
+<div class="grid grid-cols-3 gap-3">
+    <div class="col-span-2 min-w-0 space-y-3">
+        @if (Shown.Id != Advice.Stage.Id)
+        {
+            @if (Comparison is { } comparison && comparison.Overview.Stage.Id == Shown.Id)
+            {
+                <StageCompare @key="Shown.Id" Comparison="comparison" OnSwitch="SwitchAsync"/>
+            }
+            else if (IsComparing)
+            {
+                <div class="skeleton h-40"></div>
+            }
+        }
+
+        @if (Advice.Guide.IsOutdated)
+        {
+            <div class="flex items-center gap-3 rounded-lg border border-violet-600 bg-violet-950 p-3 text-sm">
+                <span class="grow">You got this build with an older version of the app. Get it once more to see links, loot filters and searches too.</span>
+                <button type="button" class="h-11 shrink-0 rounded-lg bg-violet-700 px-4 text-white" @onclick="@(() => NavigationManager.NavigateTo("/build/builds"))">Get it again</button>
+            </div>
+        }
+
+        @foreach (var (note, index) in Shown.Notes.Select((x, i) => (x, i)))
+        {
+            <BuildCard @key="(Shown.Id, index)" Title="@note.Title" Icon="@GetIcon(note.Topic)">
+                <GuideText Note="note"/>
+            </BuildCard>
+        }
+
+        @if (Advice.Guide.Notes.Count > 0)
+        {
+            <div class="pt-2 font-caps text-lg text-white">About the whole build</div>
+            @foreach (var (note, index) in Advice.Guide.Notes.Select((x, i) => (x, i)))
+            {
+                <BuildCard @key="index" Title="@note.Title" Icon="@GetIcon(note.Topic)">
+                    <GuideText Note="note"/>
+                </BuildCard>
+            }
+        }
+
+        @if (Shown.Notes.Count + Advice.Guide.Notes.Count == 0)
+        {
+            <div class="rounded-lg bg-stone-800 p-4">This guide came without any text. Its gems, tree and gear are on the other tabs.</div>
+        }
+    </div>
+
+    <div class="min-w-0 space-y-3">
+        @if (Searches.Count > 0)
+        {
+            <BuildCard Title="Search in shops" Icon="Lucide.Search">
+                <div class="space-y-2">
+                    @foreach (var search in Searches)
+                    {
+                        <CopyRow @key="search.Text" Label="@search.Label" Text="@search.Text" Hint="In a shop or your stash, tap the search box and paste it."/>
+                    }
+                </div>
+            </BuildCard>
+        }
+
+        @if (LootFilters.Count > 0)
+        {
+            <BuildCard Title="Loot filters" Icon="Lucide.Funnel">
+                <div class="space-y-2">
+                    @foreach (var filter in LootFilters)
+                    {
+                        <button type="button" @key="filter.Url" class="flex min-h-11 w-full items-center gap-2 rounded-lg bg-stone-800 px-3 py-2 text-left text-sm" @onclick="() => OpenAsync(filter.Url)">
+                            <span class="min-w-0 grow break-words">@filter.Label</span><Icon Svg="Lucide.ExternalLink"/>
+                        </button>
+                    }
+                </div>
+                <div class="mt-2 text-sm text-stone-400">Opens in your browser. Tap Follow there, then pick it in the game's options under Game, Item Filter.</div>
+            </BuildCard>
+        }
+
+        @if (Shown.GemPriority.Count > 0)
+        {
+            <GemOrder Stage="Shown"/>
+        }
+
+        @if (Advice.Guide.RewardChoices.Count > 0)
+        {
+            <BuildCard Title="Campaign rewards" Icon="Lucide.Gift">
+                <div class="space-y-1.5 text-sm">
+                    @foreach (var reward in Advice.Guide.RewardChoices)
+                    {
+                        <div class="leading-snug"><span class="text-stone-200">@reward.RewardText</span><span class="block text-xs text-stone-400">@string.Join(" · ", new[] { reward.Act, reward.Area ?? reward.QuestName }.Where(x => !string.IsNullOrEmpty(x)))</span></div>
+                    }
+                </div>
+            </BuildCard>
+        }
+
+        <BuildCard Title="The guide itself" Icon="Lucide.BookOpen">
+            <div class="text-sm text-stone-300">@Advice.Guide.Name</div>
+            <div class="text-sm text-stone-400">@string.Join(" · ", new[] { Advice.Guide.Author is { } author ? $"by {author}" : null, Advice.Guide.GameVersion is { } version ? $"for {version}" : null, $"got it {Advice.Guide.ImportedAt.LocalDateTime:d MMM}" }.Where(x => x != null))</div>
+            @if (Advice.Guide.Url is { } url)
+            {
+                <button type="button" class="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-stone-800 text-sm" @onclick="() => OpenAsync(url)"><Icon Svg="Lucide.ExternalLink"/> Open the page</button>
+            }
+            @if (Advice.Guide.PathOfBuildingCode is { } pob)
+            {
+                <div class="mt-2"><CopyRow Label="Path of Building code" Text="@pob" ShowsText="false"/></div>
+            }
+        </BuildCard>
+    </div>
+</div>
+
+@inject IBuildAdvisor Advisor
+@inject OutsideBrowser Browser
+@inject NavigationManager NavigationManager
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// The id of the stage to show, or null for the one the character is in.
+    /// </summary>
+    [Parameter]
+    public string? Target { get; set; }
+
+    /// <summary>
+    /// The stage whose texts are shown. The player can read about any of them.
+    /// </summary>
+    private BuildStage Shown => Advice.Guide.FindStage(shownId) ?? Advice.Stage;
+
+    private string? shownId;
+
+    private string? usedTarget;
+
+    private StageComparison? Comparison { get; set; }
+
+    private bool IsComparing { get; set; }
+
+    private IReadOnlyList<GuideSearchString> Searches { get; set; } = [];
+
+    private IReadOnlyList<GuideLink> LootFilters { get; set; } = [];
+
+    /// <summary>
+    /// What the lists and the comparison were made for.
+    /// </summary>
+    private (BuildAdvice? Advice, string? StageId) made;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (Target != usedTarget)
+        {
+            usedTarget = Target;
+            shownId = Target;
+        }
+
+        return UpdateAsync();
+    }
+
+    private Task Show(BuildStage stage)
+    {
+        shownId = stage.Id;
+        return UpdateAsync();
+    }
+
+    private async Task UpdateAsync()
+    {
+        var (advice, stage) = (Advice, Shown);
+        if (ReferenceEquals(made.Advice, advice) && made.StageId == stage.Id) return;
+
+        var isNewText = made.StageId != stage.Id || !ReferenceEquals(made.Advice?.Guide, advice.Guide);
+        made = (advice, stage.Id);
+        if (isNewText)
+        {
+            var notes = GuideContent.GetNotes(advice.Guide, stage).ToList();
+            Searches = GuideContent.GetSearchStrings(notes);
+            LootFilters = GuideContent.GetLootFilters(notes);
+        }
+
+        if (stage.Id == advice.Stage.Id)
+        {
+            Comparison = null;
+            return;
+        }
+
+        IsComparing = true;
+        await RunAsync(async () =>
+        {
+            var result = await Task.Run(() => Advisor.CompareWith(advice.Guide, advice.Character, stage.Id));
+            if (made == (advice, stage.Id)) Comparison = result;
+        });
+
+        // A newer one is still on its way otherwise.
+        if (made == (advice, stage.Id)) IsComparing = false;
+    }
+
+    private Task SwitchAsync() => RunAsync(() => Session.PinStageAsync(Shown.Id));
+
+    private static SvgIcon GetIcon(GuideTopic topic) => topic switch
+    {
+        GuideTopic.Skills => Lucide.Gem,
+        GuideTopic.Passives => Lucide.Network,
+        GuideTopic.Gear => Lucide.Shirt,
+        _ => Lucide.Quote,
+    };
+
+    private Task OpenAsync(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? Browser.OpenAsync(uri) : Task.CompletedTask;
+
+}

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sidekick.Builds.Guides;
 
 /// <summary>
@@ -6,6 +8,19 @@ namespace Sidekick.Builds.Guides;
 /// </summary>
 public sealed record BuildGuide
 {
+    /// <summary>The newest <see cref="FormatVersion"/>. It goes up when an import reads more than before.</summary>
+    public const int CurrentFormatVersion = 2;
+
+    /// <summary>
+    /// What the app could read when the guide was imported. Guides are kept as they were read, so an old one lacks what was added since then, like links.
+    /// 0 for guides from before this was written down.
+    /// </summary>
+    public int FormatVersion { get; init; }
+
+    /// <summary>True when importing the guide again shows more of it.</summary>
+    [JsonIgnore]
+    public bool IsOutdated => FormatVersion < CurrentFormatVersion;
+
     /// <summary>Stable id, made from the url or the content, so importing the same guide again replaces it.</summary>
     public string Id { get; init; } = "";
 

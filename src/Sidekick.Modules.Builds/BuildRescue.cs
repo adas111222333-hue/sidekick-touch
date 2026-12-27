@@ -37,7 +37,29 @@ public static class BuildRescue
     /// <summary>
     /// Gets a value indicating whether the build pages leave out pictures and motion, because the browser got stuck with them.
     /// </summary>
-    public static bool IsSimple { get; private set; } = File.Exists(SimplePath);
+    public static bool IsSimple { get; private set; } = WasSimple();
+
+    private static string Version => typeof(BuildRescue).Assembly.ManifestModule.ModuleVersionId.ToString();
+
+    /// <summary>
+    /// A new version may have solved the problem, so it starts with everything again.
+    /// </summary>
+    private static bool WasSimple()
+    {
+        try
+        {
+            if (!File.Exists(SimplePath)) return false;
+            if (File.ReadAllText(SimplePath) == Version) return true;
+
+            File.Delete(SimplePath);
+            File.Delete(OpeningPath);
+            return false;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// Turns the simple way on or off, also for the next start.
@@ -48,7 +70,7 @@ public static class BuildRescue
         IsSimple = isSimple;
         Try(() =>
         {
-            if (isSimple) File.WriteAllText(SimplePath, string.Empty);
+            if (isSimple) File.WriteAllText(SimplePath, Version);
             else File.Delete(SimplePath);
         });
     }

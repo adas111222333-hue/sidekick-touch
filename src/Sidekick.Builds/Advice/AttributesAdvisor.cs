@@ -19,6 +19,7 @@ internal sealed partial class AttributesAdvisor(IBuildGameData gameData)
         var now = GetNeeds(facts, skills, facts.Level);
         var soon = GetNeeds(facts, skills, facts.Level + options.LookAheadLevels);
         var current = facts.Character.Attributes ?? Estimate(facts, passives);
+        var supports = gameData.GetSupportRequirement(skills.All.SelectMany(x => x.Supports).Select(x => x.Gem).OfType<GemInfo>());
         return new AttributesAdvice
         {
             Current = current,
@@ -27,6 +28,8 @@ internal sealed partial class AttributesAdvisor(IBuildGameData gameData)
             BestPick = GetBestPick((current ?? default).MissingFor(Sum(soon))),
             NeededNow = Sum(now),
             NeededSoon = Sum(soon),
+            Supports = supports,
+            NeededForStage = GetStageNeed(facts, skills).Max(supports),
             Needs = now.Concat(soon.Where(x => x.Level > facts.Level))
                 .Where(x => !x.Values.IsZero)
                 .OrderBy(x => x.Level)
@@ -37,6 +40,15 @@ internal sealed partial class AttributesAdvisor(IBuildGameData gameData)
 
         // Needs don't add up: the highest one counts for each attribute.
         static AttributeValues Sum(List<AttributeNeed> needs) => needs.Aggregate(default(AttributeValues), (sum, x) => sum.Max(x.Values));
+    }
+
+    /// <summary>What the skills and the gear of the guide need, whatever the character has now.</summary>
+    private AttributeValues GetStageNeed(CharacterFacts facts, SkillsAdvice skills)
+    {
+        const int LastLevel = 100;
+        var gems = skills.All.Where(x => x.Gem != null && x.Gem.Kind != GemKind.Granted).Select(x => gameData.GetAttributeRequirement(x.Gem!, Math.Max(1, Math.Min(x.Skill.GemLevel ?? LastLevel, gameData.GetUsableGemLevel(x.Gem!, Math.Max(facts.Level, facts.Stage.MaxLevel))))));
+        var gear = facts.Stage.Gear.Select(x => gameData.FindBase(x.BaseType)?.Requirements ?? default);
+        return gems.Concat(gear).Aggregate(default(AttributeValues), (sum, x) => sum.Max(x));
     }
 
     private static int GetUnassigned(PassivesAdvice passives) => passives.All
@@ -59,7 +71,7 @@ internal sealed partial class AttributesAdvisor(IBuildGameData gameData)
         foreach (var skill in skills.All.Where(x => x.Gem != null && x.Gem.Kind != GemKind.Granted && x.FromLevel <= level))
         {
             var gemLevel = gameData.GetUsableGemLevel(skill.Gem!, level);
-            if (skill.Skill.GemLevel is 1 or 2) gemLevel = Math.Min(gemLevel, skill.Skill.GemLevel.Value);
+            if (SkillsAdvisor.IsKeptLow(skill.Skill, facts.Stage)) gemLevel = Math.Min(gemLevel, skill.Skill.GemLevel!.Value);
             if (gemLevel == 0) continue;
 
             result.Add(new AttributeNeed($"{skill.Skill.Name} (gem level {gemLevel})", gameData.GetAttributeRequirement(skill.Gem!, gemLevel), Math.Max(skill.FromLevel, gameData.GetRequiredLevel(skill.Gem!, gemLevel))));

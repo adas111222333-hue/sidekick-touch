@@ -1,0 +1,34 @@
+@inherits BuildComponent
+
+@* The gems in the order the author says to level them, with those the character has. *@
+<BuildCard Title="Gem order of the guide" Icon="Lucide.ListOrdered">
+    <div class="space-y-1 text-sm">
+        @foreach (var (gem, index) in Stage.GemPriority.Take(ShowsAll ? int.MaxValue : Few).Select((x, i) => (x, i)))
+        {
+            var has = gem.GemId != null && Session.Character.Gems.ContainsKey(gem.GemId);
+            <div class="flex gap-2 leading-snug @(has ? "text-stone-500" : "text-stone-200")">
+                <span class="w-6 shrink-0 text-right text-stone-500">@(index + 1).</span>
+                <span class="min-w-0 grow">@gem.Name@if (gem.ForSkill != null) {<span class="text-stone-400"> in @gem.ForSkill</span>}</span>
+                @if (has)
+                {
+                    <Icon Svg="Lucide.Check" Class="shrink-0 text-emerald-400"/>
+                }
+            </div>
+        }
+    </div>
+    @if (Stage.GemPriority.Count > Few)
+    {
+        <button type="button" class="mt-1.5 h-11 w-full rounded-lg bg-stone-800 text-sm text-stone-300" @onclick="() => ShowsAll = !ShowsAll">@(ShowsAll ? "Show less" : $"{Stage.GemPriority.Count - Few} more")</button>
+    }
+</BuildCard>
+
+@code {
+
+    private const int Few = 8;
+
+    [Parameter]
+    public required BuildStage Stage { get; set; }
+
+    private bool ShowsAll { get; set; }
+
+}

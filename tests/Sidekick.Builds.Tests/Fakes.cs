@@ -17,7 +17,7 @@ internal static class Fakes
     /// <summary>Makes an importer. Every page answers as given, or like a site that wants a browser.</summary>
     public static GuideImporter CreateImporter(Func<string, HttpResponseMessage>? respond = null) => new(
         new WebLoader(new FakeClientFactory(respond ?? (_ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden))), NullLogger<WebLoader>.Instance),
-        new MobalyticsParser(GameData, new RewardMatcher(Campaign)),
+        new MobalyticsParser(GameData, new RewardMatcher(Campaign), NullLogger<MobalyticsParser>.Instance),
         new MobalyticsCharacterParser(GameData),
         new BuildFileParser(GameData),
         new PobParser(GameData, Campaign, new RewardMatcher(Campaign)),

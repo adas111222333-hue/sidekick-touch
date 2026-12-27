@@ -15,6 +15,15 @@ namespace Sidekick.Builds.Import;
 /// <param name="Rank">A usual level for names without numbers, to sort them. Null when the name says nothing.</param>
 internal sealed partial record StageName(int? MinLevel, int? MaxLevel, int? MinAct, int? MaxAct, StageKind Kind, int? Rank)
 {
+    /// <summary>
+    /// True for names such as "Overkill" or "Expensive": more than anyone needs, for players who are rich already. No level says when that is, so
+    /// such a stage is never chosen without the player.
+    /// </summary>
+    public bool IsLuxury { get; private init; }
+
+    /// <summary>True when the stage can be what a character plays at the end, so that nothing has to come after it.</summary>
+    public bool CoversEndgame => Kind != StageKind.Campaign || MaxLevel == 100 || MinLevel != null && MaxLevel == null;
+
     /// <summary>Words of the endgame with the level at which such a stage usually starts, the most special first.</summary>
     private static readonly (string Word, int Level, StageKind Kind)[] Words =
     [
@@ -41,6 +50,7 @@ internal sealed partial record StageName(int? MinLevel, int? MaxLevel, int? MinA
         ("transition", 65, StageKind.EarlyEndgame),
         ("early", 65, StageKind.EarlyEndgame),
         ("interlude", 60, StageKind.Campaign),
+        ("start here", 1, StageKind.Campaign),
         ("leveling", 1, StageKind.Campaign),
         ("levelling", 1, StageKind.Campaign),
         ("campaign", 1, StageKind.Campaign),
@@ -58,7 +68,16 @@ internal sealed partial record StageName(int? MinLevel, int? MaxLevel, int? MinA
     public static StageName Parse(string? name)
     {
         var text = (name ?? "").ToLowerInvariant().Replace('–', '-').Replace('—', '-');
+        var result = ParseText(text);
+        return result with
+        {
+            // "Leveling (optional)" is still for a new character.
+            IsLuxury = result.Kind != StageKind.Campaign && LuxuryExpression().IsMatch(text),
+        };
+    }
 
+    private static StageName ParseText(string text)
+    {
         var act = ActExpression().Match(text);
         if (act.Success && ToAct(act.Groups[1].Value) is { } firstAct)
         {
@@ -106,6 +125,9 @@ internal sealed partial record StageName(int? MinLevel, int? MaxLevel, int? MinA
         "6" or "vi" or "six" => 6,
         _ => null,
     };
+
+    [GeneratedRegex(@"\b(?:overkill|optional|expensive|luxur(?:y|ious)|aspirational|dream|giga|mirror|unlimited|for (?:the )?fun|no budget|big budget|high budget)\b")]
+    private static partial Regex LuxuryExpression();
 
     [GeneratedRegex(@"\bacts?\s*(\d|iv|vi|i{1,3}|v|one|two|three|four|five|six)\b(?:\s*(?:-|to|/|&|and|,)\s*(?:act\s*)?(\d|iv|vi|i{1,3}|v|two|three|four|five|six)\b)?(\s*\+|\s*(?:-|to|&|and|\+)\s*(?:early\s*|late\s*)?(?:end\s?-?game|maps))?")]
     private static partial Regex ActExpression();

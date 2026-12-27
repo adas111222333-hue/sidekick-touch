@@ -20,16 +20,55 @@ internal sealed partial class GuideFinisher(BuildGameData gameData, ICampaignDat
         var stages = WithLevels(guide.Stages);
         return guide with
         {
+            FormatVersion = BuildGuide.CurrentFormatVersion,
             ImportedAt = DateTimeOffset.Now,
             Stages = stages.Select(stage => WithSkillLevels(WithWeaponSets(WithPassiveOrder(stage, guide.ClassName)))).ToList(),
         };
     }
 
     /// <summary>
-    /// Gives stages their level ranges. Names with levels or acts are exact. Other names get a usual level for their words, or the place in the list.
+    /// Marks the stages that are more than anyone needs. Only when another stage is there for the endgame: without one, even the expensive one is a step.
+    /// </summary>
+    /// <param name="stages">The stages.</param>
+    internal static IReadOnlyList<BuildStage> MarkOptional(IReadOnlyList<BuildStage> stages)
+    {
+        var names = stages.Select(x => StageName.Parse(x.Name)).ToList();
+        if (!names.Any(x => x.IsLuxury) || !names.Any(x => x is { IsLuxury: false, CoversEndgame: true })) return stages;
+
+        return stages.Select((stage, index) => stage with
+        {
+            IsOptional = names[index].IsLuxury,
+        }).ToList();
+    }
+
+    /// <summary>
+    /// Gives stages their level ranges. The optional ones come last and take no levels away from the others.
     /// </summary>
     /// <param name="stages">The stages in the author's order.</param>
     internal IReadOnlyList<BuildStage> WithLevels(IReadOnlyList<BuildStage> stages)
+    {
+        stages = MarkOptional(stages);
+        var steps = WithRanges(stages.Where(x => !x.IsOptional).ToList());
+        return
+        [
+            .. steps,
+            .. stages.Where(x => x.IsOptional).Select(x => x with
+            {
+                Kind = StageKind.Endgame,
+                MinLevel = Math.Max(steps[^1].MinLevel, GetOwnStart(StageName.Parse(x.Name))),
+                MaxLevel = 100,
+                LevelsAreGuessed = true,
+            }),
+        ];
+
+        static int GetOwnStart(StageName name) => name.MinLevel ?? name.Rank ?? 1;
+    }
+
+    /// <summary>
+    /// Gives stages their level ranges. Names with levels or acts are exact. Other names get a usual level for their words, or the place in the list.
+    /// </summary>
+    /// <param name="stages">The stages in the author's order.</param>
+    private IReadOnlyList<BuildStage> WithRanges(IReadOnlyList<BuildStage> stages)
     {
         if (stages.Count == 1)
         {

@@ -53,6 +53,8 @@ public static class PlatformOrchestrator
         Linux.X11.Libc.setenv("WEBKIT_DISABLE_COMPOSITING_MODE", "1", 1);
         Linux.X11.Libc.setenv("LIBGL_ALWAYS_SOFTWARE", "1", 1);
 
+        Linux.WebKit.EmojiFont.Use();
+
         WaylandSession.Initialize();
 
         // Must run before anything loads the SharpHook backend, which locks the mode.

@@ -26,6 +26,10 @@ Both are under this license:
 >
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Emoji
+
+[Twemoji](https://github.com/twitter/twemoji) by Twitter and others (graphics licensed under [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/)), as the font [twemoji-colr](https://github.com/mozilla/twemoji-colr) by Mozilla in the version of [twemoji-colr-font](https://www.npmjs.com/package/twemoji-colr-font). Its license is next to the font in `src/Sidekick.Avalonia/EmojiFont`.
+
 ## Thanks
 
 How Mobalytics pages and `.build` files are made up was learned from [guide2pob](https://github.com/maxrenke/guide2pob), [Poe2-Build-Overlay](https://github.com/AlexOnGidhup/Poe2-Build-Overlay) and [poe2-build-overlay](https://github.com/Inlandhysteria/poe2-build-overlay). No code of them is used.

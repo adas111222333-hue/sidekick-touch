@@ -66,6 +66,7 @@
             <PassiveList Title="Ascendancy" Passives="Advice.Passives.NextAscendancy" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <PassiveList Title="Refund" Passives="Advice.Passives.ToRefund" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <div class="text-xs text-stone-400">Tap one to see it in the tree. Tick the last one you took, those before it are ticked too.</div>
+            <TopicNotes Stage="Advice.Stage" Title="The author about the tree" Topic="GuideTopic.Passives"/>
             @if (Advice.Stage.PassiveOrderIsGuessed)
             {
                 <div class="text-xs text-stone-400">The guide has no order, so this goes for the closest notables first.</div>

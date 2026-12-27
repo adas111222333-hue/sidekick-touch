@@ -28,6 +28,15 @@ public sealed record StageItem
     /// <summary>The notable to anoint (amulets).</summary>
     public string? Anointment { get; init; }
 
+    /// <summary>The emotions the anointment is made of, e.g. "Ire", in their order. Empty when the guide doesn't say it.</summary>
+    public IReadOnlyList<string> Emotions { get; init; } = [];
+
+    /// <summary>What a unique does, as the guide shows it. Nothing to look for, since every one of them has it.</summary>
+    public IReadOnlyList<string> UniqueStats { get; init; } = [];
+
+    /// <summary>The author's own search on the trade site, or null.</summary>
+    public string? TradeUrl { get; init; }
+
     /// <summary>Character level from which it is used, when the guide says so.</summary>
     public int? FromLevel { get; init; }
 

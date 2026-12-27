@@ -27,6 +27,8 @@ public static class BuildStyles
         StepKind.Attributes => (Lucide.Dumbbell, "bg-rose-900 text-rose-200"),
         StepKind.Gear => (Lucide.Shirt, "bg-stone-700 text-stone-100"),
         StepKind.Resistance => (Lucide.Shield, "bg-red-900 text-red-200"),
+        StepKind.Runes => (Lucide.Hexagon, "bg-indigo-900 text-indigo-200"),
+        StepKind.Anoint => (Lucide.Droplets, "bg-amber-900 text-amber-200"),
         StepKind.Stage => (Lucide.Flag, "bg-fuchsia-900 text-fuchsia-200"),
         StepKind.WrongSet => (Lucide.TriangleExclamationPoint, "bg-red-900 text-red-200"),
         StepKind.SkillSets => (Lucide.Swords, "bg-orange-900 text-orange-200"),
@@ -41,7 +43,8 @@ public static class BuildStyles
     {
         StepKind.SkillGem or StepKind.GemUpgrade or StepKind.SupportGem or StepKind.SpiritGem or StepKind.Spirit or StepKind.Attributes or StepKind.SkillSets => "gems",
         StepKind.Passive or StepKind.WeaponSetPassive or StepKind.AscendancyPassive or StepKind.WrongSet => "tree",
-        StepKind.Gear or StepKind.Resistance => "gear",
+        StepKind.Gear or StepKind.Resistance or StepKind.Runes or StepKind.Anoint => "gear",
+        StepKind.Stage => "guide",
         StepKind.CampaignReward or StepKind.AscendancyTrial or StepKind.AreaLevel => "campaign",
         _ => "next",
     };
@@ -56,6 +59,7 @@ public static class BuildStyles
             "tree" when step.NodeIds.Count > 0 => step.NodeIds[^1].ToString(CultureInfo.InvariantCulture),
             "gems" when step.GemId != null => step.Id,
             "gear" when step.Slot != null => step.Slot.ToString(),
+            "guide" => step.StageId,
             _ => null,
         };
         return $"/build/{GetTab(step.Kind)}{(target == null ? string.Empty : $"/{Uri.EscapeDataString(target)}")}";

@@ -10,6 +10,9 @@ namespace Sidekick.Builds.Advice;
 /// </summary>
 internal sealed class GearAdvisor
 {
+    /// <summary>From this score on, an item is good enough to do something else first.</summary>
+    internal const int GoodScore = 70;
+
     /// <summary>Works out the gear.</summary>
     /// <param name="facts">The character.</param>
     public GearAdvice GetAdvice(CharacterFacts facts)
@@ -25,7 +28,7 @@ internal sealed class GearAdvisor
             NoGearKnown = noGear,
             FurthestBehind = noGear
                 ? []
-                : slots.Where(x => x.Wanted.Any(item => (item.FromLevel ?? 1) <= facts.Level) && x.Score is null or < 70 && (x.Wanted[0].UniqueName != null || x.Wanted[0].Stats.Count > 0 || x.Equipped == null))
+                : slots.Where(x => x.Wanted.Any(item => (item.FromLevel ?? 1) <= facts.Level) && x.Score is null or < GoodScore && (x.Wanted[0].UniqueName != null || x.Wanted[0].Stats.Count > 0 || x.Equipped == null))
                     .Where(x => x.Wanted.Count > 0 && !x.Slot.IsFlaskOrCharm())
                     .OrderByDescending(x => (100 - (x.Score ?? 0)) * GetWeight(x.Slot, facts.Stage))
                     .Select(x => x.Slot)
@@ -81,7 +84,12 @@ internal sealed class GearAdvisor
         };
     }
 
-    private static (int? Score, IReadOnlyList<string> Missing, string Summary) Rate(StageItem wanted, CopiedItem item, int level)
+    /// <summary>Says how good an item is for one of the author's choices.</summary>
+    /// <param name="wanted">What the guide wants.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="level">The character's level.</param>
+    /// <returns>0 to 100 or null when the guide only names a base, the wanted stats it lacks, and a short sentence.</returns>
+    internal static (int? Score, IReadOnlyList<string> Missing, string Summary) Rate(StageItem wanted, CopiedItem item, int level)
     {
         if (wanted.UniqueName != null)
         {

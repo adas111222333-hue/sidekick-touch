@@ -1,0 +1,99 @@
+@inherits BuildComponent
+
+@* All stages of the guide above the page, to go to any of them with one tap. *@
+<div class="fixed inset-0 z-40 flex items-start justify-center bg-black/70 p-3 pt-14" @onclick="OnClose">
+    <div class="page-in flex max-h-full w-full max-w-2xl flex-col rounded-xl border border-stone-700 bg-stone-900 shadow-2xl" @onclick:stopPropagation="true">
+        <div class="flex items-center gap-2 pl-4 pr-2 pt-2">
+            <div class="grow font-caps text-lg text-white">Stages of this build</div>
+            @if (Advice.StageReason == StageReason.Pinned)
+            {
+                <button type="button" class="flex h-11 items-center gap-2 rounded-lg bg-stone-800 px-3 text-sm text-amber-300" @onclick="() => PinAsync(null)"><Icon Svg="Lucide.PinOff"/> Follow my level</button>
+            }
+            <button type="button" class="size-11 flex items-center justify-center text-stone-400" aria-label="Close" @onclick="OnClose"><Icon Svg="Lucide.X"/></button>
+        </div>
+        <div class="min-h-0 space-y-2 overflow-y-auto p-3 pt-1">
+            @foreach (var stage in Advice.Guide.Stages)
+            {
+                var overview = Overviews?.FirstOrDefault(x => x.Stage.Id == stage.Id);
+                var isCurrent = stage.Id == Advice.Stage.Id;
+                <div @key="stage.Id" class="flex items-stretch overflow-hidden rounded-xl border @(isCurrent ? "border-violet-500 bg-violet-950" : "border-stone-700/60 bg-stone-800")">
+                    <button type="button" class="min-h-16 min-w-0 grow px-3 py-2 text-left" @onclick="() => PinAsync(stage)">
+                        <span class="flex items-center gap-2">
+                            <span class="min-w-0 truncate font-medium text-white">@stage.Name</span>
+                            <span class="shrink-0 text-xs text-stone-400">@stage.LevelText</span>
+                            <span class="grow"></span>
+                            @if (isCurrent)
+                            {
+                                <span class="shrink-0 rounded-md bg-violet-700 px-2 py-0.5 text-xs text-white">@(Advice.StageReason == StageReason.Pinned ? "Now, pinned" : "Now")</span>
+                            }
+                            @if (overview?.FitsLevel == true && !isCurrent)
+                            {
+                                <span class="shrink-0 rounded-md bg-emerald-800 px-2 py-0.5 text-xs text-white">Fits your level</span>
+                            }
+                        </span>
+                        <span class="mt-1 flex min-h-5 flex-wrap items-center gap-1.5">
+                            @if (overview != null)
+                            {
+                                <ProgressChip Label="Gems" Value="overview.Gems"/>
+                                <ProgressChip Label="Gear" Value="overview.Gear" IsKnown="overview.IsGearKnown"/>
+                                <ProgressChip Label="Passives" Value="overview.Passives" IsKnown="overview.ArePassivesKnown"/>
+                            }
+                        </span>
+                    </button>
+                    @if (!isCurrent)
+                    {
+                        <button type="button" class="shrink-0 border-l border-stone-700/60 px-4 text-sm text-violet-300" @onclick="() => CompareAsync(stage)">Compare</button>
+                    }
+                </div>
+            }
+            @if (Advice.StageReason == StageReason.Level)
+            {
+                <div class="px-1 text-sm text-stone-400">It follows your level. Tap a stage to stay in that one. Stages that are only nice to have never come by themselves.</div>
+            }
+        </div>
+    </div>
+</div>
+
+@inject IBuildAdvisor Advisor
+@inject NavigationManager NavigationManager
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    /// <summary>
+    /// How far the character is with each stage. Null until it is worked out, the names are there at once.
+    /// </summary>
+    private IReadOnlyList<StageOverview>? Overviews { get; set; }
+
+    private BuildAdvice? counted;
+
+    protected override Task OnParametersSetAsync()
+    {
+        if (ReferenceEquals(counted, Advice)) return Task.CompletedTask;
+
+        var advice = counted = Advice;
+        return RunAsync(async () =>
+        {
+            var result = await Task.Run(() => Advisor.GetStages(advice.Guide, advice.Character));
+            if (ReferenceEquals(counted, advice)) Overviews = result;
+        });
+    }
+
+    private Task PinAsync(BuildStage? stage) => RunAsync(async () =>
+    {
+        await OnClose.InvokeAsync();
+        await Session.PinStageAsync(stage?.Id);
+    });
+
+    private async Task CompareAsync(BuildStage stage)
+    {
+        await OnClose.InvokeAsync();
+        NavigationManager.NavigateTo($"/build/guide/{Uri.EscapeDataString(stage.Id)}");
+    }
+
+}
