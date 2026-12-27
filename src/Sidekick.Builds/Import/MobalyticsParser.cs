@@ -201,7 +201,11 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
             try
             {
                 if (RichText.ReadJson(info.At("description")) is { Text.Length: > 0 } text) texts.Add(text.ToNote(name));
-                texts.AddRange(ReadWidgets(info, widgets, usedWidgets));
+
+                // Some texts belong to several stages, so each stage starts anew.
+                var usedHere = new HashSet<string>();
+                texts.AddRange(ReadWidgets(info, widgets, usedHere));
+                usedWidgets.UnionWith(usedHere);
                 stages.Add(ReadStage(variant, stageId, name, texts, warnings));
             }
             catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or KeyNotFoundException or IndexOutOfRangeException)

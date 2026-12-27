@@ -61,6 +61,10 @@
             {
                 <div class="mt-1 text-sm text-stone-300 whitespace-pre-line">@Advice.Skill.Note</div>
             }
+            @if (All != null)
+            {
+                <AuthorSays Advice="All" Name="@Advice.Skill.Name" IsOpen="true" Class="mt-1"/>
+            }
             @if (CanTick)
             {
                 <button type="button" class="mt-2 w-full h-11 rounded-md @(IsDone ? "bg-stone-700" : "bg-emerald-800 text-white")" @onclick="() => OnTick.InvokeAsync((null, !IsDone))">@(IsDone ? "I don't have this one" : "I have this one")</button>
@@ -76,6 +80,10 @@
             @if (!string.IsNullOrWhiteSpace(opened.Support.Note))
             {
                 <div class="mt-1 text-sm text-stone-300 whitespace-pre-line">@opened.Support.Note</div>
+            }
+            @if (All != null)
+            {
+                <AuthorSays Advice="All" Name="@opened.Support.Name" IsOpen="true" Class="mt-1"/>
             }
             <div class="mt-1 text-sm text-stone-400">@(opened.State == AdviceState.Later ? $"From level {opened.FromLevel}." : opened.Gem is { UncutLevel: > 0 } gem ? $"Needs an uncut support gem of level {gem.UncutLevel} or more." : "")</div>
             <button type="button"
@@ -101,6 +109,12 @@
 
     [Parameter]
     public required SkillAdvice Advice { get; set; }
+
+    /// <summary>
+    /// The whole advice, to show what the author says about the gems. Null to leave that out.
+    /// </summary>
+    [Parameter]
+    public BuildAdvice? All { get; set; }
 
     /// <summary>
     /// Called when a gem is ticked, with the support or null for the skill itself.

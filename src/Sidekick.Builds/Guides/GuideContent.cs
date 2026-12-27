@@ -7,6 +7,14 @@ namespace Sidekick.Builds.Guides;
 /// </summary>
 public static partial class GuideContent
 {
+    /// <summary>What a text is about. Authors write much of it in plain boxes, and then only the title says it.</summary>
+    /// <param name="note">The text.</param>
+    public static GuideTopic GetTopic(GuideNote note) => note.Topic != GuideTopic.General ? note.Topic
+        : GearTitleExpression().IsMatch(note.Title) ? GuideTopic.Gear
+        : PassivesTitleExpression().IsMatch(note.Title) ? GuideTopic.Passives
+        : SkillsTitleExpression().IsMatch(note.Title) ? GuideTopic.Skills
+        : GuideTopic.General;
+
     /// <summary>The search box of the game takes no longer texts.</summary>
     private const int MaximumSearch = 250;
 
@@ -92,4 +100,13 @@ public static partial class GuideContent
 
     [GeneratedRegex(@"\\d|\.\*|\.\+|\[[^\]]+\][+*]?|\(\?")]
     private static partial Regex PatternExpression();
+
+    [GeneratedRegex(@"\b(?:gear\w*|item\w*|equip\w*|weapons?|armou?rs?|uniques?|craft\w*|flasks?|charms?|runes?|stat prio\w*)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex GearTitleExpression();
+
+    [GeneratedRegex(@"\b(?:passives?|tree|ascend\w*|jewels?|keystones?|anoint\w*)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex PassivesTitleExpression();
+
+    [GeneratedRegex(@"\b(?:skills?|gems?|rotations?|combos?|supports?|spirit|how to play|gameplay|playstyle)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex SkillsTitleExpression();
 }

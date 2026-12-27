@@ -63,21 +63,26 @@
                 @foreach (var guide in Library.Guides.OrderByDescending(x => x.ImportedAt))
                 {
                     var isFollowed = guide.Id == Session.Guide?.Id;
-                    <div class="flex items-center gap-2 rounded-lg bg-stone-800 p-2 @(isFollowed ? "border border-violet-500" : "")">
-                        <div class="grow min-w-0">
+                    <div class="flex flex-wrap items-center gap-2 rounded-lg bg-stone-800 p-2 @(isFollowed ? "border border-violet-500" : "")">
+                        <div class="basis-full min-w-0">
                             <div class="truncate text-white">@guide.Name</div>
                             <div class="truncate text-xs text-stone-400">@string.Join(" · ", new[] { guide.Ascendancy ?? guide.ClassName, $"{guide.Stages.Count} {(guide.Stages.Count == 1 ? "stage" : "stages")}", guide.Author }.Where(x => x != null))</div>
                         </div>
+                        <button type="button" class="h-11 shrink-0 rounded-md px-3 text-sm inline-flex items-center gap-1.5 @(ReadId == guide.Id ? "bg-violet-700 text-white" : "bg-stone-700")" aria-expanded="@(ReadId == guide.Id)" @onclick="() => ReadId = ReadId == guide.Id ? null : guide.Id"><Icon Svg="Lucide.BookOpen"/> Read</button>
                         @if (isFollowed)
                         {
-                            <span class="text-sm text-violet-300 px-2">Following</span>
+                            <span class="grow text-center text-sm text-violet-300">Following</span>
                         }
                         else
                         {
-                            <ButtonPrimary OnClick="() => Follow(guide)">Follow</ButtonPrimary>
+                            <ButtonPrimary Class="grow" OnClick="() => Follow(guide)">Follow</ButtonPrimary>
                         }
                         <DeleteButton @key="guide.Id" OnDelete="() => Delete(guide)"/>
                     </div>
+                    @if (ReadId == guide.Id)
+                    {
+                        <GuideReader @key="@($"read-{guide.Id}")" Guide="guide" StageId="@(isFollowed ? Session.Advice?.Stage.Id : null)"/>
+                    }
                 }
             </div>
             @if (Session.Guide is { IsOutdated: true, Url: not null } old)
@@ -254,6 +259,11 @@
     private bool IsProblem { get; set; }
 
     private bool IsBusy { get; set; }
+
+    /// <summary>
+    /// The build whose texts are open, or null.
+    /// </summary>
+    private string? ReadId { get; set; }
 
     protected override async Task OnInitializedAsync()
     {

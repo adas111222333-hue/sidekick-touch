@@ -63,6 +63,7 @@
                     <button type="button" class="shrink-0 h-12 px-3 rounded-xl text-sm inline-flex items-center gap-1.5 @(slot.Score is null or < 70 ? "bg-violet-700 text-white" : "bg-stone-700")" @onclick="@(() => NavigationManager.NavigateTo($"/upgrade/{slot.Slot}"))"><Icon Svg="Lucide.Search"/> <span>Find<span class="hidden min-[900px]:inline"> better</span></span></button>
                 }
             </div>
+            <NeedLine Need="Advice.Needs.GetValueOrDefault(slot.Slot)" Worn="worn"/>
             @if (Opened == slot.Slot && worn != null)
             {
                 <div class="page-in mx-3 mb-3 px-3 py-1 rounded-lg bg-stone-950/60"><ItemDetails Item="worn"/></div>
@@ -116,6 +117,7 @@
                     </div>
                 </div>
             }
+            <AuthorSays Advice="Advice" Slot="slot.Slot" Class="px-3 pb-1"/>
         </div>
         </Spotlight>
     }
@@ -123,7 +125,7 @@
 
 <JewelList Advice="Advice"/>
 
-<TopicNotes Stage="Advice.Stage" Title="The author about gear" Topic="GuideTopic.Gear" Class="mt-3"/>
+<TopicNotes Stage="Advice.Stage" Guide="Advice.Guide" Title="The author about gear" Topic="GuideTopic.Gear" Class="mt-3"/>
 
 @inject IServiceProvider ServiceProvider
 @inject IClipboardProvider Clipboard

@@ -1,10 +1,10 @@
-@* What the guide says about the things on a tab, folded so that it doesn't push the rest away. *@
+@* What the guide says about the things on a tab. Long texts are folded, so they don't push the rest away. *@
 @if (Notes.Count > 0)
 {
     <BuildCard Title="@Title" Icon="Lucide.Quote" Class="@Class">
         @foreach (var (note, index) in Notes.Select((x, i) => (x, i)))
         {
-            <details class="border-t border-stone-800 first:border-0" @key="(Stage.Id, index)">
+            <details class="border-t border-stone-800 first:border-0" open="@(note.Text.Length <= ShortText)" @key="(Stage.Id, index)">
                 <summary class="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-stone-200"><Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/> <span class="min-w-0 truncate">@note.Title</span></summary>
                 <GuideText Note="note" Class="pb-2 text-sm"/>
             </details>
@@ -29,6 +29,17 @@
     [Parameter]
     public string? Class { get; set; }
 
-    private List<GuideNote> Notes => Stage.Notes.Where(x => Topic == null || x.Topic == Topic).ToList();
+    /// <summary>
+    /// The guide, for the texts about the whole build. Null to leave those out.
+    /// </summary>
+    [Parameter]
+    public BuildGuide? Guide { get; set; }
+
+    /// <summary>
+    /// A text up to this length needs no tap to be read.
+    /// </summary>
+    private const int ShortText = 900;
+
+    private List<GuideNote> Notes => Stage.Notes.Concat(Guide?.Notes ?? []).Where(x => Topic == null || GuideContent.GetTopic(x) == Topic).DistinctBy(x => (x.Title, x.Text)).ToList();
 
 }

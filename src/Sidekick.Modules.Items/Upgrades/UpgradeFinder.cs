@@ -31,6 +31,7 @@ namespace Sidekick.Modules.Items.Upgrades;
 /// <param name="gameData">The bases and uniques of the game.</param>
 /// <param name="statParser">Knows the ids of stats on the trade site.</param>
 /// <param name="items">Finds stats on items.</param>
+/// <param name="advisor">Knows what the build stops working without.</param>
 /// <param name="exchange">What currencies are worth.</param>
 /// <param name="tradeService">The trade site.</param>
 /// <param name="authenticationService">Knows whether the player signed in there.</param>
@@ -43,6 +44,7 @@ public sealed partial class UpgradeFinder
     IBuildGameData gameData,
     StatParser statParser,
     IItemAdvisor items,
+    IBuildAdvisor advisor,
     INinjaExchangeProvider exchange,
     IItemTradeService tradeService,
     IAuthenticationService authenticationService,
@@ -135,6 +137,11 @@ public sealed partial class UpgradeFinder
     /// How much less each following stat of a guide counts. The build helper rates items the same way.
     /// </summary>
     private const double WeightStep = 0.15;
+
+    /// <summary>
+    /// The most spirit an amulet has from its base.
+    /// </summary>
+    private const int SpiritOfBase = 15;
 
     private const double RequiredWeight = 1.5;
 
@@ -256,6 +263,8 @@ public sealed partial class UpgradeFinder
         options.IsCorrupted,
         options.MinimumItemLevel,
         options.MinimumSockets,
+        Ignored = options.Ignored.Order().ToList(),
+        Need = advice == null ? null : GetNeed(slot, options, advice),
         Stats = GetStats(slot, options, advice),
         Guide = advice?.Guide.Id,
         Stage = advice?.Stage.Id,
@@ -278,7 +287,8 @@ public sealed partial class UpgradeFinder
 
         var worn = advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot)?.Equipped;
         var wanted = GetWanted(advice, slot, options);
-        var itemClass = GetItemClass(wanted) ?? worn?.ItemClass ?? GetUsualClass(slot);
+        var need = GetNeed(slot, options, advice);
+        var itemClass = GetItemClass(wanted) ?? need.ItemClass ?? worn?.ItemClass ?? GetUsualClass(slot);
         if (itemClass == null || !ItemClasses.TryGetValue(itemClass, out var type))
         {
             return Fail("The guide doesn't say what kind of item goes here.");
@@ -299,13 +309,14 @@ public sealed partial class UpgradeFinder
                 return Fail("Choose at least one stat to look for, under Customize.");
             }
 
-            AddWeights(query, stats);
+            var needed = AddNeed(query, need, options);
+            AddWeights(query, stats, needed);
             var bestUri = tradeService.GetSearchUri(query, GameType.Poe2, BestFirst);
             var isSignedIn = await authenticationService.GetCurrentState() == AuthenticationState.Authenticated;
             var best = isSignedIn ? await FindBestAsync(query, cancellationToken) : null;
-            var cheapest = await FindCheapestAsync(query, stats, cancellationToken);
+            var cheapest = await FindCheapestAsync(query, stats, needed, cancellationToken);
             var results = await GetOffersAsync(best, cheapest, cancellationToken);
-            var offers = await RateAsync(results, stats, itemClass, slot, worn, options, advice);
+            var offers = await RateAsync(results, stats, itemClass, slot, worn, options, advice, need);
             return new UpgradeResult
             {
                 Offers = offers.Offers,
@@ -457,9 +468,66 @@ public sealed partial class UpgradeFinder
     }
 
     /// <summary>
+    /// What an item for a slot must have so that the build keeps working.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="options">What the player chose.</param>
+    /// <param name="advice">The character and its build.</param>
+    public GearNeed GetNeed(GearSlot slot, UpgradeOptions options, BuildAdvice advice) => advisor.GetNeed(advice, slot, GetWanted(advice, slot, options));
+
+    /// <summary>
+    /// Asks only for items the build works with.
+    /// </summary>
+    /// <returns>The stats that every search must ask for.</returns>
+    private List<StatFilterGroup> AddNeed(Query query, GearNeed need, UpgradeOptions options)
+    {
+        var groups = new List<StatFilterGroup>();
+        if (IsWanted(GearNeedKind.Base))
+        {
+            // Bases of several levels have the same stat, so that finds more than the name does.
+            if (TradeStatIds.FindOnBase(statParser, need.BaseStats) is { } stats) groups.AddRange(stats.Select(x => CreateGroup(x, null)));
+            else query.Type = need.BaseType;
+        }
+
+        if (IsWanted(GearNeedKind.Defence))
+        {
+            // The trade site can't look for one or the other, so that is sorted out later.
+            var filters = query.Filters.GetOrCreateEquipmentFilters().Filters;
+            var isClear = need.NeedsAllDefences || need.Defences is Defences.Armour or Defences.Evasion or Defences.EnergyShield;
+            if (isClear && need.Defences.HasFlag(Defences.Armour)) filters.Armour = new StatFilterValue { Min = 1 };
+            if (isClear && need.Defences.HasFlag(Defences.Evasion)) filters.EvasionRating = new StatFilterValue { Min = 1 };
+            if (isClear && need.Defences.HasFlag(Defences.EnergyShield)) filters.EnergyShield = new StatFilterValue { Min = 1 };
+        }
+
+        if (IsWanted(GearNeedKind.Spirit))
+        {
+            if (need.Slot.IsWeapon())
+            {
+                query.Filters.GetOrCreateEquipmentFilters().Filters.Spirit = new StatFilterValue { Min = need.Spirit };
+            }
+            else if (TradeStatIds.FindAnywhere(statParser, "+# to Spirit") is { Count: > 0 } ids)
+            {
+                // Some amulets have a bit of it from their base, so the other part can be smaller. The sum is checked later.
+                groups.Add(CreateGroup(ids, Math.Max(1, need.Spirit - SpiritOfBase)));
+            }
+        }
+
+        return groups;
+
+        bool IsWanted(GearNeedKind kind) => need.Has(kind) && !options.Ignored.Contains(kind);
+
+        static StatFilterGroup CreateGroup(List<string> ids, double? minimum) => new()
+        {
+            Type = StatType.Count,
+            Value = new StatFilterValue { Min = 1 },
+            Filters = ids.Select(x => new StatFilters { Id = x, Value = minimum == null ? null : new StatFilterValue { Min = minimum } }).ToList(),
+        };
+    }
+
+    /// <summary>
     /// Lets the trade site add up the stats of every item, each as important as it is for the build.
     /// </summary>
-    private static void AddWeights(Query query, List<WantedTradeStat> stats)
+    private static void AddWeights(Query query, List<WantedTradeStat> stats, List<StatFilterGroup> needed)
     {
         const double Scale = 100;
         query.Stats =
@@ -475,6 +543,7 @@ public sealed partial class UpgradeFinder
                 })).ToList(),
             },
             .. CreateMustGroups(stats),
+            .. needed,
         ];
     }
 
@@ -513,7 +582,7 @@ public sealed partial class UpgradeFinder
     /// <summary>
     /// Looks for items with as many of the stats as possible, and as much of them as there are items for.
     /// </summary>
-    private async Task<TradeSearchResult> FindCheapestAsync(Query query, List<WantedTradeStat> stats, CancellationToken cancellationToken)
+    private async Task<TradeSearchResult> FindCheapestAsync(Query query, List<WantedTradeStat> stats, List<StatFilterGroup> needed, CancellationToken cancellationToken)
     {
         var nice = stats.Where(x => x.Wish == UpgradeWish.Nice).ToList();
         if (nice.Count == 0)
@@ -551,7 +620,7 @@ public sealed partial class UpgradeFinder
 
         Task<TradeSearchResult> SearchAsync(int count, double share)
         {
-            query.Stats = [.. CreateMustGroups(stats)];
+            query.Stats = [.. CreateMustGroups(stats), .. needed];
             if (count > 0)
             {
                 query.Stats.Add(new StatFilterGroup
@@ -598,10 +667,13 @@ public sealed partial class UpgradeFinder
         }
     }
 
-    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn, UpgradeOptions options, BuildAdvice advice)
+    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn, UpgradeOptions options, BuildAdvice advice, GearNeed need)
     {
         var rates = await GetRatesAsync();
-        var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates, advice)).ToList();
+
+        // The search asked for the stat of the base already, and it can be written in another way here.
+        HashSet<GearNeedKind> ignored = [.. options.Ignored, GearNeedKind.Base];
+        var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates, advice)).Where(x => x.Item == null || (need with { ItemClass = null }).GetMisfit(x.Item, ignored) == null).ToList();
         var wanted = stats.ToDictionary(x => new WantedStat { Text = x.Text });
 
         // What good damage is depends on the kind of weapon and the level, so the best one here says it.

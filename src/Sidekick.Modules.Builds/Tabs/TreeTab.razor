@@ -7,7 +7,7 @@
         <div id="@($"{Id}-card")" class="absolute z-10 top-0 left-0 w-80 max-w-[92%] rounded-lg border border-violet-500 bg-stone-950/95 shadow-xl" style="visibility: hidden">
             @if (SelectedNode is { } selected)
             {
-                <PassiveInfo Node="selected"
+                <PassiveInfo Node="selected" All="Advice"
                              Passive="Find(selected.Id)"
                              TakenInSet="@(Taken.TryGetValue(selected.Id, out var set) ? set : null)"
                              Wrong="@(Advice.WeaponSets.WrongPassives.FirstOrDefault(x => x.Node.Id == selected.Id))"
@@ -66,7 +66,7 @@
             <PassiveList Title="Ascendancy" Passives="Advice.Passives.NextAscendancy" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <PassiveList Title="Refund" Passives="Advice.Passives.ToRefund" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <div class="text-xs text-stone-400">Tap one to see it in the tree. Tick the last one you took, those before it are ticked too.</div>
-            <TopicNotes Stage="Advice.Stage" Title="The author about the tree" Topic="GuideTopic.Passives"/>
+            <TopicNotes Stage="Advice.Stage" Guide="Advice.Guide" Title="The author about the tree" Topic="GuideTopic.Passives"/>
             @if (Advice.Stage.PassiveOrderIsGuessed)
             {
                 <div class="text-xs text-stone-400">The guide has no order, so this goes for the closest notables first.</div>

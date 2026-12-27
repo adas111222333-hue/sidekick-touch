@@ -1,6 +1,6 @@
 @* A text of the guide with its headings, lists and links. Links open in the player's own browser. *@
 <div class="space-y-1.5 text-stone-300 leading-snug @Class">
-    @foreach (var block in Blocks)
+    @foreach (var block in Note == null ? Blocks : lines)
     {
         <div class="@GetClass(block.Kind)">
             @foreach (var run in block.Runs)
@@ -27,22 +27,28 @@
 @code {
 
     [Parameter]
-    public required GuideNote Note { get; set; }
+    public GuideNote? Note { get; set; }
 
     [Parameter]
     public string? Class { get; set; }
 
     private GuideNote? read;
 
-    private IReadOnlyList<GuideBlock> Blocks { get; set; } = [];
+    private IReadOnlyList<GuideBlock> lines = [];
+
+    /// <summary>
+    /// The lines, when they aren't all of a text.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<GuideBlock> Blocks { get; set; } = [];
 
     protected override void OnParametersSet()
     {
         // Each change of the character draws the page again, and the texts stay the same.
-        if (ReferenceEquals(read, Note)) return;
+        if (Note == null) return;
 
+        if (!ReferenceEquals(read, Note)) lines = GuideBlock.Read(Note);
         read = Note;
-        Blocks = GuideBlock.Read(Note);
     }
 
     private static string GetClass(GuideBlockKind kind) => kind switch

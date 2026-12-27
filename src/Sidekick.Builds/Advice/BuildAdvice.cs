@@ -47,6 +47,9 @@ public sealed record BuildAdvice
     /// <summary>Everything the stage wants that comes from drops or shops, in the order to get it.</summary>
     public IReadOnlyList<WantedItem> WantedItems { get; init; } = [];
 
+    /// <summary>What an item for each slot must have, so that the build keeps working.</summary>
+    public IReadOnlyDictionary<Models.GearSlot, GearNeed> Needs { get; init; } = new Dictionary<Models.GearSlot, GearNeed>();
+
     /// <summary>The attributes that gems and gear need.</summary>
     public required AttributesAdvice Attributes { get; init; }
 

@@ -19,7 +19,7 @@
                     @foreach (var skill in group.Skills)
                     {
                         <Spotlight IsOn="IsTarget(skill)">
-                            <SkillCard Advice="skill" OnTick="x => RunAsync(() => Session.TickGemAsync(skill, x.Support, x.IsDone))" OnTickAll="x => RunAsync(() => Session.TickSkillAsync(skill, x))"/>
+                            <SkillCard Advice="skill" All="Advice" OnTick="x => RunAsync(() => Session.TickGemAsync(skill, x.Support, x.IsDone))" OnTickAll="x => RunAsync(() => Session.TickSkillAsync(skill, x))"/>
                         </Spotlight>
                     }
                 </div>
@@ -58,7 +58,7 @@
             <GemOrder Stage="Advice.Stage"/>
         }
 
-        <TopicNotes Stage="Advice.Stage" Title="The author about gems" Topic="GuideTopic.Skills"/>
+        <TopicNotes Stage="Advice.Stage" Guide="Advice.Guide" Title="The author about gems" Topic="GuideTopic.Skills"/>
 
         @if (Advice.Skills.NotNeeded.Count > 0)
         {

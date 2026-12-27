@@ -13,6 +13,9 @@ public sealed record SpiritAdvice
     /// </summary>
     public IReadOnlyList<int> AvailablePerSet { get; init; } = [];
 
+    /// <summary>The spirit the skills that fit in use, per weapon set like <see cref="AvailablePerSet"/>.</summary>
+    public IReadOnlyList<int> UsedPerSet { get; init; } = [];
+
     /// <summary>True when <see cref="Available"/> is added up from what the app knows, false when the player typed it in or it was imported.</summary>
     public bool IsEstimate { get; init; }
 

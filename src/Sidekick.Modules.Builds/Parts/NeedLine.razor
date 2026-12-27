@@ -1,0 +1,31 @@
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Items
+
+@* What the worn item does for the rest of the build, so nobody swaps it for something that only looks better. *@
+@if (Texts.Count > 0)
+{
+    <div class="px-3 pb-2 text-xs text-stone-400"><span class="text-violet-300">Needs</span> @string.Join(" · ", Texts)</div>
+}
+@if (Worn != null && Misfit is { } misfit)
+{
+    <div class="px-3 pb-2 text-sm text-amber-300">@misfit</div>
+}
+
+@code {
+
+    [Parameter]
+    public GearNeed? Need { get; set; }
+
+    [Parameter]
+    public CopiedItem? Worn { get; set; }
+
+    private string? Misfit => Need?.GetMisfit(Worn!, Worn!.IsUnique ? [GearNeedKind.Base, GearNeedKind.Defence] : null);
+
+    private List<string> Texts => Need is not { } need ? [] :
+    [
+        .. need.ItemClass != null && need.ClassReason is { } reason ? new[] { $"{need.ItemClass.ToLowerInvariant()} for {reason}" } : [],
+        .. Enum.GetValues<GearNeedKind>().Where(need.Has).Select(x => x == GearNeedKind.Base ? $"“{need.GetText(x)}”" : x == GearNeedKind.Spirit ? $"{need.GetText(x)} {need.GetReason(x)}" : need.GetText(x)),
+        .. need.Attributes.IsZero ? Array.Empty<string>() : [need.Attributes.ToString()],
+    ];
+
+}

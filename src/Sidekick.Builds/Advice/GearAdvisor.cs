@@ -71,6 +71,20 @@ internal sealed class GearAdvisor
             };
         }
 
+        // Good stats on another kind of weapon look like progress, but the skills can't use it.
+        if (slot.IsWeapon() && wanted.All(x => x.ItemClass != null && !string.Equals(x.ItemClass, item.ItemClass, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new GearSlotAdvice
+            {
+                Slot = slot,
+                Wanted = wanted,
+                Equipped = item,
+                Score = 0,
+                Missing = first.Stats.Select(x => x.Text).ToList(),
+                Summary = $"Get {first.GetTitle()}",
+            };
+        }
+
         // Any of the author's choices is fine, the best one counts.
         var best = wanted.Select(x => Rate(x, item, facts.Level)).MaxBy(x => x.Score ?? -1);
         return new GearSlotAdvice

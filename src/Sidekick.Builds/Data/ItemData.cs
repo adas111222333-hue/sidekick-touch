@@ -49,6 +49,7 @@ internal sealed class ItemData
                 Level = Math.Max(1, row.Level),
                 Requirements = row.Attributes is { Length: 3 } values ? new AttributeValues(values[0], values[1], values[2]) : default,
                 Spirit = row.Spirit,
+                Stats = row.Stats ?? [],
                 Art = row.Art == null ? null : ArtFolder + row.Art,
             });
         }
@@ -123,6 +124,9 @@ internal sealed class ItemData
 
         [JsonPropertyName("s")]
         public int Spirit { get; init; }
+
+        [JsonPropertyName("m")]
+        public string[]? Stats { get; init; }
 
         [JsonPropertyName("p")]
         public string? Art { get; init; }

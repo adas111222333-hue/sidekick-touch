@@ -25,6 +25,10 @@
     {
         <div class="text-sm text-stone-300 mt-1">@Passive.Passive.Note</div>
     }
+    @if (All != null && Node.Kind is (PassiveKind.Notable or PassiveKind.AscendancyNotable or PassiveKind.Keystone))
+    {
+        <AuthorSays Advice="All" Name="@Node.Name" IsOpen="true"/>
+    }
     @if (Wrong is { } wrong)
     {
         <div class="text-sm mt-1.5 text-orange-300">Wrong weapon set: you have it in @BuildStyles.GetSetName(BuildStyles.GetSets(wrong.WeaponSet)), the build @(wrong.WantedSet == 0 ? "takes it with a normal point, for both sets" : $"has it in {BuildStyles.GetSetName(BuildStyles.GetSets(wrong.WantedSet))}").</div>
@@ -45,6 +49,12 @@
 
     [Parameter]
     public required PassiveNode Node { get; set; }
+
+    /// <summary>
+    /// The whole advice, to show what the author says about it. Null to leave that out.
+    /// </summary>
+    [Parameter]
+    public BuildAdvice? All { get; set; }
 
     /// <summary>
     /// Where it stands, or null when it isn't part of the build.

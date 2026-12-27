@@ -1,0 +1,53 @@
+@* What the author wrote about this one thing. The whole texts are on the Guide tab. *@
+@if (Mentions.Count > 0)
+{
+    <details class="@Class" open="@IsOpen">
+        <summary class="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-violet-300"><Icon Svg="Lucide.Quote" Size="UiIconSize.Small"/> <span class="min-w-0 grow truncate">@(Advice.Guide.Author is { } author ? $"{author} says" : "The guide says")</span><Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+        @foreach (var (mention, index) in Mentions.Select((x, i) => (x, i)))
+        {
+            <div @key="index" class="mb-2 rounded-lg bg-stone-950/60 px-3 py-2">
+                <div class="mb-0.5 text-xs text-stone-500">@mention.Title</div>
+                <GuideText Blocks="mention.Blocks" Class="text-sm"/>
+            </div>
+        }
+    </details>
+}
+
+@code {
+
+    [Parameter]
+    public required BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// The gear slot it is about, or null for <see cref="Name"/>.
+    /// </summary>
+    [Parameter]
+    public GearSlot? Slot { get; set; }
+
+    /// <summary>
+    /// The name of the gem or passive it is about.
+    /// </summary>
+    [Parameter]
+    public string? Name { get; set; }
+
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private IReadOnlyList<GuideMention> Mentions { get; set; } = [];
+
+    private (BuildStage? Stage, GearSlot? Slot, string? Name) made;
+
+    protected override void OnParametersSet()
+    {
+        // The advice is new after every change of the character, and the texts stay the same.
+        var next = (Advice.Stage, Slot, Name);
+        if (ReferenceEquals(made.Stage?.Notes, Advice.Stage.Notes) && made.Slot == Slot && made.Name == Name) return;
+
+        made = next;
+        Mentions = Slot is { } slot ? GuideMentions.Find(Advice.Guide, Advice.Stage, slot) : Name != null ? GuideMentions.Find(Advice.Guide, Advice.Stage, [Name]) : [];
+    }
+
+}

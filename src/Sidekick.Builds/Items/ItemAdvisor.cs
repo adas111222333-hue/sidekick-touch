@@ -45,7 +45,7 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
         .ToList();
 
     /// <inheritdoc/>
-    public ItemVerdict Evaluate(string? itemText, BuildGuide guide, CharacterState character, BuildStage? stage = null)
+    public ItemVerdict Evaluate(string? itemText, BuildGuide guide, CharacterState character, BuildStage? stage = null, IReadOnlyDictionary<GearSlot, GearNeed>? needs = null)
     {
         if (Parse(itemText) is not { } item) return new ItemVerdict { Kind = VerdictKind.NotAnItem };
 
@@ -58,7 +58,9 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
         if (ItemSlots.Get(item.ItemClass).Count == 0) return EvaluateRune(item, stage, later);
 
         var slots = GetPossibleSlots(item, stage, character).Select(x => EvaluateSlot(item, x, stage, character)).OfType<SlotVerdict>()
-            .OrderByDescending(x => x.Kind)
+            .Select(x => CheckNeed(x, item, needs?.GetValueOrDefault(x.Slot)))
+            .OrderBy(x => x.Misfit != null)
+            .ThenByDescending(x => x.Kind)
             .ThenByDescending(x => x.IsUpgrade == true)
             .ThenByDescending(x => x.Score - (x.EquippedScore ?? 0))
             .ToList();
@@ -67,12 +69,12 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
             Kind = slots.Count > 0 ? slots[0].Kind : VerdictKind.NotForBuild,
             Item = item,
             Slots = slots,
-            Problems = GetProblems(item, character),
+            Problems = GetProblems(item, character, slots.FirstOrDefault(), needs),
             KeepForLater = FindLaterUse(item, slots.FirstOrDefault(), later, character),
         };
         return verdict with
         {
-            Summary = GetSummary(item, verdict.Best, character),
+            Summary = GetSummary(item, verdict.Best, character, needs),
         };
     }
 
@@ -116,6 +118,22 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
             EquippedScore = wornRating?.Score,
             IsUpgrade = isUpgrade,
             Differences = worn == null || worn.Text == item.Text ? [] : GetDifferences(item.Numbers, worn.Numbers),
+        };
+    }
+
+    /// <summary>An item that breaks the build is no upgrade. The unique of the guide is what the build is made for, but it can still cost spirit.</summary>
+    private static SlotVerdict CheckNeed(SlotVerdict verdict, CopiedItem item, GearNeed? need)
+    {
+        if (need == null || verdict.Equipped?.Text == item.Text || item.IsUnidentified) return verdict;
+
+        // Several choices of the guide can be for different classes, and all of them were compared already.
+        if (need.GetMisfit(item with { ItemClass = need.ItemClass ?? item.ItemClass }, verdict.IsBuildUnique || verdict.IsBuildBase == true ? [GearNeedKind.Base, GearNeedKind.Defence] : verdict.Wanted is { BaseType: null } ? [GearNeedKind.Base] : null) is not { } misfit) return verdict;
+
+        return verdict with
+        {
+            Misfit = misfit,
+            Kind = VerdictKind.Weak,
+            IsUpgrade = false,
         };
     }
 
@@ -217,12 +235,15 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
             .ToList();
     }
 
-    private static List<string> GetProblems(CopiedItem item, CharacterState character)
+    private static List<string> GetProblems(CopiedItem item, CharacterState character, SlotVerdict? best, IReadOnlyDictionary<GearSlot, GearNeed>? needs)
     {
         var problems = new List<string>();
         if (item.RequiredLevel > character.Level) problems.Add($"Needs level {item.RequiredLevel}, you are {character.Level}");
 
         if (character.Attributes is { } attributes && attributes.MissingFor(item.RequiredAttributes) is { IsZero: false } missing) problems.Add($"You need {missing} more for it");
+
+        var isWorn = character.Equipment.Any(x => x.Value.Trim() == item.Text);
+        if (!isWorn && best != null && needs?.GetValueOrDefault(best.Slot)?.GetWarning(item) is { } warning) problems.Add(warning);
 
         return problems;
     }
@@ -244,12 +265,19 @@ internal sealed class ItemAdvisor(BuildGameData gameData) : IItemAdvisor
         return null;
     }
 
-    private static string GetSummary(CopiedItem item, SlotVerdict? best, CharacterState character)
+    private static string GetSummary(CopiedItem item, SlotVerdict? best, CharacterState character, IReadOnlyDictionary<GearSlot, GearNeed>? needs)
     {
-        if (best == null) return $"Your build doesn't use {item.ItemClass.ToLowerInvariant()}";
+        if (best == null)
+        {
+            // The weapon with the most passives says best why.
+            var need = needs?.Values.Where(x => x is { ItemClass: not null, ClassReason: not null }).Where(x => x.Slot.IsMainHand() != item.ItemClass is "Quivers" or "Foci" or "Tower Shields" or "Crest Shields" or "Targes" or "Bucklers").MaxBy(x => x.Passives + x.Skills.Count);
+            return $"Your build doesn't use {item.ItemClass.ToLowerInvariant()}{(need == null ? "" : $", it needs {need.ItemClass!.ToLowerInvariant()} for {need.ClassReason}")}";
+        }
 
         var slot = best.Slot.GetName().ToLowerInvariant();
         if (character.Equipment.Any(x => x.Value.Trim() == item.Text)) return $"You wear this ({slot})";
+
+        if (best.Misfit != null) return best.Misfit;
 
         if (item.IsUnidentified) return best.IsBuildUnique ? $"The unique of your build ({slot})" : $"Identify it first, it could go in {slot}";
 

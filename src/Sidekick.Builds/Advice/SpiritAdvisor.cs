@@ -63,6 +63,7 @@ internal sealed partial class SpiritAdvisor(IBuildGameData gameData, SkillsAdvis
         {
             Available = perSet[0],
             AvailablePerSet = perSet,
+            UsedPerSet = used,
             IsEstimate = facts.Character.Spirit == null,
             Sources = sources,
             NeededNow = needed.Max(),

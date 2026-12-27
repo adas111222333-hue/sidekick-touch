@@ -1,5 +1,6 @@
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Guides;
+using Sidekick.Builds.Models;
 
 namespace Sidekick.Builds.Advice;
 
@@ -48,4 +49,10 @@ public interface IBuildAdvisor
     /// <param name="stageId">The other stage.</param>
     /// <returns>The comparison, or null when the guide has no such stage.</returns>
     StageComparison? CompareWith(BuildGuide guide, CharacterState character, string stageId);
+
+    /// <summary>Works out what a slot needs for one choice of the guide. <see cref="BuildAdvice.Needs"/> has it for the first one.</summary>
+    /// <param name="advice">The advice.</param>
+    /// <param name="slot">The slot.</param>
+    /// <param name="wish">The choice, or null.</param>
+    GearNeed GetNeed(BuildAdvice advice, GearSlot slot, StageItem? wish);
 }

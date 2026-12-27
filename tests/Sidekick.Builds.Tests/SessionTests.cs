@@ -383,6 +383,8 @@ public sealed class SessionTests : IDisposable
     /// <summary>Fails for a pinned stage, as with a guide that nobody thought of.</summary>
     private sealed class BrokenAdvisor : IBuildAdvisor
     {
+        public GearNeed GetNeed(BuildAdvice advice, GearSlot slot, Guides.StageItem? wish) => throw new NotSupportedException();
+
         public BuildAdvice GetAdvice(Guides.BuildGuide guide, CharacterState character, AdviceOptions? options = null) => character.PinnedStageId == null ? Sample.Advisor.GetAdvice(guide, character, options) : throw new InvalidOperationException("Broken on purpose");
 
         public (Guides.BuildStage Stage, StageReason Reason) GetStage(Guides.BuildGuide guide, CharacterState character) => throw new NotSupportedException();

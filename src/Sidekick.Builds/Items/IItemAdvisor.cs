@@ -1,3 +1,4 @@
+using Sidekick.Builds.Advice;
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Guides;
 using Sidekick.Builds.Models;
@@ -18,7 +19,8 @@ public interface IItemAdvisor
     /// <param name="guide">The guide.</param>
     /// <param name="character">The character, for the worn items, the level and the pinned stage.</param>
     /// <param name="stage">The stage to compare with, or null for the current one.</param>
-    ItemVerdict Evaluate(string? itemText, BuildGuide guide, CharacterState character, BuildStage? stage = null);
+    /// <param name="needs">What the build stops working without, from <see cref="BuildAdvice.Needs"/>, or null to leave that out.</param>
+    ItemVerdict Evaluate(string? itemText, BuildGuide guide, CharacterState character, BuildStage? stage = null, IReadOnlyDictionary<GearSlot, GearNeed>? needs = null);
 
     /// <summary>Looks for stats on an item, however the guide writes them.</summary>
     /// <param name="wanted">The stats.</param>

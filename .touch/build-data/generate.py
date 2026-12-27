@@ -165,7 +165,7 @@ def make_gems(data, export):
             spirit = effect["spirit"]
             row["s"] = spirit[:1] if len(set(spirit)) == 1 else spirit
             if "MultipleReservation" in effect["types"]:
-                row["m"] = True
+                row["m"] = clean([re.sub(r"\{[^}]*\}", "", text_of(block, "implicit"))])
         if effect["reservation"]:
             row["r"] = effect["reservation"]
         rows.append(row)
@@ -282,6 +282,10 @@ def add_item_art(rows, key, file, export):
             row["p"] = art[row["n"]]
 
 
+# Items whose base says nothing about how a build works.
+PLAIN_CLASSES = {"Rings", "Amulets", "Belts", "Jewels", "Charms", "Life Flasks", "Mana Flasks"}
+
+
 def make_items(data, export):
     bases, uniques, by_name = [], [], {}
     for path in sorted((data / "Bases").glob("*.lua")):
@@ -302,6 +306,9 @@ def make_items(data, export):
                 row["a"] = attributes
             if number_of(block, "spirit"):
                 row["s"] = number_of(block, "spirit")
+            # Only what decides whether a build works with it. Rings and the like have plain stats.
+            if item_class not in PLAIN_CLASSES and text_of(block, "implicit"):
+                row["m"] = clean([re.sub(r"\{[^}]*\}", "", line) for line in text_of(block, "implicit").split("\\n")])
             by_name[name] = row
             bases.append(row)
 

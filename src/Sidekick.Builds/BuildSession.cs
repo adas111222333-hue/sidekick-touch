@@ -198,7 +198,7 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
     public ItemVerdict? Evaluate(string? itemText)
     {
         var (guide, character, advice, _) = state;
-        return guide == null ? null : items.Evaluate(itemText, guide, character, advice?.Stage);
+        return guide == null ? null : items.Evaluate(itemText, guide, character, advice?.Stage, advice?.Needs);
     }
 
     /// <inheritdoc/>

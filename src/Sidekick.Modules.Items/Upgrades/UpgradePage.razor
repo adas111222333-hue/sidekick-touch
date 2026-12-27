@@ -70,6 +70,33 @@
                 <button type="button" class="h-12 px-4 rounded-xl inline-flex items-center gap-2 @(IsCustomizing ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => IsCustomizing = !IsCustomizing"><Icon Svg="Lucide.Settings2"/> Customize</button>
             </div>
 
+            @if (Need is { } need && (Kinds.Any(need.Has) || need.ClassReason != null))
+            {
+                <div class="mb-3 rounded-xl border border-stone-700/60 bg-stone-800/60 px-3 py-2">
+                    <div class="text-sm text-stone-300">
+                        <span class="text-white">Your build needs@(need.ItemClass != null ? $" {need.ItemClass.ToLowerInvariant()}" : "")</span>@(need.ClassReason is { } reason ? $" for {reason}" : "")@(Kinds.Any(need.Has) ? need.ItemClass != null ? ", with:" : ":" : ".")
+                    </div>
+                    @if (Kinds.Any(need.Has))
+                    {
+                        <div class="mt-1.5 flex flex-wrap gap-1.5">
+                            @foreach (var kind in Kinds.Where(need.Has))
+                            {
+                                var isOn = !Options.Ignored.Contains(kind);
+                                <button type="button" @key="kind" class="min-h-11 px-3 py-1 rounded-lg text-left text-sm inline-flex items-center gap-2 @(isOn ? "bg-violet-900 text-white" : "bg-stone-800 text-stone-400")" aria-pressed="@isOn" @onclick="() => ToggleNeedAsync(kind)">
+                                    <Icon Svg="@(isOn ? Lucide.SquareCheck : Lucide.Square)"/>
+                                    <span class="leading-tight"><span class="block first-letter:uppercase">@need.GetText(kind)</span><span class="block text-xs @(isOn ? "text-violet-200" : "")">@need.GetReason(kind)</span></span>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+
+            @if ((Current ?? Advice) is { } known)
+            {
+                <AuthorSays Advice="known" Slot="Slot" Class="-mt-1 mb-2"/>
+            }
+
             @if (IsCustomizing)
             {
                 <div class="page-in mb-3 min-h-160 rounded-xl bg-stone-950/60 p-3">
@@ -155,7 +182,7 @@
                 <div class="mb-2 text-sm text-stone-400">
                     @if (result.Offers.Count == 0)
                     {
-                        <text>Nothing on sale for this. Try a higher price, or fewer stats under Customize.</text>
+                        <text>Nothing on sale for this. Try a higher price@(Need is { } missing && Kinds.Any(x => missing.Has(x) && !Options.Ignored.Contains(x)) ? ", untick something your build needs," : ",") or fewer stats under Customize.</text>
                     }
                     else if (IsNothingBetter)
                     {
@@ -188,6 +215,10 @@
                             @if (offer.Resistances is { } swap)
                             {
                                 <div class="rounded-lg bg-stone-950/50 px-2 py-1.5"><ResistanceLine Swap="swap" Item="offer.Item"/></div>
+                            }
+                            @if (offer.Item is { } sold && Need?.GetWarning(sold) is { } warning)
+                            {
+                                <div class="mt-1.5 text-sm text-amber-300">@warning</div>
                             }
                             @if (offer.Verdict?.Differences.Where(x => !x.Contains("resistance")).ToList() is { Count: > 0 } differences)
                             {
@@ -315,6 +346,19 @@
     private UpgradeOptions Options { get; set; } = new();
 
     private bool IsCustomizing { get; set; }
+
+    private static readonly GearNeedKind[] Kinds = Enum.GetValues<GearNeedKind>();
+
+    /// <summary>
+    /// What the build stops working without. A unique is what it is, so there is nothing to choose then.
+    /// </summary>
+    private GearNeed? Need => (Current ?? Advice) is { } advice && Choices.FirstOrDefault(x => x.Id == (Options.Choice ?? Choices[0].Id)) is not { IsUnique: true } ? Finder.GetNeed(Slot, Options, advice) : null;
+
+    private Task ToggleNeedAsync(GearNeedKind kind)
+    {
+        if (!Options.Ignored.Remove(kind)) Options.Ignored.Add(kind);
+        return ApplyAsync();
+    }
 
     private IReadOnlyList<WantedTradeStat> Stats { get; set; } = [];
 

@@ -43,6 +43,10 @@
         {
             <div class="text-sm mt-1 text-amber-300">@problem</div>
         }
+        @if (verdict.Best?.Slot is { } place2 && Advice is { } own)
+        {
+            <AuthorSays Advice="own" Slot="place2" Class="mt-1"/>
+        }
         @if (verdict.KeepForLater != null)
         {
             <div class="text-sm mt-1">@verdict.KeepForLater</div>
@@ -71,12 +75,17 @@ else
     /// <summary>
     /// The answer when it was worked out, which is better than what the stats let one guess. What the guide itself wants stays as it is.
     /// </summary>
-    private VerdictKind? Kind => Effect is not { } effect || IsWorn || Verdict?.Kind == VerdictKind.Perfect ? null : effect.Change.IsBetter switch
+    private VerdictKind? Kind => Effect is not { } effect || IsWorn || Verdict?.Kind == VerdictKind.Perfect || Verdict?.Misfit != null || IsWrongKind ? null : effect.Change.IsBetter switch
     {
         true => VerdictKind.Good,
         false => VerdictKind.Weak,
         _ => VerdictKind.Usable,
     };
+
+    /// <summary>
+    /// Whether the build has no use for this kind of item. More damage than the worn one doesn't help when the skills and passives are for another weapon.
+    /// </summary>
+    private bool IsWrongKind => Verdict is { Kind: VerdictKind.NotForBuild, Slots.Count: 0, Item.ItemClass: not "Jewels" };
 
     private static string GetSummary(ItemEffect effect)
     {

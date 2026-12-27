@@ -38,6 +38,9 @@ public sealed record SlotVerdict
     /// <summary>True when it is better than the worn item, false when it is worse, null when they are about the same or nothing is known.</summary>
     public bool? IsUpgrade { get; init; }
 
+    /// <summary>Why a part of the build stops working with it, or null. Good stats don't help then.</summary>
+    public string? Misfit { get; init; }
+
     /// <summary>The differences to the worn item that matter, e.g. "+24 life", "-12% fire resistance".</summary>
     public IReadOnlyList<string> Differences { get; init; } = [];
 }

@@ -1,3 +1,4 @@
+using Sidekick.Builds.Advice;
 using Sidekick.Game.Parser.Filters.Definitions;
 
 namespace Sidekick.Modules.Items.Upgrades;
@@ -31,6 +32,11 @@ public sealed class UpgradeOptions
     /// The least sockets for runes, or null for any.
     /// </summary>
     public int? MinimumSockets { get; set; }
+
+    /// <summary>
+    /// What the player can do without, although the build needs it.
+    /// </summary>
+    public HashSet<GearNeedKind> Ignored { get; set; } = [];
 
     /// <summary>
     /// What comes first.

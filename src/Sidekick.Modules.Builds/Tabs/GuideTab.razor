@@ -37,7 +37,7 @@
 
         @foreach (var (note, index) in Shown.Notes.Select((x, i) => (x, i)))
         {
-            <BuildCard @key="(Shown.Id, index)" Title="@note.Title" Icon="@GetIcon(note.Topic)">
+            <BuildCard @key="(Shown.Id, index)" Title="@note.Title" Icon="@GetIcon(note)">
                 <GuideText Note="note"/>
             </BuildCard>
         }
@@ -47,7 +47,7 @@
             <div class="pt-2 font-caps text-lg text-white">About the whole build</div>
             @foreach (var (note, index) in Advice.Guide.Notes.Select((x, i) => (x, i)))
             {
-                <BuildCard @key="index" Title="@note.Title" Icon="@GetIcon(note.Topic)">
+                <BuildCard @key="index" Title="@note.Title" Icon="@GetIcon(note)">
                     <GuideText Note="note"/>
                 </BuildCard>
             }
@@ -206,7 +206,7 @@
 
     private Task SwitchAsync() => RunAsync(() => Session.PinStageAsync(Shown.Id));
 
-    private static SvgIcon GetIcon(GuideTopic topic) => topic switch
+    private static SvgIcon GetIcon(GuideNote note) => GuideContent.GetTopic(note) switch
     {
         GuideTopic.Skills => Lucide.Gem,
         GuideTopic.Passives => Lucide.Network,

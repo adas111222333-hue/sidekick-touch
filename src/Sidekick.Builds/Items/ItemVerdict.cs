@@ -20,6 +20,9 @@ public sealed record ItemVerdict
     /// <summary>The best slot, or null.</summary>
     public SlotVerdict? Best => Slots.Count > 0 ? Slots[0] : null;
 
+    /// <summary>Why a part of the build stops working with it in every slot it could go in, or null.</summary>
+    public string? Misfit => Best?.Misfit;
+
     /// <summary>Why it can't be used yet, e.g. "Needs level 45, you are 38". Empty when it can.</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];
 

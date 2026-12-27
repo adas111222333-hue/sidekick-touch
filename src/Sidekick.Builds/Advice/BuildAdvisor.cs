@@ -26,6 +26,8 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
 
     private readonly GearAdvisor gear = new();
 
+    private readonly GearNeedsAdvisor needs = new(gameData);
+
     private readonly CampaignAdvisor checklist = new(campaign);
 
     private readonly StageComparer comparer = new(gameData);
@@ -65,6 +67,7 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
             Campaign = checklist.GetAdvice(facts),
         };
 
+        advice = advice with { Needs = needs.GetNeeds(advice) };
         var all = steps.GetSteps(advice, facts, options);
         return advice with
         {
@@ -78,6 +81,9 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
 
     /// <inheritdoc/>
     public StageChange Compare(BuildStage from, BuildStage to, CharacterState? character = null) => comparer.Compare(from, to, character);
+
+    /// <inheritdoc/>
+    public GearNeed GetNeed(BuildAdvice advice, GearSlot slot, StageItem? wish) => needs.GetNeed(advice, slot, wish);
 
     /// <inheritdoc/>
     public IReadOnlyList<WantedItem> GetWantedItems(BuildGuide guide, CharacterState character, BuildStage? stage = null)
