@@ -52,7 +52,7 @@ public sealed class ShoppingListBuilder(IBuildGameData gameData)
             {
                 Key = $"gear:{slot.Slot}:{wanted.GetTitle()}",
                 Kind = slot.Slot.IsFlaskOrCharm() ? ShoppingKind.Flask : ShoppingKind.Gear,
-                Name = wanted.GetTitle(),
+                Name = wanted.UniqueName ?? wanted.BaseType ?? (slot.Slot.IsWeapon() && wanted.ItemClass != null ? wanted.ItemClass : $"Any rare {slot.Slot.GetName().TrimEnd('1', '2', '3', ' ').ToLowerInvariant()}"),
                 BaseType = wanted.BaseType ?? unique?.BaseType,
                 ItemClass = wanted.ItemClass ?? unique?.ItemClass ?? baseItem?.ItemClass ?? slot.Equipped?.ItemClass,
                 IsUnique = wanted.UniqueName != null,

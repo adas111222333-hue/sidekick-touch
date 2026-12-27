@@ -172,8 +172,9 @@
                 <div class="page-in grid grid-cols-2 gap-3">
                     @foreach (var (offer, index) in Offers.Select((x, i) => (x, i)))
                     {
-                        var isPick = index == 0 && Options.Sort != UpgradeSort.Cheapest && !IsNothingBetter;
-                        <OfferCard @key="offer.Result.Id" Offer="offer" Title="@(isPick ? Options.Sort == UpgradeSort.Best ? "The best I found" : "Best for the price" : null)" Fallback="BuildStyles.GetSlotIcon(Slot)" BuyUri="Finder.GetBuyUri(offer, Options.Status)" Advice="Advice" Purpose="@Slot.GetName()"
+                        var isTapped = offer.Result.Id == TappedId;
+                        var isPick = !isTapped && !IsNothingBetter && Options.Sort != UpgradeSort.Cheapest && index == (Offers[0].Result.Id == TappedId ? 1 : 0);
+                        <OfferCard @key="offer.Result.Id" Offer="offer" Title="@(isTapped ? "The one you tapped" : isPick ? Options.Sort == UpgradeSort.Best ? "The best I found" : "Best for the price" : null)" Fallback="BuildStyles.GetSlotIcon(Slot)" BuyUri="Finder.GetBuyUri(offer, Options.Status)" Advice="Advice" Purpose="@Slot.GetName()"
                                    Points="@(offer.Item?.IsUnique == true ? null : offer.Score.ToString("0", CultureInfo.InvariantCulture))" PointsText="@GetScoreText(offer)">
                             @if (offer.Resistances is { } swap)
                             {
@@ -195,6 +196,7 @@
 @inject Sidekick.Common.Ui.Utilities.SafeJsRuntime JsRuntime
 @inject BuildPlace LastPlace
 @inject StageAdviser Stages
+@inject Sidekick.Modules.Items.Shop.Round.AffordableChoice Affordable
 @inject Sidekick.Modules.Items.Shop.Round.TradePace Pace
 @inject ISettingsService SettingsService
 @inject OutsideBrowser Browser
@@ -222,12 +224,12 @@
     private GearSlot Slot => Enum.TryParse<GearSlot>(SlotName, out var slot) ? slot : GearSlot.Weapon1;
 
     /// <summary>
-    /// Where the player came from: "shop" for the shopping list, else the gear of the build.
+    /// Where the player came from: "shop" for the shopping list, "best" for the best upgrades of the shop, else the gear of the build.
     /// </summary>
     [Parameter]
     public string? Origin { get; set; }
 
-    private bool IsFromShop => Origin == "shop";
+    private bool IsFromShop => Origin is "shop" or "best";
 
     /// <summary>
     /// The advice the search is for. The shopping list can show another stage of the guide.
@@ -268,6 +270,16 @@
     private bool IsWaiting { get; set; }
 
     /// <summary>
+    /// The offer the player tapped in the shop to get here, or null.
+    /// </summary>
+    private string? TappedId => Origin == "best" ? Place.OfferId : null;
+
+    /// <summary>
+    /// The choice that was made because the unique of the guide costs too much, or null.
+    /// </summary>
+    private string? affordableChoice;
+
+    /// <summary>
     /// What the player chose, for each slot.
     /// </summary>
     private Dictionary<string, UpgradeOptions> AllOptions { get; set; } = [];
@@ -294,7 +306,7 @@
         if (IsFromShop)
         {
             // The same money as on the shopping list, so what was found there is still good here.
-            Current = await Stages.GetAsync(Place.StageId);
+            Current = Origin == "best" ? Advice : await Stages.GetAsync(Place.StageId);
             Budget = Book.GetMoney(Rates) is { } money ? (int)Math.Min(1_000_000, Math.Ceiling(money)) : null;
         }
         else
@@ -307,6 +319,12 @@
 
         AllOptions = await SettingsService.GetObjectAsync<Dictionary<string, UpgradeOptions>>(TouchSettingKeys.UpgradeOptions) ?? [];
         Options = AllOptions.GetValueOrDefault(SlotName) ?? new UpgradeOptions();
+        if (Origin == "best" && Current is { } advice)
+        {
+            await LoadAsync(async () => affordableChoice = (await Affordable.GetAsync(Slot, Options, advice, Budget, Closed)).Choice);
+            Options.Choice ??= affordableChoice;
+        }
+
         Stats = Finder.GetStats(Slot, Options, Current);
         Choices = Finder.GetChoices(Slot, Current);
         IsCustomizing = false;
@@ -391,7 +409,10 @@
         var all = Result?.Offers ?? [];
         var fitting = Result == null ? [] : all.Where(x => (!Options.IsBetterOnly || x.IsBetter != false) && (!Options.IsKeepingResistances || x.Resistances?.IsLosing(x.Item) != true)).ToList();
         IsNothingBetter = fitting.Count == 0 && all.Count > 0;
-        Offers = UpgradeRanker.Sort(IsNothingBetter ? all : fitting, IsNothingBetter ? UpgradeSort.Best : Options.Sort);
+        var sorted = UpgradeRanker.Sort(IsNothingBetter ? all : fitting, IsNothingBetter ? UpgradeSort.Best : Options.Sort);
+
+        // The one that was tapped comes first, or the player would have to look for it again.
+        Offers = TappedId == null ? sorted : [.. sorted.OrderBy(x => x.Result.Id != TappedId)];
     }
 
     /// <summary>
@@ -519,8 +540,12 @@
 
     private Task SaveAsync() => RunAsync(async () =>
     {
+        // What was only chosen because of the money of today isn't what the player wants forever.
+        var choice = Options.Choice;
         AllOptions[SlotName] = Options;
+        Options.Choice = choice == affordableChoice ? null : choice;
         await SettingsService.SetAsync(TouchSettingKeys.UpgradeOptions, AllOptions);
+        Options.Choice = choice;
     });
 
     /// <summary>

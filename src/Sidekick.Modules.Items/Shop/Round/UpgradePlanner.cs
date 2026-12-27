@@ -35,7 +35,7 @@ public static class UpgradePlanner
             var twice = picks.GroupBy(x => x.Offer.Result.Id).Where(x => x.Count() > 1).ToList();
             if (twice.Count == 0)
             {
-                return picks.Count == 0 ? null : new UpgradePlan(picks.Select(x => (slots[x.Slot].Slot, x.Offer, slots[x.Slot].GetGain(x.Offer))).OrderByDescending(x => x.Item3).ToList(), picks.Sum(x => x.Offer.Price ?? 0));
+                return picks.Count == 0 ? null : new UpgradePlan(picks.OrderByDescending(x => slots[x.Slot].GetGain(x.Offer)).Select(x => (slots[x.Slot].Slot, x.Offer, Math.Max(0, x.Offer.Score - slots[x.Slot].WornScore))).ToList(), picks.Sum(x => x.Offer.Price ?? 0));
             }
 
             foreach (var offer in twice) taken[offer.Key] = offer.MaxBy(x => slots[x.Slot].GetGain(x.Offer)).Slot;

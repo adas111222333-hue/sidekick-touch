@@ -24,9 +24,9 @@ public sealed class MarketPrices(INinjaOverviewProvider overviews, NinjaProvider
 
     private readonly ConcurrentDictionary<string, (object Source, IReadOnlyList<MarketEntry> Entries)> read = new();
 
-    private (object Source, IReadOnlyList<KnownItem> Items)? known;
+    private Remembered<IReadOnlyList<KnownItem>>? known;
 
-    private (object Source, IReadOnlyDictionary<string, string> Images)? images;
+    private Remembered<IReadOnlyDictionary<string, string>>? images;
 
     /// <summary>
     /// Whether the player plays Path of Exile 2, which is the only game this is made for.
@@ -142,13 +142,14 @@ public sealed class MarketPrices(INinjaOverviewProvider overviews, NinjaProvider
     public string? GetImage(string name)
     {
         var source = definitions.InvariantDefinitions;
-        if (images?.Source != source)
+        var current = images;
+        if (current?.Source != source)
         {
             // Only the exchange has whole addresses. The other pictures are paths of the game, which the item tiles know.
-            images = (source, source.Where(x => x.Image?.StartsWith("https://", StringComparison.Ordinal) == true).GroupBy(x => x.Name).ToDictionary(x => x.Key, x => x.First().Image!, StringComparer.OrdinalIgnoreCase));
+            images = current = new Remembered<IReadOnlyDictionary<string, string>>(source, source.Where(x => x.Image?.StartsWith("https://", StringComparison.Ordinal) == true).GroupBy(x => x.Name).ToDictionary(x => x.Key, x => x.First().Image!, StringComparer.OrdinalIgnoreCase));
         }
 
-        return images?.Images.GetValueOrDefault(name);
+        return current.Value.GetValueOrDefault(name);
     }
 
     private IReadOnlyList<MarketEntry> Read(MarketCategory category, object overview, DateTimeOffset time, Func<IReadOnlyList<MarketEntry>> entries)
@@ -173,7 +174,7 @@ public sealed class MarketPrices(INinjaOverviewProvider overviews, NinjaProvider
     private IReadOnlyList<KnownItem> GetKnown()
     {
         var source = ninja.ExchangeItems;
-        if (known?.Source == source) return known.Value.Items;
+        if (known is { } current && current.Source == source) return current.Value;
 
         var local = GetLocalNames();
         var order = MarketCategory.All.Select((x, i) => (x.Type, i)).ToDictionary(x => x.Type, x => x.i);
@@ -184,7 +185,7 @@ public sealed class MarketPrices(INinjaOverviewProvider overviews, NinjaProvider
                 .Where(x => x.Name != null)
                 .Select(x => new KnownItem(MarketCategory.Get(x.Type, false), x.DetailsId, x.Name!, x.BaseType, x.Variant, null, local.GetValueOrDefault(x.DetailsId), order.GetValueOrDefault(x.Type, order.Count))))
             .ToList();
-        known = (source, items);
+        known = new Remembered<IReadOnlyList<KnownItem>>(source, items);
         return items;
     }
 
@@ -203,6 +204,11 @@ public sealed class MarketPrices(INinjaOverviewProvider overviews, NinjaProvider
 
         return result;
     }
+
+    /// <summary>
+    /// Something that was worked out from the data of the game, and is only good for that.
+    /// </summary>
+    private sealed record Remembered<T>(object Source, T Value);
 
     private sealed record KnownItem(MarketCategory Category, string Id, string Name, string? BaseType, string? Variant, string? TradeId, string? LocalName, int Order);
 }

@@ -45,7 +45,7 @@
     </div>
     @if (Offer.Result.Listing.Indexed is var time && time > DateTimeOffset.UnixEpoch)
     {
-        <div class="-mt-1 mb-1.5 text-xs text-stone-400">On sale since @AgeText.Get(time)</div>
+        <div class="-mt-1 mb-1.5 text-xs text-stone-400">Put on sale @AgeText.Get(time)</div>
     }
     @ChildContent
     @if (Offer.Item is { } details)

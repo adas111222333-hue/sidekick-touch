@@ -18,6 +18,11 @@ public sealed class ShopPlace
     public string? StageId { get; set; }
 
     /// <summary>
+    /// The id of the offer that was tapped among the best upgrades, to show it first on the page of its slot.
+    /// </summary>
+    public string? OfferId { get; set; }
+
+    /// <summary>
     /// What was searched for on the price page.
     /// </summary>
     public string Search { get; set; } = "";

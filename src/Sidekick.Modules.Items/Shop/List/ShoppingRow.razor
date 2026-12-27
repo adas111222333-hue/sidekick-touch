@@ -14,7 +14,7 @@
             <ItemTile UniqueName="@(Item.IsUnique ? Item.Name : null)" BaseType="@Item.BaseType" Rarity="@(Item.Kind is ShoppingKind.Gear or ShoppingKind.Jewel ? "Rare" : "Magic")" Fallback="GetIcon()" Class="size-12"/>
         }
         <span class="grow min-w-0 leading-snug">
-            <span class="block truncate text-xs text-stone-400">@Item.Place@(Item.FromLevel is { } level ? $" · from level {level}" : "")</span>
+            <span class="block truncate text-xs text-stone-400">@Item.Place@(Item.FromLevel is { } level ? $" · from level {level}" : "")@(Item.Alternatives.Count > 0 ? $" · or {string.Join(", ", Item.Alternatives)}" : "")</span>
             <span class="block truncate @(IsOwned ? "text-stone-400" : GetColor())">@(Item.Count > 1 ? $"{Item.Count} × " : "")@Item.Name</span>
             @if (!IsOwned && Item.Stats.Count > 0)
             {
@@ -23,10 +23,6 @@
             @if (Item.Worn != null && !IsOwned)
             {
                 <span class="block truncate text-xs text-stone-400">You wear @Item.Worn@(Item.WornScore is { } score ? $", {score}% of what the build wants" : "")</span>
-            }
-            else if (Item.Alternatives.Count > 0 && !IsOwned)
-            {
-                <span class="block truncate text-xs text-stone-400">or @string.Join(", ", Item.Alternatives)</span>
             }
         </span>
     </button>

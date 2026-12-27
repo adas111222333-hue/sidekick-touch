@@ -34,6 +34,11 @@ public sealed record SlotUpgrade
     public double Weight { get; init; } = 1;
 
     /// <summary>
+    /// The unique of the guide that costs more than the player has, so this is about rare items. Null when that is no problem.
+    /// </summary>
+    public string? TooExpensive { get; init; }
+
+    /// <summary>
     /// Why nothing was found, or null.
     /// </summary>
     public string? Problem { get; init; }

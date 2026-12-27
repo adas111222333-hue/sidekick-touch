@@ -16,6 +16,12 @@
     [Parameter]
     public required IReadOnlyList<decimal?> Days { get; set; }
 
+    /// <summary>
+    /// The change over the whole time, which can start before the first day that has a price.
+    /// </summary>
+    [Parameter]
+    public decimal? Change { get; set; }
+
     [Parameter]
     public string Class { get; set; } = "w-16 h-7";
 
@@ -38,7 +44,7 @@
 
         var (low, high) = (points.Min(x => x.Value), points.Max(x => x.Value));
         var range = Math.Max(high - low, 0.0001);
-        IsUp = points[^1].Value >= points[0].Value;
+        IsUp = Change is { } change ? change >= 0 : points[^1].Value >= points[0].Value;
         Path = string.Join(' ', points.Select((x, i) => string.Create(CultureInfo.InvariantCulture, $"{(i == 0 ? 'M' : 'L')}{Width * x.Day / Math.Max(1, Days.Count - 1):0.#} {Height - Edge - ((Height - (2 * Edge)) * (x.Value - low) / range):0.#}")));
     }
 

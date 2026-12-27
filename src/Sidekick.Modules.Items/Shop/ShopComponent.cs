@@ -62,6 +62,10 @@ public abstract class ShopComponent : BuildComponent
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
+
+        // The page can be closed again before the build was loaded.
+        if (Closed.IsCancellationRequested) return;
+
         Book.Changed += OnBookChanged;
         await LoadAsync(async () =>
         {

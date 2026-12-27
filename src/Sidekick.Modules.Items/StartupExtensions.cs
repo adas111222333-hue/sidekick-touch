@@ -32,6 +32,7 @@ public static class StartupExtensions
         services.TryAddSingleton<ShopBook>();
         services.TryAddSingleton<ShopPlace>();
         services.TryAddSingleton<TradePace>();
+        services.TryAddTransient<AffordableChoice>();
         services.TryAddSingleton<UpgradeRound>();
         services.TryAddTransient<ShoppingListBuilder>();
         services.TryAddTransient<ShoppingPrices>();

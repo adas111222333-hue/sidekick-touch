@@ -11,8 +11,9 @@ namespace Sidekick.Modules.Items.Shop.Round;
 /// Goes through the gear slots to find where money helps the most. It keeps what it found, so a look at an offer or the game loses nothing.
 /// </summary>
 /// <param name="finder">Looks for upgrades in a slot.</param>
+/// <param name="affordable">Finds something else for uniques that cost too much.</param>
 /// <param name="settings">Has what the player chose for each slot.</param>
-public sealed class UpgradeRound(UpgradeFinder finder, ISettingsService settings)
+public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, ISettingsService settings)
 {
     /// <summary>
     /// A slot with more than this is fine for now.
@@ -98,9 +99,11 @@ public sealed class UpgradeRound(UpgradeFinder finder, ISettingsService settings
     {
         var start = subject;
         var options = (await settings.GetObjectAsync<Dictionary<string, UpgradeOptions>>(TouchSettingKeys.UpgradeOptions))?.GetValueOrDefault(slot.ToString()) ?? new UpgradeOptions();
+        var (choice, tooExpensive) = await affordable.GetAsync(slot, options, advice, budget, cancellationToken);
+        options.Choice ??= choice;
         var result = await finder.FindAsync(slot, budget, options, advice, cancellationToken);
         var worn = advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot);
-        var upgrade = Create(slot, worn, result, GetWeight(slot, advice));
+        var upgrade = Create(slot, worn, result, GetWeight(slot, advice)) with { TooExpensive = tooExpensive };
         lock (gate)
         {
             // The player can have changed the money or put something on while this was on its way.
