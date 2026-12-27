@@ -355,4 +355,44 @@ public sealed class SessionTests : IDisposable
         Assert.Equal(45, session.Advice.Spirit.Available);
         Assert.False(session.Advice.Attributes.IsEstimate);
     }
+
+    [Fact]
+    public async Task AStageThatCantBeShownLeavesTheOthers()
+    {
+        var folder = Path.Combine(home, "other");
+        await using var other = new ServiceCollection()
+            .AddSingleton(new BuildsOptions { DataFolder = folder, HomeFolder = home })
+            .AddSingleton<IBuildAdvisor, BrokenAdvisor>()
+            .AddSidekickBuilds(folder)
+            .BuildServiceProvider();
+        var broken = other.GetRequiredService<IBuildSession>();
+        await broken.StartAsync();
+        await broken.FollowAsync(Sample.Guide);
+        Assert.Null(broken.Problem);
+
+        await broken.PinStageAsync("main");
+
+        Assert.Equal("early", broken.Advice!.Stage.Id);
+        Assert.Contains("Endgame", broken.Problem);
+
+        await broken.PinStageAsync(null);
+        Assert.Null(broken.Problem);
+        await other.GetRequiredService<ICharacterTracker>().StopAsync();
+    }
+
+    /// <summary>Fails for a pinned stage, as with a guide that nobody thought of.</summary>
+    private sealed class BrokenAdvisor : IBuildAdvisor
+    {
+        public BuildAdvice GetAdvice(Guides.BuildGuide guide, CharacterState character, AdviceOptions? options = null) => character.PinnedStageId == null ? Sample.Advisor.GetAdvice(guide, character, options) : throw new InvalidOperationException("Broken on purpose");
+
+        public (Guides.BuildStage Stage, StageReason Reason) GetStage(Guides.BuildGuide guide, CharacterState character) => throw new NotSupportedException();
+
+        public StageChange Compare(Guides.BuildStage from, Guides.BuildStage to, CharacterState? character = null) => throw new NotSupportedException();
+
+        public IReadOnlyList<WantedItem> GetWantedItems(Guides.BuildGuide guide, CharacterState character, Guides.BuildStage? stage = null) => throw new NotSupportedException();
+
+        public IReadOnlyList<StageOverview> GetStages(Guides.BuildGuide guide, CharacterState character) => throw new NotSupportedException();
+
+        public StageComparison? CompareWith(Guides.BuildGuide guide, CharacterState character, string stageId) => throw new NotSupportedException();
+    }
 }

@@ -27,6 +27,9 @@ public interface IBuildSession
     /// <summary>The advice for the guide and the character, or null without a guide.</summary>
     BuildAdvice? Advice { get; }
 
+    /// <summary>Why <see cref="Advice"/> is missing or for another stage than the pinned one, in a sentence for the player. Null when all is fine.</summary>
+    string? Problem { get; }
+
     /// <summary>Settings for the advice. Setting it works the advice out again.</summary>
     AdviceOptions Options { get; set; }
 

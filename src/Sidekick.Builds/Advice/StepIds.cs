@@ -1,3 +1,6 @@
+using Sidekick.Builds.Data;
+using Sidekick.Builds.Models;
+
 namespace Sidekick.Builds.Advice;
 
 /// <summary>
@@ -31,6 +34,20 @@ internal static class StepIds
     /// <param name="node">The last passive of the way.</param>
     /// <param name="weaponSet">The weapon set.</param>
     public static string Passive(int node, int weaponSet) => $"passive:{weaponSet}:{node}";
+
+    /// <summary>A wanted item that the player says the character has.</summary>
+    /// <param name="slot">The slot, or "jewel".</param>
+    /// <param name="name">The name in any spelling.</param>
+    public static string Item(string slot, string name) => $"item:{slot}:{NameKey.Of(name)}";
+
+    /// <summary>Runes for an item. Another item in the slot has empty sockets again, so its name belongs to the id.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="item">The name of the worn item.</param>
+    public static string Runes(GearSlot slot, string item) => $"runes:{slot}:{NameKey.Of(item)}";
+
+    /// <summary>An anointment.</summary>
+    /// <param name="notable">The notable.</param>
+    public static string Anoint(string notable) => $"anoint:{NameKey.Of(notable)}";
 
     /// <summary>A campaign reward.</summary>
     /// <param name="reward">The reward id.</param>

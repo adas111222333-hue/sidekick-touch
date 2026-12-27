@@ -27,7 +27,7 @@ internal sealed partial class SpiritAdvisor(IBuildGameData gameData, SkillsAdvis
         }
 
         var shared = sources.Sum(x => x.Amount);
-        var setCount = Enumerable.Range(0, 3).Where(x => x == 0 || facts.Stage.GetGear(WeaponSlots[x].Main).Any() || facts.Items.ContainsKey(WeaponSlots[x].Main)).Max() + 1;
+        var setCount = Enumerable.Range(0, 3).Where(x => x == 0 || facts.Stage.Gear.Any(item => item.Slot == WeaponSlots[x].Main || item.Slot == WeaponSlots[x].Off) || facts.Items.ContainsKey(WeaponSlots[x].Main) || facts.Items.ContainsKey(WeaponSlots[x].Off)).Max() + 1;
         var perSet = Enumerable.Range(0, setCount).Select(x => shared + GetWeaponSpirit(facts, x, sources, setCount)).ToList();
         if (facts.Character.Spirit is { } known)
         {

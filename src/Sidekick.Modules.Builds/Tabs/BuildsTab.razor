@@ -80,6 +80,13 @@
                     </div>
                 }
             </div>
+            @if (Session.Guide is { IsOutdated: true, Url: not null } old)
+            {
+                <div class="mt-2 flex items-center gap-2 text-sm text-stone-300">
+                    <span class="grow">You got @old.Name with an older version of the app. Get it once more, and it has links, loot filters and searches too. Your ticks stay.</span>
+                    <ButtonPrimary Class="shrink-0" Disabled="IsBusy" OnClick="@(() => old.Source == GuideSource.Mobalytics ? WatchGuideAsync(old.Url) : Import(() => Follower.FollowTextAsync(old.Url)))">Get it again</ButtonPrimary>
+                </div>
+            }
             @if (Session.Guide is { Warnings.Count: > 0 } current)
             {
                 <details class="mt-2 text-sm text-stone-400">

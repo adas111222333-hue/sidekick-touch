@@ -46,8 +46,7 @@ internal sealed class SkillsAdvisor(IBuildGameData gameData)
         var from = Math.Max(skill.FromLevel ?? 1, gem == null ? 1 : gameData.GetFirstLevel(gem));
         var usable = gem == null ? 0 : gameData.GetUsableGemLevel(gem, level);
 
-        // Authors keep some gems at a low level on purpose, e.g. "Level 1" for its mana cost.
-        if (skill.GemLevel is 1 or 2 && usable > skill.GemLevel) usable = skill.GemLevel.Value;
+        if (IsKeptLow(skill, facts.Stage) && usable > skill.GemLevel) usable = skill.GemLevel!.Value;
 
         var owned = skill.GemId != null && facts.Character.Gems.TryGetValue(skill.GemId, out var value) ? value : (int?)null;
         var isDone = owned != null || facts.Character.DoneSteps.Contains(StepIds.Gem(skill.GemId ?? skill.Name));
@@ -65,6 +64,19 @@ internal sealed class SkillsAdvisor(IBuildGameData gameData)
             Supports = skill.Supports.Select(x => GetSupport(x, skill, facts, from)).ToList(),
             Warning = GetWarning(skill, gem, facts),
         };
+    }
+
+    /// <summary>
+    /// Authors keep some gems at a low level on purpose, e.g. "Level 1" for its mana cost or level 12 for the attributes it needs. In a stage where other gems
+    /// are at the top, a much lower one is no gem that just wasn't leveled yet.
+    /// </summary>
+    /// <param name="skill">The skill.</param>
+    /// <param name="stage">Its stage.</param>
+    internal static bool IsKeptLow(StageSkill skill, BuildStage stage)
+    {
+        const int Top = 18;
+        const int Low = 15;
+        return skill.GemLevel is 1 or 2 || skill.GemLevel <= Low && stage.Skills.Any(x => x.GemLevel >= Top);
     }
 
     private SupportAdvice GetSupport(StageSupport support, StageSkill skill, CharacterFacts facts, int skillFrom)

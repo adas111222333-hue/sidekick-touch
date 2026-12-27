@@ -1,0 +1,34 @@
+@* What the guide says about the things on a tab, folded so that it doesn't push the rest away. *@
+@if (Notes.Count > 0)
+{
+    <BuildCard Title="@Title" Icon="Lucide.Quote" Class="@Class">
+        @foreach (var (note, index) in Notes.Select((x, i) => (x, i)))
+        {
+            <details class="border-t border-stone-800 first:border-0" @key="(Stage.Id, index)">
+                <summary class="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-stone-200"><Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/> <span class="min-w-0 truncate">@note.Title</span></summary>
+                <GuideText Note="note" Class="pb-2 text-sm"/>
+            </details>
+        }
+    </BuildCard>
+}
+
+@code {
+
+    [Parameter]
+    public required BuildStage Stage { get; set; }
+
+    [Parameter]
+    public required string Title { get; set; }
+
+    /// <summary>
+    /// What the texts are about, or null for all of the stage.
+    /// </summary>
+    [Parameter]
+    public GuideTopic? Topic { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private List<GuideNote> Notes => Stage.Notes.Where(x => Topic == null || x.Topic == Topic).ToList();
+
+}

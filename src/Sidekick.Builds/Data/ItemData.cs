@@ -10,6 +10,18 @@ internal sealed class ItemData
 {
     private const string ArtFolder = "Art/2DItems/";
 
+    /// <summary>
+    /// Jewels whose stats differ on each one. The data is made from the list of uniques with fixed stats, so they are not in it, but guides want them often.
+    /// </summary>
+    private static readonly (string Name, string BaseType)[] RandomJewels =
+    [
+        ("Against the Darkness", "Time-Lost Diamond"),
+        ("From Nothing", "Diamond"),
+        ("Heart of the Well", "Diamond"),
+        ("Megalomaniac", "Diamond"),
+        ("Prism of Belief", "Diamond"),
+    ];
+
     private readonly Dictionary<string, BaseItemInfo> bases = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Dictionary<string, UniqueItemInfo> uniques = new(StringComparer.Ordinal);
@@ -45,6 +57,8 @@ internal sealed class ItemData
         {
             uniques.TryAdd(NameKey.Of(row.Name), new UniqueItemInfo(row.Name, row.BaseType, bases.GetValueOrDefault(row.BaseType)?.ItemClass ?? "", Math.Max(1, row.Level), row.Art == null ? null : ArtFolder + row.Art));
         }
+
+        foreach (var (name, baseType) in RandomJewels) uniques.TryAdd(NameKey.Of(name), new UniqueItemInfo(name, baseType, "Jewels", 1));
     }
 
     /// <summary>Finds a base type by its name, or inside the name of a magic item.</summary>

@@ -1,0 +1,58 @@
+@* A text of the guide with its headings, lists and links. Links open in the player's own browser. *@
+<div class="space-y-1.5 text-stone-300 leading-snug @Class">
+    @foreach (var block in Blocks)
+    {
+        <div class="@GetClass(block.Kind)">
+            @foreach (var run in block.Runs)
+            {
+                @if (run.Url != null)
+                {
+                    <button type="button" class="inline-flex max-w-full items-center gap-1 px-1 text-left text-violet-300 underline underline-offset-4" @onclick="() => OpenAsync(run.Url)"><span class="min-w-0 break-words">@run.Text</span><Icon Svg="Lucide.ExternalLink" Class="shrink-0 opacity-70"/></button>
+                }
+                else if (run.IsBold)
+                {
+                    <b class="font-medium text-stone-100">@run.Text</b>
+                }
+                else
+                {
+                    @run.Text
+                }
+            }
+        </div>
+    }
+</div>
+
+@inject OutsideBrowser Browser
+
+@code {
+
+    [Parameter]
+    public required GuideNote Note { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private GuideNote? read;
+
+    private IReadOnlyList<GuideBlock> Blocks { get; set; } = [];
+
+    protected override void OnParametersSet()
+    {
+        // Each change of the character draws the page again, and the texts stay the same.
+        if (ReferenceEquals(read, Note)) return;
+
+        read = Note;
+        Blocks = GuideBlock.Read(Note);
+    }
+
+    private static string GetClass(GuideBlockKind kind) => kind switch
+    {
+        GuideBlockKind.Heading => "pt-2 first:pt-0 font-caps text-lg text-white",
+        GuideBlockKind.Item => "relative pl-4 before:absolute before:left-0 before:text-violet-400 before:content-['•']",
+        GuideBlockKind.SubItem => "relative ml-4 pl-4 before:absolute before:left-0 before:text-stone-500 before:content-['•']",
+        _ => "",
+    };
+
+    private Task OpenAsync(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "https" or "http" ? Browser.OpenAsync(uri) : Task.CompletedTask;
+
+}

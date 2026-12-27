@@ -44,6 +44,9 @@ public sealed record BuildAdvice
     /// <summary>The gear per slot.</summary>
     public required GearAdvice Gear { get; init; }
 
+    /// <summary>Everything the stage wants that comes from drops or shops, in the order to get it.</summary>
+    public IReadOnlyList<WantedItem> WantedItems { get; init; } = [];
+
     /// <summary>The attributes that gems and gear need.</summary>
     public required AttributesAdvice Attributes { get; init; }
 

@@ -32,6 +32,10 @@ internal static class JsonNavigation
     /// <param name="path">The names.</param>
     public static string? Text(this JsonElement element, params ReadOnlySpan<string> path) => element.At(path) is { ValueKind: JsonValueKind.String } value && value.GetString() is { } text && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
 
+    /// <summary>The id of an object as text, also when it is written as a number. Null when it has none.</summary>
+    /// <param name="element">The object.</param>
+    public static string? Id(this JsonElement element) => element.At("id") is { ValueKind: JsonValueKind.Number } number ? number.GetRawText() : element.Text("id");
+
     /// <summary>The number at a path, or null. Numbers in quotes count too.</summary>
     /// <param name="element">Where to start.</param>
     /// <param name="path">The names.</param>
