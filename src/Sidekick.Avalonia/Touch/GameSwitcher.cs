@@ -30,6 +30,11 @@ public sealed class GameSwitcher(ITouchPlatform platform, IProcessProvider proce
     private bool isSwitching;
 
     /// <summary>
+    /// Whether the desktop put the game away itself, so that it also has to bring it back.
+    /// </summary>
+    private bool isHidden;
+
+    /// <summary>
     /// Gets a value indicating whether the game was minimized here and is still open.
     /// </summary>
     public bool IsAway { get; private set; }
@@ -47,6 +52,11 @@ public sealed class GameSwitcher(ITouchPlatform platform, IProcessProvider proce
         if (IsAway && !isSwitching && (processProvider.IsPathOfExileInFocus || (window != 0 && !platform.HasWindow(window))))
         {
             IsAway = false;
+            if (isHidden)
+            {
+                isHidden = false;
+                _ = platform.TidyAfterGameAsync();
+            }
         }
     }
 
@@ -57,6 +67,14 @@ public sealed class GameSwitcher(ITouchPlatform platform, IProcessProvider proce
     {
         if (!processProvider.IsPathOfExileInFocus)
         {
+            return;
+        }
+
+        window = platform.FocusedWindow;
+        isHidden = await platform.HideGameAsync() && await WaitForFocusAsync(isGame: false);
+        if (isHidden)
+        {
+            IsAway = true;
             return;
         }
 
@@ -81,6 +99,15 @@ public sealed class GameSwitcher(ITouchPlatform platform, IProcessProvider proce
     /// </summary>
     public Task ReturnAsync() => SwitchAsync(async () =>
     {
+        if (isHidden)
+        {
+            isHidden = false;
+            await platform.ReturnGameAsync();
+            await WaitForFocusAsync(isGame: true);
+            IsAway = false;
+            return;
+        }
+
         if (window == 0)
         {
             // Nothing more is known about a game without an X11 window, so there is only one try.

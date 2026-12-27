@@ -42,6 +42,8 @@ What it knows:
 - **Weapon sets**: the Tree tab shows passives that are in the wrong weapon set, and whether the right weapons are in each set. The Gems tab lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
 - The build pages open where you left them, also the same part of the passive tree.
 - When a page crashes or stops answering, Sidekick says so and helps you out of it. **Settings → Reset** removes your builds, or resets the whole app. The old files stay in a backup folder. A page whose browser froze is restarted within seconds, and **Save a report** puts the logs and builds into one file.
+- The floating buttons stay where you put them, and the windows of Sidekick open next to them.
+- A minimized game stays away when another window opens, like an on-screen keyboard.
 - Mobalytics opens in your own browser. Save the page there, and Sidekick picks the build up from your downloads.
 - **Campaign rewards** that are permanent. Those of finished acts count as done until you say that you skipped one.
 - Tap any step to jump to its passive, gem or slot. Ticked the wrong one? **Undo** stays there for a few seconds.

@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
+using Sidekick.Avalonia.Touch;
 using Sidekick.Common.Cache;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Platform.Windows.DllImport;
@@ -274,7 +275,7 @@ public abstract class BaseWindow : Window
             var position = savedPosition ?? new PixelPoint(
                 workingArea.X + (workingArea.Width - pixelWidth) / 2,
                 workingArea.Y + (workingArea.Height - pixelHeight) / 2);
-            PlacedPosition = ClampToScreen(screen, position, pixelWidth, pixelHeight);
+            PlacedPosition = ButtonRoom.Avoid(screen, ClampToScreen(screen, position, pixelWidth, pixelHeight), pixelWidth, pixelHeight);
             Position = PlacedPosition.Value;
         }
 

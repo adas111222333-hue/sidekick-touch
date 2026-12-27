@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Text.Json;
-using Tmds.DBus.Protocol;
 
 namespace Sidekick.Common.Platform.Linux.Wayland;
 
@@ -13,8 +12,6 @@ namespace Sidekick.Common.Platform.Linux.Wayland;
 internal static class KWinBrowserRaiser
 {
     private const string ScriptName = "sidekick-browser";
-
-    private const string KWinService = "org.kde.KWin";
 
     /// <summary>
     /// How long a running browser may take to get the link.
@@ -55,36 +52,19 @@ internal static class KWinBrowserRaiser
     /// </summary>
     public static async Task RaiseAsync()
     {
-        // Only the user can read the runtime directory, so nobody else can change the script.
-        var folder = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        if (!WaylandSession.IsKde || DBusAddress.Session == null || string.IsNullOrEmpty(folder) || !await Padlock.WaitAsync(StartTime))
+        if (!KWinScript.IsAvailable || !await Padlock.WaitAsync(StartTime))
         {
             return;
         }
 
-        var path = Path.Combine(folder, $"{ScriptName}-{Environment.ProcessId}.js");
         try
         {
             var names = await GetBrowserNamesAsync();
             await Task.Delay(LinkDelay);
-            await File.WriteAllTextAsync(path, Script.Replace("{names}", JsonSerializer.Serialize(names)));
-
-            using var bus = new DBusConnection(DBusAddress.Session);
-            await bus.ConnectAsync();
-            await CallAsync(bus, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", ScriptName);
-            var id = await LoadAsync(bus, path);
-            if (id < 0)
-            {
-                throw new InvalidOperationException("KWin refused to load the script.");
-            }
-
-            await CallAsync(bus, $"/Scripting/Script{id}", "org.kde.kwin.Script", "run");
-            await Task.Delay(StartTime);
-            await CallAsync(bus, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", ScriptName);
+            await KWinScript.RunAsync(ScriptName, Script.Replace("{names}", JsonSerializer.Serialize(names)), StartTime);
         }
         finally
         {
-            File.Delete(path);
             Padlock.Release();
         }
     }
@@ -118,26 +98,5 @@ internal static class KWinBrowserRaiser
             // Without this program, most browsers are still known.
             return KnownBrowsers;
         }
-    }
-
-    private static Task<int> LoadAsync(DBusConnection bus, string path)
-    {
-        using var writer = bus.GetMessageWriter();
-        writer.WriteMethodCallHeader(destination: KWinService, path: "/Scripting", @interface: "org.kde.kwin.Scripting", member: "loadScript", signature: "ss");
-        writer.WriteString(path);
-        writer.WriteString(ScriptName);
-        return bus.CallMethodAsync(writer.CreateMessage(), (message, _) => message.GetBodyReader().ReadInt32());
-    }
-
-    private static Task CallAsync(DBusConnection bus, string path, string type, string method, string? argument = null)
-    {
-        using var writer = bus.GetMessageWriter();
-        writer.WriteMethodCallHeader(destination: KWinService, path: path, @interface: type, member: method, signature: argument == null ? null : "s");
-        if (argument != null)
-        {
-            writer.WriteString(argument);
-        }
-
-        return bus.CallMethodAsync(writer.CreateMessage());
     }
 }

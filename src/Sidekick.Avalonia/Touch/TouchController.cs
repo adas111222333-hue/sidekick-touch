@@ -331,10 +331,17 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
 
             gameSwitcher = new GameSwitcher(touchPlatform, processProvider, logger);
             gameSwitcher.Changed += Refresh;
+            ButtonRoom.GetButtons = GetAllButtons;
+            await touchPlatform.TidyAfterGameAsync();
             minimizeButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Minimize };
             minimizeButton.ButtonTapped += () => _ = gameSwitcher.MinimizeAsync();
             minimizeButton.Dropped += _ => Refresh();
             keyboard.Changed += Refresh;
+            foreach (var opened in Desktop?.Windows.OfType<StandardWindow>().ToList() ?? [])
+            {
+                ButtonRoom.MakeRoom(opened);
+            }
+
             logger.LogInformation("[Touch] The touch button is ready. Virtual input: {HasVirtualInput}.", touchPlatform.HasVirtualInput);
         }
         catch (Exception e)
@@ -1092,37 +1099,38 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
     }
 
     /// <summary>
-    /// Moves the button next to the window of Sidekick while it would cover it. When there is no space on either side, it goes to the
-    /// corner of the screen that covers the least.
+    /// Keeps the button where the player put it. Windows open next to it, see <see cref="ButtonRoom"/>. Only while there is one that is too
+    /// wide for that, the button goes to the edge of the screen. That place doesn't depend on where the window is, so the button never
+    /// moves together with a window.
     /// </summary>
     private TouchArea StepAside(TouchArea screen, TouchArea place, double scaling)
     {
         BaseWindow? window = IsOverlayVisible ? overlay : Desktop?.Windows.OfType<StandardWindow>().LastOrDefault(candidate => candidate is { IsVisible: true, IsActive: true });
-        if (window == null)
-        {
-            return place;
-        }
-
-        // Together with the smaller buttons below it.
-        var prices = GetWindowArea(window);
-        var height = place.Height * 4;
-        if (place.X >= prices.Right || place.Right <= prices.X || place.Y >= prices.Bottom || place.Y + height <= prices.Y)
+        if (window == null || ButtonRoom.Fits(screen, place, (int)((window.FrameSize ?? window.ClientSize).Width * window.DesktopScaling), scaling))
         {
             return place;
         }
 
         var gap = (int)(8 * scaling);
-        var left = prices.X - gap - place.Width;
-        var right = prices.Right + gap;
-        var hasLeft = left >= screen.X;
-        var hasRight = right + place.Width <= screen.Right;
-        if (!hasLeft && !hasRight)
+        var isLeft = place.X + place.Width / 2 < screen.X + screen.Width / 2;
+        return place with { X = isLeft ? screen.X + gap : screen.Right - place.Width - gap };
+    }
+
+    /// <summary>
+    /// Gets the place of the button together with the smaller ones below or above it.
+    /// </summary>
+    private TouchArea? GetAllButtons(Screen screen)
+    {
+        if (!isEnabled || button == null)
         {
-            return place with { X = screen.Right - place.Width, Y = screen.Bottom - place.Height };
+            return null;
         }
 
-        var isCloserToLeft = place.X - left <= right - place.X;
-        return place with { X = hasLeft && (isCloserToLeft || !hasRight) ? left : right };
+        var place = GetButtonArea(screen);
+        var others = 3 * ((int)(SmallButtonGap * screen.Scaling) + place.Width * 4 / 5);
+        return place.Bottom + others <= screen.Bounds.Bottom
+            ? place with { Height = place.Height + others }
+            : place with { Y = place.Y - others, Height = place.Height + others };
     }
 
     private void RaiseControls()
@@ -1147,20 +1155,22 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
     {
         var isInSidekick = IsOverlayVisible || processProvider.IsSidekickInFocus;
         var isReady = state == TouchButtonState.Ready && !main.IsTouched;
-        var index = 0;
-        Refresh(nextButton, isReady && IsOverlayVisible);
-        Refresh(buildButton, isReady && !IsGameAway);
+
+        // Each has its own place, so none of them moves when another one hides. The next price check and the one to minimize are never
+        // there together.
+        Refresh(buildButton, 0, isReady && !IsGameAway);
         if (keyboardButton != null)
         {
             keyboardButton.State = keyboard.IsOpen ? TouchButtonState.KeyboardOpen : TouchButtonState.Keyboard;
         }
 
-        Refresh(keyboardButton, isReady && ((isKeyboardInGame && !IsGameAway) || isInSidekick || keyboard.IsOpen));
+        Refresh(keyboardButton, 1, isReady && ((isKeyboardInGame && !IsGameAway) || isInSidekick || keyboard.IsOpen));
 
-        // The last one, as far away as possible from the button that is used all the time.
-        Refresh(minimizeButton, isReady && canMinimize && processProvider.IsPathOfExileInFocus && !IsOverlayVisible && !keyboard.IsOpen);
+        // The last place, as far away as possible from the button that is used all the time.
+        Refresh(nextButton, 2, isReady && IsOverlayVisible);
+        Refresh(minimizeButton, 2, isReady && canMinimize && processProvider.IsPathOfExileInFocus && !IsOverlayVisible && !keyboard.IsOpen);
 
-        void Refresh(TouchButtonWindow? small, bool isShown)
+        void Refresh(TouchButtonWindow? small, int slot, bool isShown)
         {
             if (small == null || small.IsTouched)
             {
@@ -1180,7 +1190,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
             var area = GetArea(screen);
             var pixels = main.Area.Width * 4 / 5;
             var gap = (int)(SmallButtonGap * screen.Scaling);
-            var step = index++ * (pixels + gap);
+            var step = slot * (pixels + gap);
             var isBelow = main.Area.Bottom + 3 * (gap + pixels) <= area.Bottom;
             var y = isBelow ? main.Area.Bottom + gap + step : main.Area.Y - gap - pixels - step;
             var wasVisible = small.IsVisible;

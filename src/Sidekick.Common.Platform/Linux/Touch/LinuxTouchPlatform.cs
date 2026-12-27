@@ -14,7 +14,7 @@ namespace Sidekick.Common.Platform.Linux.Touch;
 /// uinput, the pointer moves through X11 instead, which KDE asks a permission for.
 /// </summary>
 [SupportedOSPlatform(PlatformNames.Linux)]
-public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlatform> logger) : ITouchPlatform, IDisposable
+public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin, ILogger<LinuxTouchPlatform> logger) : ITouchPlatform, IDisposable
 {
     /// <summary>
     /// How long the desktop gets to notice a new device. Events sent before are lost.
@@ -202,6 +202,63 @@ public sealed class LinuxTouchPlatform(X11Connection x11, ILogger<LinuxTouchPlat
         if (handleDescriptor == "XID")
         {
             x11.ActivateWindow(handle);
+        }
+    }
+
+    /// <summary>
+    /// The class of the game's window while it is away.
+    /// </summary>
+    private string? hiddenClass;
+
+    /// <inheritdoc/>
+    public nint FocusedWindow => x11.ActiveWindow;
+
+    /// <inheritdoc/>
+    public async Task<bool> HideGameAsync()
+    {
+        // The game has the focus, so either way to ask for the window gives its class.
+        var windowClass = kwin.ActiveWindow?.WindowClass;
+        if (string.IsNullOrEmpty(windowClass))
+        {
+            (_, windowClass) = x11.GetWindowClass(x11.ActiveWindow);
+        }
+
+        if (!KWinScript.IsAvailable || string.IsNullOrEmpty(windowClass))
+        {
+            return false;
+        }
+
+        try
+        {
+            hiddenClass = windowClass;
+            await KWinGameHider.HideAsync(windowClass);
+            return true;
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "[Touch] KDE could not put the game away.");
+            return false;
+        }
+    }
+
+    /// <inheritdoc/>
+    public Task ReturnGameAsync() => KWinGameHider.ReturnAsync(hiddenClass ?? string.Empty);
+
+    /// <inheritdoc/>
+    public async Task TidyAfterGameAsync()
+    {
+        if (!KWinScript.IsAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            await KWinGameHider.ReturnAsync(string.Empty);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "[Touch] Could not put the desktop in order.");
         }
     }
 

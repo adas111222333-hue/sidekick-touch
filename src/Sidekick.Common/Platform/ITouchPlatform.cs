@@ -123,6 +123,22 @@ public interface ITouchPlatform
     void Activate(nint handle, string? handleDescriptor);
 
     /// <summary>
+    /// Puts the game away in a way that no other window can end, where the desktop can do that. The game has to have the focus.
+    /// </summary>
+    /// <returns>False when the desktop can't do it.</returns>
+    Task<bool> HideGameAsync();
+
+    /// <summary>
+    /// Brings back a game from <see cref="HideGameAsync"/>.
+    /// </summary>
+    Task ReturnGameAsync();
+
+    /// <summary>
+    /// Puts the desktop in order when the game came back in another way, or Sidekick ended while it was away.
+    /// </summary>
+    Task TidyAfterGameAsync();
+
+    /// <summary>
     /// Minimizes the window that has the focus.
     /// </summary>
     /// <returns>The window for <see cref="Activate"/>, or 0 when the desktop doesn't say which window has the focus.</returns>
@@ -133,6 +149,11 @@ public interface ITouchPlatform
     /// </summary>
     /// <param name="isShown">Whether the desktop is shown.</param>
     void ShowDesktop(bool isShown);
+
+    /// <summary>
+    /// Gets the window that has the focus, or 0 when the desktop doesn't say it.
+    /// </summary>
+    nint FocusedWindow { get; }
 
     /// <summary>
     /// Gets whether a window from <see cref="MinimizeFocusedWindow"/> is still there.
