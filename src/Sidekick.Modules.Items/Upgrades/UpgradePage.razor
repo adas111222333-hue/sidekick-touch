@@ -28,6 +28,10 @@
                     <div class="font-caps text-lg text-white truncate leading-tight">Better @Slot.GetName()@(IsOtherStage ? $" for {Current!.Stage.Name}" : "")</div>
                     <div class="text-sm text-stone-400 truncate">@(Worn is { Equipped: { } worn } ? $"You wear {worn.Name}{(Result?.WornScore is { } points ? $", {points:0} points" : "")}" : "Nothing known there yet")</div>
                 </div>
+                @if (AuthorsUri is { } authors)
+                {
+                    <button type="button" class="shrink-0 h-11 px-3 rounded-xl bg-stone-800 inline-flex items-center gap-2" @onclick="() => OpenInBrowserAsync(authors)"><Icon Svg="Lucide.User"/> The author's search</button>
+                }
                 @if ((Result?.BestUri ?? TradeUri) is { } site)
                 {
                     <button type="button" class="shrink-0 h-11 px-3 rounded-xl bg-stone-800 inline-flex items-center gap-2" @onclick="() => OpenInBrowserAsync(site)"><Icon Svg="Lucide.ExternalLink"/> More in my browser</button>
@@ -74,7 +78,7 @@
                             <button type="button" class="h-11 px-3 rounded-md text-sm @(status == Options.Status ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => Change(() => Options.Status = status)">@label</button>
                         }
                         <span class="w-2"></span>
-                        <button type="button" class="h-11 px-3 rounded-md text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="() => Change(() => Options.IsWearableNow = !Options.IsWearableNow)"><Icon Svg="@(Options.IsWearableNow ? Lucide.SquareCheck : Lucide.Square)"/> I can wear it now</button>
+                        <button type="button" class="h-11 px-3 rounded-md text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="() => Change(() => Options.IsWearableNow = !Options.IsWearableNow)"><Icon Svg="@(Options.IsWearableNow ? Lucide.SquareCheck : Lucide.Square)"/> @(Current != null && Current.Character.Level != Advice?.Character.Level ? $"For level {Current.Character.Level} or less" : "I can wear it now")</button>
                         <button type="button" class="h-11 px-3 rounded-md text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="ToggleBetterAsync"><Icon Svg="@(Options.IsBetterOnly ? Lucide.SquareCheck : Lucide.Square)"/> Only better than mine</button>
                         @if (IsResistanceKnown)
                         {
@@ -270,6 +274,12 @@
     private bool IsWaiting { get; set; }
 
     /// <summary>
+    /// The search of the author for this slot, or null. Only links to the trade site itself count, a guide can link to anything.
+    /// </summary>
+    private Uri? AuthorsUri => Current?.WantedItems.Where(x => x.Slot == Slot && x.TradeUrl != null).Select(x => Uri.TryCreate(x.TradeUrl, UriKind.Absolute, out var uri) ? uri : null)
+        .FirstOrDefault(x => x is { Scheme: "https", Host: "www.pathofexile.com" or "pathofexile.com" });
+
+    /// <summary>
     /// The offer the player tapped in the shop to get here, or null.
     /// </summary>
     private string? TappedId => Origin == "best" ? Place.OfferId : null;
@@ -306,7 +316,7 @@
         if (IsFromShop)
         {
             // The same money as on the shopping list, so what was found there is still good here.
-            Current = Origin == "best" ? Advice : await Stages.GetAsync(Place.StageId);
+            Current = await Stages.GetAsync(Place.StageId);
             Budget = Book.GetMoney(Rates) is { } money ? (int)Math.Min(1_000_000, Math.Ceiling(money)) : null;
         }
         else

@@ -117,7 +117,7 @@
     {
         _ when Item.IsUnique => "text-orange-400",
         ShoppingKind.Lineage or ShoppingKind.Uncut => "text-cyan-200",
-        ShoppingKind.Rune => "text-indigo-200",
+        ShoppingKind.Rune or ShoppingKind.Emotion => "text-indigo-200",
         ShoppingKind.Flask => "text-blue-300",
         _ => "text-yellow-200",
     };

@@ -26,6 +26,11 @@ public enum ShoppingKind
     Rune,
 
     /// <summary>
+    /// Emotions to anoint an amulet.
+    /// </summary>
+    Emotion,
+
+    /// <summary>
     /// Flasks and charms.
     /// </summary>
     Flask,

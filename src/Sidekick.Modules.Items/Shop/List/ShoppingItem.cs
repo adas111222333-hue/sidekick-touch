@@ -1,3 +1,4 @@
+using Sidekick.Builds.Advice;
 using Sidekick.Builds.Models;
 
 namespace Sidekick.Modules.Items.Shop.List;
@@ -63,9 +64,19 @@ public sealed record ShoppingItem
     public IReadOnlyList<string> Alternatives { get; init; } = [];
 
     /// <summary>
+    /// What the author says about it, or null.
+    /// </summary>
+    public string? Note { get; init; }
+
+    /// <summary>
     /// Whether the character has it already, as far as that is known.
     /// </summary>
     public bool IsOwned { get; init; }
+
+    /// <summary>
+    /// The step of the build to tick it, so the build pages know about it too. Null for small things that only the shop remembers.
+    /// </summary>
+    public NextStep? Step { get; init; }
 
     /// <summary>
     /// What the character wears there now, or null.
@@ -78,6 +89,11 @@ public sealed record ShoppingItem
     public int? WornScore { get; init; }
 
     /// <summary>
+    /// Whether the author says when to get it. Otherwise it is only the usual order.
+    /// </summary>
+    public bool HasAuthorsPlace { get; init; }
+
+    /// <summary>
     /// The level from which it can be used when the character isn't there yet, else null.
     /// </summary>
     public int? FromLevel { get; init; }
@@ -85,5 +101,5 @@ public sealed record ShoppingItem
     /// <summary>
     /// Whether poe.ninja can know the price by the name. Rare items have no usual price, they need a search.
     /// </summary>
-    public bool HasMarketPrice => IsUnique || Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Uncut;
+    public bool HasMarketPrice => IsUnique || Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Emotion or ShoppingKind.Uncut;
 }

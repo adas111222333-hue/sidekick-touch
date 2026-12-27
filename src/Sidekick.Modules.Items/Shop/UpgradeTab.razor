@@ -7,9 +7,13 @@
 @using Sidekick.Modules.Items.Shop.Round
 @using Sidekick.Modules.Items.Upgrades
 
-@if (Advice is not { } advice)
+@if (Advice == null)
 {
     <ShopNote Button="Choose a build">Follow a build first. Then I look where your money helps it the most.</ShopNote>
+}
+else if (Chosen is not { } advice)
+{
+    <div class="skeleton h-20"></div>
 }
 else if (advice.Gear.NoGearKnown)
 {
@@ -18,7 +22,8 @@ else if (advice.Gear.NoGearKnown)
 else
 {
     <div class="flex flex-wrap items-center gap-2 mb-3">
-        <MoneyInput OnSet="ChangeMoney"/>
+        <StagePicker Shown="advice" OnChosen="ChangeAsync"/>
+        <MoneyInput OnSet="ChangeAsync"/>
         @if (!Runner.IsRunning && Left.Count > 0)
         {
             <button type="button" class="grow min-h-13 px-4 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-40" disabled="@(Budget is not > 0)" @onclick="StartAsync"><Icon Svg="Lucide.CircleArrowUp"/> @(Results.Count == 0 ? "Find my best upgrade" : $"Go on, {Left.Count} slots left")</button>
@@ -46,7 +51,7 @@ else
         }
         else
         {
-            <div class="rounded-xl bg-stone-800 p-4 text-stone-300">I start with your weakest slots: <span class="text-white">@string.Join(", ", Left.Take(5).Select(x => x.GetName()))</span>@(Left.Count > 5 ? $" and {Left.Count - 5} more" : ""). Only items you can wear at level @advice.Character.Level count.</div>
+            <div class="rounded-xl bg-stone-800 p-4 text-stone-300">I start with your weakest slots: <span class="text-white">@string.Join(", ", Left.Take(5).Select(x => x.GetName()))</span>@(Left.Count > 5 ? $" and {Left.Count - 5} more" : ""). Only items for level @advice.Character.Level or less count.</div>
         }
     }
 
@@ -120,6 +125,7 @@ else
 @inject UpgradeRound Round
 @inject ShopRunner Runner
 @inject ShoppingListBuilder Builder
+@inject StageAdviser Stages
 
 @code {
 
@@ -141,34 +147,44 @@ else
     /// </summary>
     private IReadOnlyList<(ShoppingItem Item, decimal Price)> Extras { get; set; } = [];
 
+    /// <summary>
+    /// The advice for the stage the shop is for.
+    /// </summary>
+    private BuildAdvice? Chosen { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         Runner.Changed += OnRunnerChanged;
         await base.OnInitializedAsync();
-        Prepare();
+        await PrepareAsync();
     }
 
-    protected override void OnChanged() => Prepare();
+    protected override void OnChanged() => _ = PrepareAsync();
 
-    private void ChangeMoney()
+    /// <summary>
+    /// What was found is only the best for the money and the stage it was looked for.
+    /// </summary>
+    private Task ChangeAsync()
     {
-        // What was found is only the best for the money it was looked for.
         Runner.Stop();
-        Prepare();
+        return PrepareAsync();
     }
 
-    private void Prepare()
+    private Task PrepareAsync() => LoadAsync(async () =>
     {
-        if (Advice is not { } advice) return;
+        Chosen = await Stages.GetAsync(Place.StageId);
+        if (Chosen == null) return;
 
-        Round.Prepare(advice, Budget);
+        Round.Prepare(Chosen, Budget);
         Collect();
-        _ = FindExtrasAsync();
-    }
+        StateHasChanged();
+        await FindExtrasAsync(Chosen);
+        StateHasChanged();
+    });
 
     private void Collect()
     {
-        if (Advice is not { } advice) return;
+        if (Chosen is not { } advice) return;
 
         Results = Round.Results;
         Left = UpgradeRound.GetSlots(advice).Where(x => !Round.IsDone(x)).ToList();
@@ -183,24 +199,24 @@ else
 
     private Task StartAsync()
     {
-        if (Advice is not { } advice || Budget is not { } budget) return Task.CompletedTask;
+        if (Chosen is not { } advice || Budget is not { } budget) return Task.CompletedTask;
 
         return Runner.RunAsync(Left, x => x.GetName(), (slot, token) => Task.Run(() => Round.FindAsync(advice, slot, budget, token), token));
     }
 
-    private Task FindExtrasAsync() => LoadAsync(async () =>
+    private async Task FindExtrasAsync(BuildAdvice advice)
     {
-        if (Advice is not { } advice || Budget is not { } budget)
+        if (Budget is not { } budget)
         {
             Extras = [];
             return;
         }
 
-        var items = Builder.Create(advice).Where(x => x is { HasMarketPrice: true, Kind: ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Jewel, IsOwned: false, FromLevel: null } && !Book.IsOwned(advice.Guide.Id, x.Key)).DistinctBy(x => x.Key).ToList();
+        var level = Advice?.Character.Level ?? advice.Character.Level;
+        var items = Builder.Create(advice, level).Where(x => x is { HasMarketPrice: true, Kind: ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Emotion or ShoppingKind.Jewel, IsOwned: false } && !Book.IsOwned(advice.Guide.Id, x.Key)).DistinctBy(x => x.Key).ToList();
         var prices = await Market.FindAsync(items.Select(x => x.Name), Closed);
-        Extras = items.Where(x => prices.ContainsKey(x.Name)).Select(x => (x, prices[x.Name].Price!.Value)).Where(x => x.Item2 * x.x.Count <= budget).Take(MostExtras).ToList();
-        StateHasChanged();
-    });
+        Extras = items.Where(x => prices.ContainsKey(x.Name)).Select(x => (Item: x, Price: prices[x.Name].Price!.Value)).Where(x => x.Price * x.Item.Count <= budget).Take(MostExtras).ToList();
+    }
 
     private void Open(GearSlot slot, UpgradeOffer? offer)
     {

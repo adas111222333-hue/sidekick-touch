@@ -16,7 +16,7 @@ public sealed class StageAdviser(IBuildSession session, IBuildAdvisor advisor)
     /// Gets the advice for a stage.
     /// </summary>
     /// <param name="stageId">The stage, or null for the one of the character.</param>
-    /// <returns>The advice, or null when no build is followed. A stage the guide doesn't have any more counts as the one of the character.</returns>
+    /// <returns>The advice, or null when no build is followed. Its character has at least the level the stage is for. A stage the guide doesn't have any more counts as the one of the character.</returns>
     public async Task<BuildAdvice?> GetAsync(string? stageId)
     {
         if (session.Advice is not { } current || stageId == null || stageId == current.Stage.Id || current.Guide.FindStage(stageId) is not { } stage) return session.Advice;

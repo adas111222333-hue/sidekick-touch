@@ -37,6 +37,7 @@ public static class StartupExtensions
         services.TryAddTransient<ShoppingListBuilder>();
         services.TryAddTransient<ShoppingPrices>();
         services.TryAddSingleton<StageAdviser>();
+        services.TryAddTransient<StageCosts>();
         services.TryAddTransient<OfferFinder>();
         services.TryAddTransient<OfferMemory>();
         services.TryAddTransient<SavedChecker>();

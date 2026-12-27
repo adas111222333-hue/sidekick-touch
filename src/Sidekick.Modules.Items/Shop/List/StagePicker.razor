@@ -1,0 +1,99 @@
+@inherits ShopComponent
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Guides
+@using Sidekick.Modules.Builds.Parts
+
+@* The stage the shop is for. Any stage of the guide can be chosen, also one that is only nice to have, and the followed stage stays as it is. *@
+<div class="flex items-center rounded-xl bg-stone-950/70 p-1">
+    <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" aria-label="The stage before" disabled="@(Index <= 0)" @onclick="() => ChooseAsync(Stages[Index - 1])"><Icon Svg="Lucide.ChevronLeft"/></button>
+    <button type="button" class="w-40 h-11 px-1 leading-tight" @onclick="OpenAsync">
+        <span class="flex items-center justify-center gap-1 text-sm text-white"><span class="min-w-0 truncate">@Shown.Stage.Name</span><Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></span>
+        <span class="block truncate text-xs @(IsMine ? "text-stone-400" : "text-amber-400")">@(IsMine ? "My stage now" : "Shopping ahead")</span>
+    </button>
+    <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" aria-label="The next stage" disabled="@(Index >= Stages.Count - 1)" @onclick="() => ChooseAsync(Stages[Index + 1])"><Icon Svg="Lucide.ChevronRight"/></button>
+</div>
+
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-40 flex items-start justify-center bg-black/70 p-3 pt-14" @onclick="() => IsOpen = false">
+        <div class="page-in flex max-h-full w-full max-w-xl flex-col rounded-xl border border-stone-700 bg-stone-900 shadow-2xl" @onclick:stopPropagation="true">
+            <div class="flex items-center pl-4 pr-2 pt-2">
+                <div class="grow font-caps text-lg text-white">Shop for which stage?</div>
+                <button type="button" class="size-11 flex items-center justify-center text-stone-400" aria-label="Close" @onclick="() => IsOpen = false"><Icon Svg="Lucide.X"/></button>
+            </div>
+            <div class="min-h-0 space-y-2 overflow-y-auto p-3 pt-1">
+                @foreach (var stage in Stages)
+                {
+                    var isMine = stage.Id == Advice?.Stage.Id;
+                    var overview = Overviews?.FirstOrDefault(x => x.Stage.Id == stage.Id);
+                    <button type="button" @key="stage.Id" class="flex min-h-16 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left @(stage.Id == Shown.Stage.Id ? "border-violet-500 bg-violet-950" : "border-stone-700/60 bg-stone-800")" @onclick="() => ChooseAsync(stage)">
+                        <span class="min-w-0 grow">
+                            <span class="flex items-center gap-2"><span class="min-w-0 truncate font-medium text-white">@stage.Name</span><span class="shrink-0 text-xs text-stone-400">@stage.LevelText</span>@if (isMine) {<span class="shrink-0 rounded-md bg-violet-700 px-2 py-0.5 text-xs text-white">My stage now</span>}</span>
+                            @if (overview != null)
+                            {
+                                <span class="mt-1 flex gap-1.5"><ProgressChip Label="Gear" Value="overview.Gear" IsKnown="overview.IsGearKnown"/><ProgressChip Label="Gems" Value="overview.Gems"/></span>
+                            }
+                        </span>
+                        @if (Costs?.GetValueOrDefault(stage.Id) is { Price: > 0 } cost)
+                        {
+                            <span class="shrink-0 text-right leading-tight"><Money Exalted="cost.Price" Rates="Rates" Prefix="@(cost.IsComplete ? null : "over ")" Class="text-lg text-white"/><span class="block text-xs text-stone-400">still to buy</span></span>
+                        }
+                    </button>
+                }
+                <div class="px-1 text-sm text-stone-400">This only changes the shop. The price is what the usual prices add up to, without the rare items nobody looked for yet.</div>
+            </div>
+        </div>
+    </div>
+}
+
+@inject IBuildAdvisor Advisor
+@inject StageCosts Prices
+
+@code {
+
+    /// <summary>
+    /// The advice the shop shows now.
+    /// </summary>
+    [Parameter]
+    public required BuildAdvice Shown { get; set; }
+
+    /// <summary>
+    /// Called after another stage was chosen, which <see cref="ShopPlace.StageId"/> has.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnChosen { get; set; }
+
+    private bool IsOpen { get; set; }
+
+    private IReadOnlyList<StageOverview>? Overviews { get; set; }
+
+    private IReadOnlyDictionary<string, StageCost>? Costs { get; set; }
+
+    private IReadOnlyList<BuildStage> Stages => Shown.Guide.Stages;
+
+    private int Index => Stages.ToList().FindIndex(x => x.Id == Shown.Stage.Id);
+
+    private bool IsMine => Shown.Stage.Id == Advice?.Stage.Id;
+
+    private Task ChooseAsync(BuildStage stage)
+    {
+        IsOpen = false;
+        Place.StageId = stage.Id == Advice?.Stage.Id ? null : stage.Id;
+        return OnChosen.InvokeAsync();
+    }
+
+    /// <summary>
+    /// Opens the list at once. How far the character is and what is missing comes a moment later.
+    /// </summary>
+    private Task OpenAsync() => LoadAsync(async () =>
+    {
+        IsOpen = true;
+        if (Advice is not { } advice) return;
+
+        StateHasChanged();
+        Overviews = await Task.Run(() => Advisor.GetStages(advice.Guide, advice.Character), Closed);
+        StateHasChanged();
+        Costs = await Task.Run(() => Prices.GetAsync(advice, Closed), Closed);
+    });
+
+}

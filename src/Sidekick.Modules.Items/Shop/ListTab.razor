@@ -15,14 +15,7 @@ else if (List is not { } advice)
 else
 {
     <div class="flex flex-wrap items-center gap-2 mb-3">
-        <div class="flex items-center rounded-xl bg-stone-950/70 p-1">
-            <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" aria-label="The stage before" disabled="@(StageIndex <= 0)" @onclick="() => ShowStageAsync(StageIndex - 1)"><Icon Svg="Lucide.ChevronLeft"/></button>
-            <button type="button" class="w-44 h-11 px-1 leading-tight" @onclick="() => ShowStageAsync(null)">
-                <span class="block truncate text-sm text-white">@advice.Stage.Name</span>
-                <span class="block truncate text-xs @(IsOtherStage ? "text-amber-400" : "text-stone-400")">@(IsOtherStage ? "Tap for my stage" : "My stage now")</span>
-            </button>
-            <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" aria-label="The next stage" disabled="@(StageIndex >= Advice.Guide.Stages.Count - 1)" @onclick="() => ShowStageAsync(StageIndex + 1)"><Icon Svg="Lucide.ChevronRight"/></button>
-        </div>
+        <StagePicker Shown="advice" OnChosen="ShowStageAsync"/>
         <MoneyInput OnSet="Refresh"/>
         <div class="grow text-right leading-tight">
             <div class="text-xs text-stone-400">Still to buy</div>
@@ -53,7 +46,7 @@ else
         <div class="mb-4" @key="group.Kind">
             <div class="flex items-baseline gap-2 mb-1.5">
                 <span class="font-caps text-lg text-white">@group.Title</span>
-                <span class="grow text-sm text-stone-400">@group.Hint</span>
+                <span class="grow text-sm text-stone-400">@(group.Kind != ShoppingKind.Gear ? group.Hint : group.Items[0].HasAuthorsPlace ? "in the author's order" : "the most important first")</span>
                 @if (group.Total > 0)
                 {
                     <Money Exalted="group.Total" Rates="Rates" Class="text-sm text-stone-300"/>
@@ -64,7 +57,7 @@ else
                 {
                     <ShoppingRow @key="item.Key" Item="item" Price="GetPrice(item)" Rates="Rates" Hint="@GetHint(item)" IsFound="GetMarket(item) == null" IsOwned="IsOwned(item)"
                                  IsAffordable="@(Budget != null && GetPrice(item) * item.Count <= Budget)" IsBusy="Runner.IsRunning" Picture="@GetPicture(item)"
-                                 OnOpen="() => Open(item)" OnPrice="@(CanFind(item) ? EventCallback.Factory.Create(this, () => FindPricesAsync([item])) : default)" OnTick="() => Tick(item)"/>
+                                 OnOpen="() => Open(item)" OnPrice="@(CanFind(item) ? EventCallback.Factory.Create(this, () => FindPricesAsync([item])) : default)" OnTick="() => TickAsync(item)"/>
                 }
             </div>
         </div>
@@ -88,10 +81,11 @@ else
 
     private static readonly (ShoppingKind Kind, string Title, string Hint)[] Kinds =
     [
-        (ShoppingKind.Gear, "Gear", "the most important first"),
-        (ShoppingKind.Lineage, "Lineage gems", "they can't be cut"),
+        (ShoppingKind.Gear, "Gear", ""),
+        (ShoppingKind.Lineage, "Gems to buy", "they can't be cut"),
         (ShoppingKind.Jewel, "Jewels", "tick those you have"),
         (ShoppingKind.Rune, "Runes and soul cores", "tick those you have"),
+        (ShoppingKind.Emotion, "Emotions", "to anoint your amulet"),
         (ShoppingKind.Flask, "Flasks and charms", ""),
         (ShoppingKind.Uncut, "Gems to cut", "most of them drop on their own"),
     ];
@@ -115,10 +109,6 @@ else
     private bool ShowsOwned { get; set; }
 
     private string? Problem { get; set; }
-
-    private int StageIndex => Advice?.Guide.Stages.ToList().FindIndex(x => x.Id == List?.Stage.Id) ?? 0;
-
-    private bool IsOtherStage => List != null && List.Stage.Id != Advice?.Stage.Id;
 
     private decimal? Budget => Book.GetMoney(Rates);
 
@@ -145,11 +135,10 @@ else
 
     protected override void OnChanged() => _ = ShowAsync();
 
-    private Task ShowStageAsync(int? index)
+    private Task ShowStageAsync()
     {
         Runner.Stop();
         Problem = null;
-        Place.StageId = index is { } place ? Advice?.Guide.Stages.ElementAtOrDefault(place)?.Id : null;
         return ShowAsync();
     }
 
@@ -159,7 +148,7 @@ else
     private Task ShowAsync() => LoadAsync(async () =>
     {
         List = await Stages.GetAsync(Place.StageId);
-        Items = List == null ? [] : Builder.Create(List).DistinctBy(x => x.Key).ToList();
+        Items = List == null ? [] : Builder.Create(List, Advice?.Character.Level ?? List.Character.Level).DistinctBy(x => x.Key).ToList();
         StateHasChanged();
 
         // The character changes with every level, but what the list needs prices for rarely does.
@@ -189,17 +178,18 @@ else
     /// Whether a search can find a price. poe.ninja doesn't know every unique, so those are looked for as well.
     /// </summary>
     private bool CanFind(ShoppingItem item) => item.HasMarketPrice
-        ? ArePricesLoaded && item.Kind is not (ShoppingKind.Rune or ShoppingKind.Uncut) && GetMarket(item) == null
+        ? ArePricesLoaded && item.Kind is not (ShoppingKind.Rune or ShoppingKind.Emotion or ShoppingKind.Uncut) && GetMarket(item) == null
         : true;
 
-    private string? GetPicture(ShoppingItem item) => item.Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Uncut ? Market.GetImage(item.Name) : null;
+    private string? GetPicture(ShoppingItem item) => item.Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Emotion or ShoppingKind.Uncut ? Market.GetImage(item.Name) : null;
 
-    private void Tick(ShoppingItem item)
+    private Task TickAsync(ShoppingItem item) => RunAsync(async () =>
     {
-        if (List == null || item.IsOwned) return;
+        if (List == null) return;
 
-        Book.SetOwned(List.Guide.Id, item.Key, !IsOwned(item));
-    }
+        if (item.Step != null) await Session.TickAsync(item.Step, !item.IsOwned);
+        else if (!item.IsOwned) Book.SetOwned(List.Guide.Id, item.Key, !IsOwned(item));
+    });
 
     private void Open(ShoppingItem item) => Navigation.NavigateTo(ShoppingPrices.GetPage(item));
 

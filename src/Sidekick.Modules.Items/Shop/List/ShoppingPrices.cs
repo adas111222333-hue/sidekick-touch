@@ -91,10 +91,10 @@ public sealed class ShoppingPrices(UpgradeFinder upgrades, OfferFinder offers, I
     {
         Title = item.Name,
         Name = item.IsUnique ? item.Name : null,
-        Type = item.Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Uncut ? item.Name : item.BaseType,
+        Type = item.Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Emotion or ShoppingKind.Uncut ? item.Name : item.BaseType,
         ItemClass = item.Kind switch
         {
-            ShoppingKind.Rune or ShoppingKind.Uncut => OfferSearch.ExchangeClass,
+            ShoppingKind.Rune or ShoppingKind.Emotion or ShoppingKind.Uncut => OfferSearch.ExchangeClass,
             _ => item.ItemClass,
         },
         Stats = item.IsUnique ? [] : item.Stats,

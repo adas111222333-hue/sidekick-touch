@@ -60,7 +60,7 @@ The app notices the code by itself and shows up again with your gear, gems and p
 
 **Shop** in the menu helps you to spend your currency well:
 
-- **My build** lists everything your build wants that can be bought, the most important first: gear, lineage gems, jewels, runes, flasks, charms and gems to cut. Each has a price, and at the top is what is still missing. What you wear is left out, tick the rest when you have it. The arrows show another stage of the guide, like the expensive last one.
+- **My build** lists everything your build wants that can be bought, the most important first: gear, lineage gems, jewels, runes, flasks, charms and gems to cut. Each has a price, and at the top is what is still missing. What you wear is left out, tick the rest when you have it. Tap the name of the stage to shop for another one, like the expensive last one, and to see what each of them still costs. The build you follow stays as it is.
 - **Upgrade**: type in what you have. It looks at your weakest slots one by one and shows what helps the most for that money, and what to buy together. When the unique of the guide costs too much, it looks for a rare one instead. That takes a few minutes, because the trade site only allows a few searches at a time. Stop it whenever you like, what was found stays.
 - **Prices**: what any currency, unique, gem, rune or essence is worth, and whether it goes up or down. Search by name or look through a kind.
 - **Currency** converts between currencies and says which of two prices is cheaper.
