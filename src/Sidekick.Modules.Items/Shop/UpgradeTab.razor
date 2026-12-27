@@ -65,7 +65,7 @@ else
                     <button type="button" @key="slot" class="w-full min-h-12 flex items-center gap-3 rounded-lg bg-stone-950/50 px-2 text-left" @onclick="() => Open(slot, offer)">
                         <span class="w-28 shrink-0 truncate text-sm text-stone-400">@slot.GetName()</span>
                         <span class="grow min-w-0 truncate @(offer.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(offer.Item?.Name ?? offer.Result.Item.Name)</span>
-                        <span class="shrink-0 text-sm text-emerald-300">+@gain.ToString("0")</span>
+                        <span class="shrink-0 text-sm text-emerald-300">@(offer.Effect?.Summary ?? $"+{gain:0}")</span>
                         <span class="shrink-0 min-w-28 text-right leading-tight"><Money Exalted="(decimal?)offer.Price" Rates="Rates" ShowsOthers="true" Class="text-white"/></span>
                     </button>
                 }
@@ -85,7 +85,7 @@ else
                         @if (result.Best is { } best)
                         {
                             <span class="block truncate @(best.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(best.Item?.Name ?? best.Result.Item.Name)</span>
-                            <span class="block truncate text-xs text-stone-300">@(best.Verdict?.Differences is { Count: > 0 } differences ? string.Join(", ", differences) : string.Join(", ", best.Item?.Stats.Take(3) ?? []))</span>
+                            <span class="block truncate @(best.Effect == null ? "text-xs text-stone-300" : "text-sm text-emerald-300")">@(best.Effect != null ? best.Effect.Summary : best.Verdict?.Differences is { Count: > 0 } differences ? string.Join(", ", differences) : string.Join(", ", best.Item?.Stats.Take(3) ?? []))</span>
                         }
                         else
                         {
@@ -95,7 +95,10 @@ else
                     @if (result.Best is { } offer)
                     {
                         <span class="shrink-0 text-right leading-tight">
-                            <span class="block text-lg text-emerald-300">+@Math.Max(0, offer.Score - result.WornScore).ToString("0")</span>
+                            @if (offer.Effect == null)
+                            {
+                                <span class="block text-lg text-emerald-300">+@Math.Max(0, offer.Score - result.WornScore).ToString("0")</span>
+                            }
                             <Money Exalted="(decimal?)offer.Price" Rates="Rates" ShowsOthers="true" Class="text-white"/>
                         </span>
                     }

@@ -13,6 +13,7 @@ using Sidekick.Common.Cache;
 using Sidekick.Common.Extensions;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
+using Sidekick.Common.Ui.Touch;
 using Sidekick.Common.Ui.Views;
 using Sidekick.Modules.Builds;
 using Sidekick.Modules.Builds.Characters;
@@ -24,7 +25,7 @@ namespace Sidekick.Avalonia.Touch;
 /// the second tap isn't a click in the game. Sidekick then moves the real mouse pointer to the item and copies it, like a
 /// hotkey would.
 /// </summary>
-public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, IDisposable
+public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, IDisposable
 {
     private const string ClipboardPlaceholder = "Sidekick Touch is waiting for an item.";
 
@@ -61,6 +62,13 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     /// </summary>
     private static readonly TimeSpan JustClosedTime = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// How long an open window may stay when collecting starts, and how long to wait for the next item.
+    /// </summary>
+    private static readonly TimeSpan CollectorStart = TimeSpan.FromSeconds(2);
+
+    private static readonly TimeSpan CollectorPatience = TimeSpan.FromMinutes(2);
+
     private readonly ITouchPlatform? platform;
     private readonly IProcessProvider processProvider;
     private readonly IViewLocator viewLocator;
@@ -71,7 +79,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     private readonly IApplicationService applicationService;
     private readonly TouchKeyboard keyboard;
     private readonly BuildHud buildHud;
-    private readonly IBuildSession buildSession;
+    private readonly TouchMode touchMode;
     private readonly ILogger<TouchController> logger;
 
     private DispatcherTimer? timer;
@@ -89,9 +97,15 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     private GameSwitcher? gameSwitcher;
 
     /// <summary>
-    /// Whether the picked items are remembered as worn, instead of looking up their price.
+    /// Who takes the picked items instead of a price check, or null.
     /// </summary>
-    private bool isScanning;
+    private IItemCollector? collector;
+
+    /// <summary>
+    /// When the last item was collected, and whether there was any.
+    /// </summary>
+    private long collectedAt;
+    private bool hasCollected;
     private OverlayWindow? overlay;
 
     private TouchButtonState state = TouchButtonState.Ready;
@@ -122,7 +136,10 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     private Task clipboardReady = Task.CompletedTask;
     private string? clipboardBefore;
 
-    private bool isEnabled;
+    /// <summary>
+    /// Whether the player uses fingers. Without, the windows work the same, only the buttons for fingers stay away.
+    /// </summary>
+    private bool hasButtons;
     private bool isKeyboardInGame;
     private bool canMinimize;
     private bool hasToolsButton;
@@ -142,7 +159,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         IApplicationService applicationService,
         TouchKeyboard keyboard,
         BuildHud buildHud,
-        IBuildSession buildSession,
+        TouchMode touchMode,
         ILogger<TouchController> logger)
     {
         platform = serviceProvider.GetService<ITouchPlatform>();
@@ -155,7 +172,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         this.applicationService = applicationService;
         this.keyboard = keyboard;
         this.buildHud = buildHud;
-        this.buildSession = buildSession;
+        this.touchMode = touchMode;
         this.logger = logger;
     }
 
@@ -203,7 +220,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
                 StopPicking();
             }
 
-            if (!isEnabled || (!isPlaying && !IsGameAway && state == TouchButtonState.Ready))
+            if (!isPlaying && !IsGameAway && state == TouchButtonState.Ready)
             {
                 if (button is { IsVisible: true, IsTouched: false })
                 {
@@ -213,10 +230,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
                 curtain?.Hide();
                 HideSmallButtons();
                 buildHud.Refresh(screen, isPlaying: false);
-                if (!isPlaying)
-                {
-                    keyboard.Close();
-                }
+                keyboard.Close();
 
                 return;
             }
@@ -227,6 +241,20 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
             }
 
             RefreshCurtain(screen, isPlaying);
+
+            if (!hasButtons)
+            {
+                // Without buttons nothing on the screen says that items are still collected, so it ends when the player does something else.
+                if (collector != null && (IsOverlayVisible && Stopwatch.GetElapsedTime(collectedAt) > CollectorStart || Stopwatch.GetElapsedTime(collectedAt) > CollectorPatience))
+                {
+                    collector = null;
+                }
+
+                button.Hide();
+                HideSmallButtons();
+                buildHud.Refresh(screen, processProvider.IsPathOfExileInFocus && !IsOverlayVisible);
+                return;
+            }
 
             button.State = state switch
             {
@@ -280,10 +308,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         try
         {
             await LoadSettingsAsync();
-            if (isEnabled)
-            {
-                touchPlatform.Prepare();
-            }
+            touchPlatform.Prepare();
 
             sheet = new TouchSheetWindow(touchPlatform);
             sheet.Aimed += OnAimed;
@@ -417,7 +442,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         {
             logger.LogError(e, "[Touch] Could not start picking the next item.");
             StopPicking();
-            isScanning = false;
+            collector = null;
         }
         finally
         {
@@ -426,11 +451,56 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     }
 
     /// <inheritdoc/>
-    void IGearScanner.Start() => Dispatcher.UIThread.Post(() =>
+    public bool IsCollecting => collector != null;
+
+    /// <inheritdoc/>
+    void IItemPicker.Start(IItemCollector chosen) => Dispatcher.UIThread.Post(() =>
     {
-        isScanning = true;
-        _ = CheckNextAsync();
+        collector = chosen;
+        hasCollected = false;
+        collectedAt = Stopwatch.GetTimestamp();
+        if (hasButtons)
+        {
+            _ = CheckNextAsync();
+            return;
+        }
+
+        CloseOverlay();
+        _ = ShowKeyHintAsync($"Point at {chosen.Items} and press {{0}}, one after the other");
     });
+
+    /// <inheritdoc/>
+    async Task IItemPicker.TakeAsync(string? text) => await Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        if (collector is not { } current) return;
+
+        collectedAt = Stopwatch.GetTimestamp();
+        if (text != null)
+        {
+            hasCollected = true;
+            var answer = await current.AddAsync(text);
+            await ShowKeyHintAsync($"{answer}. Done? Press {{0}} on an empty spot");
+        }
+        else if (hasCollected)
+        {
+            collector = null;
+            hint?.Dismiss();
+            OpenFromTouch(current.Page);
+        }
+        else
+        {
+            await ShowKeyHintAsync("There was no item. Point at one and press {0}");
+        }
+    });
+
+    /// <summary>
+    /// Shows a message with the key for price checks in it.
+    /// </summary>
+    private async Task ShowKeyHintAsync(string text)
+    {
+        var key = await settingsService.GetStringAsync(SettingKeys.KeyOpenPriceCheck);
+        ShowHint(text.Replace("{0}", string.IsNullOrEmpty(key) ? "the price check key" : key, StringComparison.Ordinal));
+    }
 
     /// <param name="isSliding">Whether the finger is already on its way from the button to an item.</param>
     private async Task StartPickingAsync(bool isSliding)
@@ -442,7 +512,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
 
         if (!await WaitForGameAsync())
         {
-            isScanning = false;
+            collector = null;
             ShowHint("Tap into Path of Exile first, then try again.");
             return;
         }
@@ -484,7 +554,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
                 }
             }
 
-            sheet.ShowPicking(area, isScanning ? "Tap each item you wear, one after the other" : PickingHint, IsHintAtBottom, GetSlotSize(area));
+            sheet.ShowPicking(area, collector is { } waiting ? $"Tap {waiting.Items}, one after the other" : PickingHint, IsHintAtBottom, GetSlotSize(area));
             sheet.Raise();
             RaiseControls();
             pickingSince = Stopwatch.GetTimestamp();
@@ -513,10 +583,10 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         {
             state = TouchButtonState.Ready;
             _ = RestoreClipboardAsync();
-            if (isScanning)
+            if (collector is { } done)
             {
-                isScanning = false;
-                OpenFromTouch("/build/gear");
+                collector = null;
+                OpenFromTouch(done.Page);
             }
         }
 
@@ -625,11 +695,11 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
                 text = await CopyItemAsync(platform, position);
             }
 
-            if (text != null && isScanning)
+            if (text != null && collector is { } current)
             {
-                var slot = await buildSession.EquipAsync(text);
+                var answer = await current.AddAsync(text);
                 clipboardReady = clipboardProvider.SetText(ClipboardPlaceholder);
-                PickAgain(GetArea(screen), slot is { } worn ? $"Saved: {worn.GetName()}. Tap the next item, or the orange button when done" : "That can't be worn. Tap the next item, or the orange button when done");
+                PickAgain(GetArea(screen), $"{answer}. Tap the next item, or the orange button when done");
             }
             else if (text != null)
             {
@@ -655,7 +725,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         catch (Exception e)
         {
             logger.LogError(e, "[Touch] The price check failed.");
-            isScanning = false;
+            collector = null;
             sheet.OpenHole(null);
             sheet.Hide();
             state = TouchButtonState.Ready;
@@ -1284,7 +1354,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     /// </summary>
     private TouchArea? GetAllButtons(Screen screen)
     {
-        if (!isEnabled || button == null)
+        if (!hasButtons || button == null)
         {
             return null;
         }
@@ -1499,11 +1569,6 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
 
                 await buildHud.LoadSettingsAsync();
 
-                if (isEnabled)
-                {
-                    platform?.Prepare();
-                }
-
                 Refresh();
             }
             catch (Exception e)
@@ -1515,7 +1580,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
 
     private async Task LoadSettingsAsync()
     {
-        isEnabled = await settingsService.GetBoolAsync(TouchSettingKeys.ButtonEnabled);
+        hasButtons = await touchMode.IsOnAsync();
         isKeyboardInGame = await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardInGame);
         canMinimize = await settingsService.GetBoolAsync(TouchSettingKeys.MinimizeButton);
         hasToolsButton = await settingsService.GetBoolAsync(ToolSettingKeys.ToolsButton);

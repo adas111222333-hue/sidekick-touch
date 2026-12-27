@@ -78,6 +78,19 @@ internal static partial class PobCode
         }
     }
 
+    /// <summary>Writes a build as a code.</summary>
+    /// <param name="root">The root of the XML.</param>
+    public static string Encode(XElement root)
+    {
+        using var result = new MemoryStream();
+        using (var stream = new ZLibStream(result, CompressionLevel.SmallestSize))
+        {
+            stream.Write(Encoding.UTF8.GetBytes(root.ToString(SaveOptions.DisableFormatting)));
+        }
+
+        return Convert.ToBase64String(result.ToArray()).Replace('+', '-').Replace('/', '_');
+    }
+
     private static XElement? ParseXml(string xml)
     {
         using var reader = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF')), new XmlReaderSettings

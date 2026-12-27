@@ -1,0 +1,23 @@
+@using Sidekick.Builds.Engine
+@using Sidekick.Builds.Items
+@using Sidekick.Common.Ui.Tabs
+
+@* Only for gear of PoE 2, since that is what the engine knows. *@
+@if (IsShown)
+{
+    <TabItem Id="craft" Text="Craft"/>
+}
+
+@inject IDamageEngine Engine
+@inject IItemAdvisor Items
+
+@code {
+
+    [Parameter]
+    public string? ItemText { get; set; }
+
+    private bool IsShown { get; set; }
+
+    protected override void OnParametersSet() => IsShown = Engine.IsAvailable && Items.Parse(ItemText) is { } item && CraftableItem.IsKnown(Items, item);
+
+}

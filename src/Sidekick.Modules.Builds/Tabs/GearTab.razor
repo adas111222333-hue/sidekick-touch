@@ -22,9 +22,9 @@
         <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="CopyShopText"><Icon Svg="Lucide.Search"/> Vendor search</button>
     }
     <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</button>
-    @if (Scanner != null)
+    @if (Picker != null)
     {
-        <button type="button" class="shrink-0 h-12 px-4 rounded-xl bg-violet-700 text-white text-sm inline-flex items-center gap-2" @onclick="Scanner.Start"><Icon Svg="Lucide.ScanLine"/> Read my gear</button>
+        <button type="button" class="shrink-0 h-12 px-4 rounded-xl bg-violet-700 text-white text-sm inline-flex items-center gap-2" @onclick="() => Picker.Start(Gear)"><Icon Svg="Lucide.ScanLine"/> Read my gear</button>
     }
 </div>
 
@@ -37,6 +37,8 @@
 }
 
 <button type="button" class="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/shop/list"))"><Icon Svg="Lucide.ShoppingCart"/> What all of this costs, in the shop</button>
+
+<CharacterNumbersCard/>
 
 <GearOrder All="Advice.WantedItems" OnOpen="@(x => NavigationManager.NavigateTo($"/build/gear/{x.Slot}"))"/>
 
@@ -128,6 +130,7 @@
 @inject ICharacterTracker Tracker
 @inject CharacterCodeWatcher Watcher
 @inject NavigationManager NavigationManager
+@inject GearCollector Gear
 
 @code {
 
@@ -145,7 +148,7 @@
     /// </summary>
     private GearSlot? Opened { get; set; }
 
-    private IGearScanner? Scanner => ServiceProvider.GetService<IGearScanner>();
+    private IItemPicker? Picker => ServiceProvider.GetService<IItemPicker>();
 
     private bool IsCopied { get; set; }
 

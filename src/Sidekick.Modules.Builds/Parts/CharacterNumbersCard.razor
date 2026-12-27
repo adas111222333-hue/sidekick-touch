@@ -1,0 +1,46 @@
+@inherits BuildComponent
+
+@* What the character has all in all. *@
+@if (Profile is { Numbers: var numbers })
+{
+    <div class="mb-3 rounded-xl border border-stone-700/60 bg-stone-800 px-3 pt-2 pb-1">
+        <div class="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+            @foreach (var (value, name) in GetNumbers(numbers))
+            {
+                <span @key="name" class="whitespace-nowrap"><span class="text-lg text-white">@value</span> <span class="text-sm text-stone-400">@name</span></span>
+            }
+        </div>
+        <SkillPicker OnChosen="LoadAsync"/>
+    </div>
+}
+
+@inject IDamageEngine Engine
+
+@code {
+
+    private DamageProfile? Profile { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    protected override void OnChanged() => _ = InvokeAsync(LoadAsync);
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        Profile = await Engine.GetProfileAsync();
+        StateHasChanged();
+    });
+
+    private static IEnumerable<(string Value, string Name)> GetNumbers(CharacterNumbers numbers)
+    {
+        if (numbers.Life > 1) yield return ($"{numbers.Life:#,0}", "life");
+        if (numbers.EnergyShield > 0) yield return ($"{numbers.EnergyShield:#,0}", "energy shield");
+        yield return ($"{numbers.HitPool:#,0}", "toughness");
+        if (numbers.Armour > 0) yield return ($"{numbers.Armour:#,0}", "armour");
+        if (numbers.Evasion > 0) yield return ($"{numbers.Evasion:#,0}", "evasion");
+    }
+
+}

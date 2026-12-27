@@ -1,0 +1,297 @@
+@using System.Globalization
+@using Sidekick.Builds.Engine
+@using Sidekick.Builds.Items
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Shop
+@using Sidekick.Modules.Items.Shop.Prices
+@using Sidekick.Modules.Items.Shop.Round
+@using Sidekick.Modules.Items.Upgrades
+@inherits ShopComponent
+
+@* What can be made of an item, what that costs, and whether buying a finished one is cheaper. *@
+<div class="space-y-3 text-stone-200">
+    @if (!Engine.HasCharacter)
+    {
+        <button type="button" class="min-h-11 w-full rounded-lg border border-stone-700 px-3 py-2 text-left text-sm text-violet-200" @onclick="@(() => Navigation.NavigateTo("/build/builds"))">Load your character once, then I know which mods and runes help you the most. Until then I go by what @(Advice == null ? "most players want" : "your build wants").</button>
+    }
+
+    @if (Obstacle != null)
+    {
+        <div class="rounded-lg bg-stone-950 p-3">@Obstacle, so nothing can be added to it any more.</div>
+    }
+    else if (IsLoading)
+    {
+        <div class="skeleton h-28"></div>
+        <div class="text-sm text-stone-400">Trying everything that can be on it@(Engine.HasCharacter ? ", on your character" : "")...</div>
+    }
+    else if (Options == null)
+    {
+        <div class="rounded-lg bg-stone-950 p-3">I don't know this kind of item, so I can't say what crafting would do.</div>
+    }
+    else
+    {
+        @if (Runes.Count > 0)
+        {
+            <CraftAdditions Title="@(Runes[0].Count == 1 ? "For the empty socket" : "For the empty sockets")" Note="These are for sure, so they come before anything with luck." All="Runes" Prices="Prices" Rates="Rates"/>
+        }
+
+        @if (Rarity == "Magic")
+        {
+            <CraftAdditions Title="Make it rare with an essence" Note="Each adds this one mod for sure. After that, orbs can add more." All="Essences" Prices="Prices" Rates="Rates"/>
+        }
+        else if (Rarity == "Rare")
+        {
+            <div class="rounded-lg border border-stone-700 bg-stone-950 p-3">
+                <div class="font-caps text-lg text-white">@(Room == 0 ? "No room for more mods" : Room == 1 ? "Room for 1 more mod" : $"Room for {Room} more mods")</div>
+                <div class="text-sm text-stone-400">
+                    @if (Room == 0)
+                    {
+                        <text>Orbs can only swap one mod for another now, and it can be a good one that goes. I'd leave it as it is.</text>
+                    }
+                    else
+                    {
+                        <text>@Describe(Options.OpenPrefixes, "prefix", "prefixes")@(Options is { OpenPrefixes: > 0, OpenSuffixes: > 0 } ? " and " : "")@Describe(Options.OpenSuffixes, "suffix", "suffixes").</text>
+                    }
+                    @if (Options.IsGuess)
+                    {
+                        <text> I don't know every line of it, so that can be wrong.</text>
+                    }
+                </div>
+
+                @if (Room > 0 && Ways.Count == 0)
+                {
+                    <div class="mt-2">Nothing that can still come would help you, so don't spend orbs on it.</div>
+                }
+                else if (Best is var (way, once, hit))
+                {
+                    <div class="mt-3 rounded-lg border border-violet-700 bg-violet-950 p-3">
+                        <div class="text-white">@way.Orb@(way.Omen == null ? "" : $" with an {way.Omen}")</div>
+                        <div class="mt-1 text-sm">About <span class="text-lg text-white">@GetPercent(way.Chance)</span> of the tries add something good@(way.Gain is { } gain ? $", {gain:+0;-0}% on average" : "").@if (way.Tries > 1) {<text> With room for @way.Tries, it's @GetPercent(way.ChanceOfAny) that at least one is good.</text>}</div>
+                        <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                            <span>One try <Money Exalted="once" Rates="Rates" Class="text-white"/></span>
+                            <span>A good mod costs about <Money Exalted="hit" Rates="Rates" Class="text-white"/></span>
+                        </div>
+                    </div>
+                }
+                else if (Ways.Count > 0)
+                {
+                    <div class="mt-2 text-sm">poe.ninja has no prices for the orbs right now, but these are the odds:</div>
+                }
+
+                @if (Ways.Count > 0)
+                {
+                    <div class="mt-3 grid grid-cols-[1fr_auto_auto] items-baseline gap-x-4 gap-y-1.5 text-sm">
+                        <span class="text-xs text-stone-400">Other ways</span><span class="text-right text-xs text-stone-400">good mod</span><span class="text-right text-xs text-stone-400">one try</span>
+                        @foreach (var other in Ways.Where(x => x != Best?.Way).Take(MostWays))
+                        {
+                            <span @key="other" class="min-w-0">@other.Orb@(other.Omen == null ? "" : $" + {GetShort(other.Omen)}")</span>
+                            <span class="text-right text-white">@GetPercent(other.Chance)</span>
+                            <span class="text-right"><Money Exalted="CraftOdds.GetPrice(other, Prices)" Rates="Rates" Unknown="?"/></span>
+                        }
+                    </div>
+                    <div class="mt-3 text-xs text-stone-400">What you hope for</div>
+                    <div class="mt-1 space-y-1 text-sm">
+                        @foreach (var (text, change) in Hopes)
+                        {
+                            <div @key="text" class="flex flex-wrap items-baseline justify-between gap-x-3"><span class="text-sky-200">@text</span>@if (change != null) {<span class="text-emerald-300">@change.ShortSummary</span>}</div>
+                        }
+                    </div>
+                    <div class="mt-3 text-xs text-stone-400">The game keeps the real odds a secret. I count every mod as equally likely, but the best damage rolls are rarer than that.</div>
+                }
+            </div>
+
+            @if (Best != null && Options.Slot is { } slot && Advice != null)
+            {
+                <div class="rounded-lg border border-stone-700 bg-stone-950 p-3">
+                    <div class="font-caps text-lg text-white">Or buy a finished one</div>
+                    @if (IsSearching)
+                    {
+                        <div class="mt-1 text-sm text-violet-200">@(IsWaiting ? "The trade site only allows a few searches in 5 minutes. I go on by myself." : "Looking for one that is at least as good...")</div>
+                    }
+                    else if (Answer != null)
+                    {
+                        <div class="mt-1 text-sm">@Answer</div>
+                        @if (Finished is { Price: { } price } finished)
+                        {
+                            <div class="mt-2 flex items-center gap-3">
+                                <span class="min-w-0 grow truncate text-yellow-200">@(finished.Item?.Name ?? finished.Result.Item.Name)</span>
+                                <span class="shrink-0 text-sm text-emerald-300">@finished.Effect?.ShortSummary</span>
+                                <span class="shrink-0"><Money Exalted="(decimal)price" Rates="Rates" Class="text-white"/></span>
+                            </div>
+                        }
+                        <button type="button" class="mt-2 h-11 rounded-lg bg-stone-800 px-4 text-sm" @onclick="@(() => Navigation.NavigateTo($"/upgrade/{slot}"))">See what is on sale</button>
+                    }
+                    else
+                    {
+                        <div class="mt-1 text-sm text-stone-400">I look on the trade site for one that is as good as yours after a lucky try. That takes up to 4 searches.</div>
+                        <button type="button" class="mt-2 h-11 rounded-lg bg-violet-700 px-4 text-white" @onclick="() => CompareAsync(slot)">What does that cost?</button>
+                    }
+                </div>
+            }
+        }
+        else if (Runes.Count == 0)
+        {
+            <div class="rounded-lg bg-stone-950 p-3">There is nothing I could tell you about crafting this one.</div>
+        }
+    }
+</div>
+
+@inject IDamageEngine Engine
+@inject IItemAdvisor Items
+@inject UpgradeFinder Finder
+@inject TradePace Pace
+
+@code {
+
+    /// <summary>
+    /// Less than this in percent is not worth an orb.
+    /// </summary>
+    private const double GoodWorth = 2;
+
+    private const int MostWays = 4;
+
+    private const int MostHopes = 5;
+
+    private const int UsualRequests = 4;
+
+    /// <summary>
+    /// What nearly everybody wants, for players without a build.
+    /// </summary>
+    private static readonly string[] Popular = ["maximum Life", "maximum Energy Shield", "Fire Resistance", "Cold Resistance", "Lightning Resistance", "Chaos Resistance", "Elemental Resistances", "Movement Speed", "to Level of all", "Attack Speed", "Cast Speed", "Rarity of Items", "to Spirit", "increased Physical Damage", "Critical"];
+
+    [Parameter]
+    public required string ItemText { get; set; }
+
+    private CraftOptions? Options { get; set; }
+
+    private IReadOnlyList<CraftAddition> Runes { get; set; } = [];
+
+    private IReadOnlyList<CraftAddition> Essences { get; set; } = [];
+
+    private IReadOnlyList<CraftWay> Ways { get; set; } = [];
+
+    private (CraftWay Way, decimal Try, decimal Hit)? Best { get; set; }
+
+    private IReadOnlyList<(string Text, NumbersChange? Change)> Hopes { get; set; } = [];
+
+    private IReadOnlyDictionary<string, decimal> Prices { get; set; } = new Dictionary<string, decimal>();
+
+    private string Rarity { get; set; } = "";
+
+    private string? Obstacle { get; set; }
+
+    private bool IsLoading { get; set; } = true;
+
+    private bool IsSearching { get; set; }
+
+    private bool IsWaiting { get; set; }
+
+    private UpgradeOffer? Finished { get; set; }
+
+    private string? Answer { get; set; }
+
+    private int Room => Options is { } options ? options.OpenPrefixes + options.OpenSuffixes : 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync(async () =>
+        {
+            if (Items.Parse(ItemText) is not { } item) return;
+
+            Rarity = item.Rarity;
+            Obstacle = CraftableItem.GetObstacle(item);
+            if (Obstacle != null) return;
+
+            Options = await Engine.GetCraftAsync(ItemText, Closed);
+            if (Options == null) return;
+
+            if (item.Sockets > 0) Runes = Choose(await Engine.GetRunesAsync(ItemText, Closed));
+            if (Rarity == "Magic") Essences = Choose(await Engine.GetEssencesAsync(ItemText, Closed));
+
+            var entries = await Market.FindAsync(CraftOdds.Currencies.Concat(Runes.Select(x => x.Name)).Concat(Essences.Select(x => x.Name)), Closed);
+            Prices = entries.Where(x => x.Value.Price != null).ToDictionary(x => x.Key, x => x.Value.Price!.Value, StringComparer.OrdinalIgnoreCase);
+            if (Rarity != "Rare") return;
+
+            var isGood = GetTaste();
+            Best = CraftOdds.GetCheapest(Ways = CraftOdds.GetWays(Options, isGood), Prices);
+            Hopes = Options.Modifiers
+                .Where(x => x.IsPrefix ? Options.OpenPrefixes > 0 : Options.OpenSuffixes > 0)
+                .Where(isGood)
+                .GroupBy(x => (x.IsPrefix, x.Group))
+                .Select(x => x.MinBy(y => y.Tier)!)
+                .OrderByDescending(x => x.Change?.Worth ?? 0)
+                .Take(MostHopes)
+                .Select(x => (x.Text, x.Change))
+                .ToList();
+        });
+        IsLoading = false;
+    }
+
+    /// <summary>
+    /// Those that do something for the character.
+    /// </summary>
+    private static IReadOnlyList<CraftAddition> Choose(IReadOnlyList<CraftAddition>? all) => all?.Where(x => x.Change is { Worth: > 0.5 }).ToList() ?? [];
+
+    /// <summary>
+    /// Says which mods are good: those that make the character better, else those the build or most players want.
+    /// </summary>
+    private Func<CraftModifier, bool> GetTaste()
+    {
+        if (Options!.AsItIs != null) return x => x.Change is { Worth: >= GoodWorth };
+
+        var wanted = Options.Slot is { } slot ? Advice?.Stage.GetGear(slot).SelectMany(x => x.Stats).ToList() : null;
+        wanted ??= Items.Parse(ItemText) is { } item && Advice is { } advice ? Items.GetSlots(item, advice.Character).SelectMany(advice.Stage.GetGear).SelectMany(x => x.Stats).ToList() : null;
+        if (wanted is { Count: > 0 }) return modifier => Items.FindStats(wanted, new CopiedItem { Stats = [modifier.Text] }).Any(x => x.IsMatch);
+
+        return modifier => Popular.Any(x => modifier.Text.Contains(x, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private Task CompareAsync(GearSlot slot) => LoadAsync(async () =>
+    {
+        if (Best is not { } best || Options is not { } options) return;
+
+        IsSearching = true;
+        try
+        {
+            await Pace.WaitAsync(UsualRequests, () =>
+            {
+                IsWaiting = true;
+                Refresh();
+            }, Closed);
+            IsWaiting = false;
+            StateHasChanged();
+            var result = await Finder.FindAsync(slot, null, new UpgradeOptions(), cancellationToken: Closed);
+            var effects = await Engine.CompareAsync([.. result.Offers.Select(x => x.Text)], Closed);
+            var target = (options.AsItIs?.Worth ?? 0) + (best.Way.Gain ?? 0);
+            Finished = effects == null ? null : result.Offers
+                .Zip(effects, (offer, places) => offer with { Effect = places.FirstOrDefault(x => x.Slot == slot)?.Change })
+                .Where(x => x.Price != null && x.Effect?.Worth >= target)
+                .MinBy(x => x.Price);
+            Answer = result.Problem ?? (Finished?.Price is not { } price ? "I found nothing on sale that is as good as yours after a lucky try. So crafting is worth it, if the item is one you want to wear."
+                : (decimal)price <= best.Hit ? "Buy it. This one is at least as good as yours after a lucky try, and costs less than the tries:"
+                : "Craft yours. The cheapest one that is as good costs more than the tries:");
+        }
+        finally
+        {
+            IsSearching = false;
+            IsWaiting = false;
+        }
+    });
+
+    private static string Describe(int count, string one, string many) => count switch
+    {
+        0 => "",
+        1 => $"1 {one}",
+        _ => $"{count} {many}",
+    };
+
+    /// <summary>
+    /// "Sinistral omen" instead of "Omen of Sinistral Exaltation", so it fits next to the numbers.
+    /// </summary>
+    private static string GetShort(string omen) => $"{omen.Replace("Omen of ", "", StringComparison.Ordinal).Split(' ')[0]} omen";
+
+    private static string GetPercent(double share) => share < 0.01 ? "less than 1%" : share.ToString("0%", CultureInfo.InvariantCulture);
+
+}

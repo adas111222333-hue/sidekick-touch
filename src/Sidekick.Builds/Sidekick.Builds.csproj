@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Resources\*.json" />
+    <None Include="Engine\engine.lua" Link="engine\engine.lua" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

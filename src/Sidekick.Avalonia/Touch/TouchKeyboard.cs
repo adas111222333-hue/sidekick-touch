@@ -21,6 +21,7 @@ public sealed class TouchKeyboard(
     IServiceProvider serviceProvider,
     ISettingsService settingsService,
     IProcessProvider processProvider,
+    TouchMode touchMode,
     ILogger<TouchKeyboard> logger) : ITouchKeyboard, IDisposable
 {
     /// <summary>
@@ -72,7 +73,7 @@ public sealed class TouchKeyboard(
         try
         {
             typingPage = page;
-            if (platform == null || !await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardAutomatic))
+            if (platform == null || !await touchMode.IsOnAsync() || !await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardAutomatic))
             {
                 return;
             }

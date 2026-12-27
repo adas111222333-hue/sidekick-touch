@@ -32,10 +32,10 @@
             </div>
         }
     </div>
-    <div class="flex items-stretch gap-2 my-2.5">
+    <div class="flex flex-wrap items-stretch gap-2 my-2.5">
         @if (BuyUri is { } buy)
         {
-            <button type="button" class="grow min-w-0 h-12 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2" @onclick="() => Browser.OpenAsync(buy)"><Icon Svg="Lucide.ShoppingCart"/> Buy @if (Offer.Result.Listing.Price is { } price) {<span class="[&_*]:text-white!"><PriceDisplay Value="price.Amount" Currency="@price.Currency" Small="true"/></span>}</button>
+            <button type="button" class="grow basis-44 h-12 px-3 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2" @onclick="() => BuyAsync(buy)"><Icon Svg="Lucide.ShoppingCart"/> Buy @if (Offer.Result.Listing.Price is { } price) {<span class="[&_*]:text-white!"><PriceDisplay Value="price.Amount" Currency="@price.Currency" Small="true"/></span>}</button>
         }
         @if (CanPriceCheck)
         {
@@ -43,6 +43,13 @@
         }
         <button type="button" class="shrink-0 size-12 rounded-xl bg-stone-950/60 flex items-center justify-center @(IsSaved ? "text-amber-300" : "text-stone-300")" aria-label="@(IsSaved ? "Forget this offer" : "Save this offer")" @onclick="SaveAsync"><Icon Svg="@(IsSaved ? Lucide.BookmarkCheck : Lucide.Bookmark)"/></button>
     </div>
+    @if (IsOpened && BuyUri is { } link)
+    {
+        <div class="-mt-1 mb-2 flex flex-wrap items-center gap-x-3 text-sm text-stone-300">
+            <span>It opens in your browser.</span>
+            <button type="button" class="h-11 text-violet-300" @onclick="() => CopyAsync(link)">@(IsCopied ? "Copied, paste it in your browser" : "Nothing there? Copy the link")</button>
+        </div>
+    }
     <div class="-mt-1 mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-stone-400">
         @if (Offer.Result.Listing.Price is { } asked)
         {
@@ -62,6 +69,7 @@
 
 @inject Sidekick.Modules.Builds.Characters.OutsideBrowser Browser
 @inject NavigationManager Navigation
+@inject Sidekick.Common.Platform.IClipboardProvider Clipboard
 @inject SavedChecker Checker
 @inject ShopBook Book
 @inject ILogger<OfferCard> Logger
@@ -117,6 +125,23 @@
     public RenderFragment? ChildContent { get; set; }
 
     private bool IsSaved => Book.IsSaved(SavedChecker.GetId(Offer));
+
+    private bool IsOpened { get; set; }
+
+    private bool IsCopied { get; set; }
+
+    private Task BuyAsync(Uri uri)
+    {
+        IsOpened = true;
+        IsCopied = false;
+        return Browser.OpenAsync(uri);
+    }
+
+    private async Task CopyAsync(Uri uri)
+    {
+        await Clipboard.SetText(uri.AbsoluteUri);
+        IsCopied = true;
+    }
 
     private async Task SaveAsync()
     {

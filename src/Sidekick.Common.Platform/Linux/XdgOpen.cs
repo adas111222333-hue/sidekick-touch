@@ -42,6 +42,89 @@ public static class XdgOpen
     }
 
     /// <summary>
+    /// How long to wait for the answer. A browser that has to start first can hold xdg-open for as long as it runs, and that is fine.
+    /// </summary>
+    private static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    /// Opens the target from the session of the desktop, with its environment and not that of Sidekick.
+    /// </summary>
+    /// <param name="target">What to open.</param>
+    /// <returns>Whether it worked, and what was said about it.</returns>
+    public static Task<(bool IsOpen, string Message)> TryStartInSessionAsync(string target) => PathHelper.IsAvailable("systemd-run") && PathHelper.IsAvailable("xdg-open")
+        ? RunAsync("systemd-run", ["--user", "--quiet", "--collect", "--wait", "--property=KillMode=process", "xdg-open", target])
+        : Task.FromResult((false, "This system has no systemd-run."));
+
+    /// <summary>
+    /// Opens the target like <see cref="Start"/>, and says whether that worked.
+    /// </summary>
+    /// <param name="target">What to open.</param>
+    /// <returns>Whether it worked, and what was said about it.</returns>
+    public static Task<(bool IsOpen, string Message)> TryStartAsync(string target)
+    {
+        if (PathHelper.IsAvailable("xdg-open")) return RunDirectlyAsync(target);
+
+        Start(target);
+        return Task.FromResult((true, string.Empty));
+    }
+
+    /// <summary>
+    /// What a browser says goes to a file. It would die when it writes to Sidekick after Sidekick was closed.
+    /// </summary>
+    private static async Task<(bool IsOpen, string Message)> RunDirectlyAsync(string target)
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var (isOpen, message) = await RunAsync("sh", ["-c", "exec xdg-open \"$1\" >/dev/null 2>\"$2\"", "sh", target, file]);
+            var said = string.Join(' ', (await File.ReadAllLinesAsync(file)).Take(5)).Trim();
+            return (isOpen, $"{message} {said}".Trim());
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    private static async Task<(bool IsOpen, string Message)> RunAsync(string program, string[] arguments)
+    {
+        var startInfo = CreateStartInfo(program, arguments);
+        startInfo.RedirectStandardError = true;
+        using var process = Process.Start(startInfo);
+        if (process == null) return (false, $"{program} did not start.");
+
+        var said = new System.Text.StringBuilder();
+        process.ErrorDataReceived += (_, e) =>
+        {
+            lock (said)
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data) && said.Length < 600) said.Append(e.Data.Trim()).Append(' ');
+            }
+        };
+        process.BeginErrorReadLine();
+        using var timeout = new CancellationTokenSource(AnswerTime);
+        try
+        {
+            // The browser can keep the output open, so only the program itself counts.
+            while (!process.HasExited) await Task.Delay(50, timeout.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return (true, GetSaid());
+        }
+
+        return (process.ExitCode == 0, process.ExitCode == 0 ? GetSaid() : $"{program} ended with {process.ExitCode}. {GetSaid()}");
+
+        string GetSaid()
+        {
+            lock (said)
+            {
+                return said.ToString().Trim();
+            }
+        }
+    }
+
+    /// <summary>
     /// Prepares the start of a program of the desktop, without everything that is only for Sidekick.
     /// </summary>
     /// <param name="program">The program.</param>

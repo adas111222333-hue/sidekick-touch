@@ -1,0 +1,38 @@
+@* What an item does for the damage and the life of the character. *@
+<div class="flex flex-wrap items-center gap-1.5 text-sm">
+    @if (Change.Damage is { } damage)
+    {
+        <span class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium @GetColor(damage)"><Icon Svg="Lucide.Swords" Size="UiIconSize.Small"/> @GetText(damage) damage</span>
+    }
+    <span class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium @GetColor(Change.Toughness)"><Icon Svg="Lucide.Shield" Size="UiIconSize.Small"/> @GetText(Change.Toughness) toughness</span>
+    @foreach (var (text, isGood) in Change.GetDetails().Take(MostDetails))
+    {
+        <span @key="text" class="whitespace-nowrap @(isGood ? "text-emerald-300" : "text-orange-300")">@text</span>
+    }
+</div>
+@foreach (var problem in Change.GetProblems())
+{
+    <div @key="problem" class="mt-1 text-sm text-amber-300">@problem</div>
+}
+
+@code {
+
+    [Parameter]
+    public required NumbersChange Change { get; set; }
+
+    /// <summary>
+    /// How many of the smaller changes are shown.
+    /// </summary>
+    [Parameter]
+    public int MostDetails { get; set; } = 9;
+
+    /// <summary>
+    /// Half a percent is less than what the calculation doesn't know about a fight.
+    /// </summary>
+    private static bool IsSame(double percent) => Math.Abs(percent) < 0.5;
+
+    private static string GetText(double percent) => IsSame(percent) ? "Same" : Math.Abs(percent) >= 10 ? $"{percent:+0;-0}%" : $"{percent:+0.0;-0.0}%";
+
+    private static string GetColor(double percent) => IsSame(percent) ? "bg-stone-950/60 text-stone-300" : percent > 0 ? "bg-emerald-900 text-emerald-100" : "bg-orange-950 text-orange-200";
+
+}

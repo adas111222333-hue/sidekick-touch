@@ -15,6 +15,7 @@ public static class ServiceCollectionExtensions
         services.TryAddScoped<PageWatch>();
 
         services.TryAddSingleton<SectionService>();
+        services.TryAddSingleton<Touch.TouchMode>();
         services.TryAddScoped<SafeJsRuntime>();
         services.TryAddSingleton<NavigationItemProvider>();
 

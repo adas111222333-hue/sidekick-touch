@@ -1,0 +1,59 @@
+@using Sidekick.Builds.Engine
+@using Sidekick.Modules.Items.Shop.Prices
+
+@* Runes or essences, with what they do for the character and what they cost. *@
+<div class="rounded-lg border border-stone-700 bg-stone-950 p-3">
+    <div class="font-caps text-lg text-white">@Title</div>
+    @if (All.Count == 0)
+    {
+        <div class="text-sm text-stone-400">None of them would help your character.</div>
+    }
+    else
+    {
+        <div class="text-sm text-stone-400">@Note</div>
+        <div class="mt-2 space-y-1.5">
+            @foreach (var (addition, price) in Shown)
+            {
+                <div @key="addition.Name" class="flex items-center gap-3 border-t border-stone-800 pt-1.5">
+                    <span class="min-w-0 grow leading-snug"><span class="block text-cyan-200">@(addition.Count > 1 ? $"{addition.Count} × " : "")@addition.Name</span><span class="block text-sm text-stone-400">@addition.Text</span></span>
+                    <span class="shrink-0 text-right leading-snug"><span class="block text-sm text-emerald-300">@addition.Change?.ShortSummary</span><Money Exalted="price" Rates="Rates" Class="text-white"/></span>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+
+    private const int MostShown = 5;
+
+    /// <summary>
+    /// How much better something has to be in percent to be worth ten times the price.
+    /// </summary>
+    private const double PercentForTenfoldPrice = 5;
+
+    [Parameter]
+    public required string Title { get; set; }
+
+    [Parameter]
+    public required string Note { get; set; }
+
+    [Parameter]
+    public required IReadOnlyList<CraftAddition> All { get; set; }
+
+    [Parameter]
+    public required IReadOnlyDictionary<string, decimal> Prices { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+    /// <summary>
+    /// The best for their price. Those without a price come last, since nobody sells them.
+    /// </summary>
+    private IEnumerable<(CraftAddition Addition, decimal? Price)> Shown => All
+        .Select(x => (Addition: x, Price: Prices.TryGetValue(x.Name, out var price) ? price * x.Count : (decimal?)null))
+        .OrderBy(x => x.Price == null)
+        .ThenByDescending(x => (x.Addition.Change?.Worth ?? 0) - (PercentForTenfoldPrice * Math.Log10(Math.Max(1, (double)(x.Price ?? 1)))))
+        .Take(MostShown);
+
+}

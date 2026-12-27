@@ -3,6 +3,7 @@
 @using System.Globalization
 @using Sidekick.Apis.Poe.Trade
 @using Sidekick.Builds.Advice
+@using Sidekick.Builds.Engine
 @using Sidekick.Builds.Items
 @using Sidekick.Builds.Models
 @using Sidekick.Common.Platform
@@ -55,9 +56,9 @@
 
             <div class="flex flex-wrap items-center gap-2 mb-3">
                 <div class="segments">
-                    @foreach (var (sort, label) in Sorts)
+                    @foreach (var (sort, label) in HasEffects ? Sorts.Concat(SortsByEffect) : Sorts)
                     {
-                        <button type="button" class="@(sort == Options.Sort ? "is-on" : "")" @onclick="() => SortAsync(sort)">@label</button>
+                        <button type="button" class="@(sort == Sort ? "is-on" : "")" @onclick="() => SortAsync(sort)">@label</button>
                     }
                 </div>
                 <div class="segments items-center">
@@ -162,7 +163,7 @@
                     }
                     else
                     {
-                        <text>@Offers.Count @(result.WornScore == null ? "that fit" : "better than yours") out of @result.Total, by @string.Join(", ", result.LookedFor).</text>
+                        <text>@Offers.Count @(result.WornScore == null || !Options.IsBetterOnly ? "that fit" : "better than yours") out of @result.Total, by @string.Join(", ", result.LookedFor).</text>
                     }
                     @if (result.IsWornDamageUnknown)
                     {
@@ -177,9 +178,13 @@
                     @foreach (var (offer, index) in Offers.Select((x, i) => (x, i)))
                     {
                         var isTapped = offer.Result.Id == TappedId;
-                        var isPick = !isTapped && !IsNothingBetter && Options.Sort != UpgradeSort.Cheapest && index == (Offers[0].Result.Id == TappedId ? 1 : 0);
-                        <OfferCard @key="offer.Result.Id" Offer="offer" Title="@(isTapped ? "The one you tapped" : isPick ? Options.Sort == UpgradeSort.Best ? "The best I found" : "Best for the price" : null)" Fallback="BuildStyles.GetSlotIcon(Slot)" BuyUri="Finder.GetBuyUri(offer, Options.Status)" Advice="Advice" Purpose="@Slot.GetName()"
-                                   Points="@(offer.Item?.IsUnique == true ? null : offer.Score.ToString("0", CultureInfo.InvariantCulture))" PointsText="@GetScoreText(offer)">
+                        var isPick = !isTapped && !IsNothingBetter && offer.IsWorthIt != false && Sort != UpgradeSort.Cheapest && index == (Offers[0].Result.Id == TappedId ? 1 : 0);
+                        <OfferCard @key="offer.Result.Id" Offer="offer" Title="@(isTapped ? "The one you tapped" : isPick ? Sort switch { UpgradeSort.Best => "The best I found", UpgradeSort.Damage => "The most damage", UpgradeSort.Toughness => "The toughest", _ => "Best for the price" } : null)" Fallback="BuildStyles.GetSlotIcon(Slot)" BuyUri="Finder.GetBuyUri(offer, Options.Status)" Advice="Advice" Purpose="@Slot.GetName()"
+                                   Points="@(offer.Item?.IsUnique == true || offer.Effect != null ? null : offer.Score.ToString("0", CultureInfo.InvariantCulture))" PointsText="@GetScoreText(offer)">
+                            @if (offer.Effect is { } effect)
+                            {
+                                <div class="mb-1.5"><EffectChips Change="effect" MostDetails="0"/></div>
+                            }
                             @if (offer.Resistances is { } swap)
                             {
                                 <div class="rounded-lg bg-stone-950/50 px-2 py-1.5"><ResistanceLine Swap="swap" Item="offer.Item"/></div>
@@ -200,6 +205,7 @@
 </LayoutMenu>
 
 @inject UpgradeFinder Finder
+@inject IDamageEngine Engine
 @inject Sidekick.Common.Ui.Utilities.SafeJsRuntime JsRuntime
 @inject BuildPlace LastPlace
 @inject StageAdviser Stages
@@ -252,6 +258,15 @@
     private bool IsSearching { get; set; }
 
     private static readonly (UpgradeSort Sort, string Label)[] Sorts = [(UpgradeSort.Value, "Best for the price"), (UpgradeSort.Best, "Best stats"), (UpgradeSort.Cheapest, "Cheapest")];
+
+    /// <summary>
+    /// These need the numbers of the character.
+    /// </summary>
+    private static readonly (UpgradeSort Sort, string Label)[] SortsByEffect = [(UpgradeSort.Damage, "Damage"), (UpgradeSort.Toughness, "Toughness")];
+
+    private bool HasEffects => Result?.Offers.Any(x => x.Effect != null) == true;
+
+    private UpgradeSort Sort => Options.Sort is UpgradeSort.Damage or UpgradeSort.Toughness && !HasEffects ? UpgradeSort.Best : Options.Sort;
 
     private static readonly (string Status, string Label)[] Sellers = [(PlayerStatusFilterFactory.Securable, "Instant buyout"), (PlayerStatusFilterFactory.Available, "All who are there")];
 
@@ -400,9 +415,25 @@
 
         Result = result;
         Arrange();
+        _ = TryOnAsync(result);
         await RunAsync(async () => TradeUri = result.QueryId is { } query ? await TradeService.GetTradeUri(GameType.Poe2, query) : null);
         IsSearching = false;
     }
+
+    /// <summary>
+    /// Tries the offers on the character. The first time takes a few seconds, so the offers are shown before that.
+    /// </summary>
+    private Task TryOnAsync(UpgradeResult result) => LoadAsync(async () =>
+    {
+        if (result.Offers.Count == 0 || result.Offers.Any(x => x.Effect != null)) return;
+
+        var effects = await Engine.CompareAsync([.. result.Offers.Select(x => x.Text)], Closed);
+        if (effects == null || Result != result) return;
+
+        Result = result with { Offers = [.. result.Offers.Zip(effects, (offer, places) => offer with { Effect = places.FirstOrDefault(x => x.Slot == Slot)?.Change })] };
+        Arrange();
+        StateHasChanged();
+    });
 
     private void ShowWaiting()
     {
@@ -420,9 +451,9 @@
     private void Arrange()
     {
         var all = Result?.Offers ?? [];
-        var fitting = Result == null ? [] : all.Where(x => (!Options.IsBetterOnly || x.IsBetter != false) && (!Options.IsKeepingResistances || x.Resistances?.IsLosing(x.Item) != true)).ToList();
+        var fitting = Result == null ? [] : all.Where(x => (!Options.IsBetterOnly || x.IsWorthIt != false) && (!Options.IsKeepingResistances || x.Resistances?.IsLosing(x.Item) != true)).ToList();
         IsNothingBetter = fitting.Count == 0 && all.Count > 0;
-        var sorted = UpgradeRanker.Sort(IsNothingBetter ? all : fitting, IsNothingBetter ? UpgradeSort.Best : Options.Sort);
+        var sorted = UpgradeRanker.Sort(IsNothingBetter ? all : fitting, IsNothingBetter ? UpgradeSort.Best : Sort);
 
         // The one that was tapped comes first, or the player would have to look for it again.
         Offers = TappedId == null ? sorted : [.. sorted.OrderBy(x => x.Result.Id != TappedId)];

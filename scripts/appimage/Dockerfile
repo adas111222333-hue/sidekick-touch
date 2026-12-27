@@ -9,6 +9,8 @@ RUN apt-get update \
         curl \
         desktop-file-utils \
         file \
+        gcc \
+        git \
         glib-networking \
         gobject-introspection \
         gsettings-desktop-schemas \
@@ -18,6 +20,7 @@ RUN apt-get update \
         libinput10 \
         libwebkit2gtk-4.1-0 \
         libwebkit2gtk-4.1-dev \
+        make \
         librsvg2-dev \
         imagemagick \
         patchelf \

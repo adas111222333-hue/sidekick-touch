@@ -17,8 +17,14 @@
             <div class="text-sm">@item.Label</div>
         </button>
     }
+    @if (HasClose)
+    {
+        <button type="button" class="ml-auto flex w-9 items-center justify-center rounded-md text-stone-300 cursor-pointer hover:bg-stone-700 hover:text-white" aria-label="Close" title="Close" @onclick="CurrentView.Close"><Icon Svg="Lucide.X"/></button>
+    }
 </div>
 
+@inject CurrentView CurrentView
+@inject Sidekick.Common.Ui.Touch.TouchMode TouchMode
 @inject NavigationItemProvider NavigationItemProvider
 @inject NavigationManager NavigationManager
 @implements IDisposable
@@ -26,6 +32,17 @@
 @code{
 
     private List<NavigationItemProvider.NavigationEntry> Items { get; set; } = [];
+
+    /// <summary>
+    /// With a finger, the button that opened the window also closes it. With a mouse there is no such button.
+    /// </summary>
+    private bool HasClose { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        HasClose = !await TouchMode.IsOnAsync();
+        await base.OnInitializedAsync();
+    }
 
     protected override void OnInitialized()
     {

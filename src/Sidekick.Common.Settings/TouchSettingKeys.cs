@@ -12,6 +12,11 @@ public static class TouchSettingKeys
     public const string ButtonEnabled = "Touch_ButtonEnabled";
 
     /// <summary>
+    /// When the buttons are shown: "auto" for only with a touchscreen, "on" or "off".
+    /// </summary>
+    public const string Buttons = "Touch_Buttons";
+
+    /// <summary>
     /// Whether a small button to minimize the game is shown.
     /// </summary>
     public const string MinimizeButton = "Touch_MinimizeButton";
@@ -113,6 +118,7 @@ public static class TouchSettingKeys
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
     {
         [ButtonEnabled] = true,
+        [Buttons] = "auto",
         [MinimizeButton] = true,
         [ButtonSize] = "64",
         [ButtonOpacity] = "0.8",

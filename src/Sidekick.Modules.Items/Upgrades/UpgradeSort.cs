@@ -19,4 +19,14 @@ public enum UpgradeSort
     /// The lowest price.
     /// </summary>
     Cheapest,
+
+    /// <summary>
+    /// The most damage for the character.
+    /// </summary>
+    Damage,
+
+    /// <summary>
+    /// What lets the character survive the most.
+    /// </summary>
+    Toughness,
 }

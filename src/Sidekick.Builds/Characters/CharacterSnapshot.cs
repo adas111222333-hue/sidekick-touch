@@ -43,6 +43,9 @@ public sealed record CharacterSnapshot
     /// <summary>Campaign rewards it surely has: reward id to the picked option. Codes only have those with a choice.</summary>
     public IReadOnlyDictionary<string, int?> Rewards { get; init; } = new Dictionary<string, int?>();
 
+    /// <summary>The Path of Building code it is from, for the damage engine. Null when it is from somewhere else.</summary>
+    public string? Code { get; init; }
+
     /// <summary>Things that could not be read.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
 }

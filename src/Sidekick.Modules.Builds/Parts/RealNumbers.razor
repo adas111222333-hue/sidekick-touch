@@ -1,0 +1,106 @@
+@inherits BuildComponent
+@using Sidekick.Common.Ui.Navigation
+
+@* What an item does for the character, worked out and not guessed from its stats. *@
+@if (!Engine.IsAvailable || (Effects is { Count: 0 } && !IsLoading))
+{
+    return;
+}
+
+@if (!Engine.HasCharacter)
+{
+    @if (Session.Guide != null)
+    {
+        <button type="button" class="@Class -mt-2 min-h-11 w-full rounded-lg border border-stone-700 px-3 text-left text-sm text-violet-200" @onclick="@(() => Navigation.NavigateTo("/build/builds"))">Load your character once, then I show how much damage and life an item gives you.</button>
+    }
+
+    return;
+}
+
+<div class="@Class rounded-lg bg-stone-950/60 p-2 text-stone-200">
+    @if (IsLoading)
+    {
+        <div class="flex items-center gap-3 text-sm text-stone-300"><div class="skeleton h-7 w-28"></div> Trying it on your character...</div>
+    }
+    else if (Effects is { Count: > 0 } effects)
+    {
+        var best = effects[0];
+        <div class="mb-1 text-sm text-stone-300">@(best.Worn == null ? $"{GetPlace(best)}, which is empty now" : $"Instead of {best.Worn}")</div>
+        <EffectChips Change="best.Change"/>
+        @foreach (var other in effects.Skip(1).Where(x => !x.Change.IsNothing).Take(MostOthers))
+        {
+            <div @key="other.Place" class="mt-1 text-xs text-stone-400">@GetPlace(other): @other.Change.Summary</div>
+        }
+        <SkillPicker Class="mt-1" OnChosen="LoadAsync"/>
+    }
+    else
+    {
+        <div class="text-sm text-stone-400">Your character couldn't be worked out. Update it on the Builds page.</div>
+    }
+</div>
+
+@inject IDamageEngine Engine
+@inject NavigationManager Navigation
+
+@code {
+
+    /// <summary>
+    /// The other ring or weapon set, but not every jewel socket.
+    /// </summary>
+    private const int MostOthers = 1;
+
+    [Parameter]
+    public string? ItemText { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Called with the best place after it was worked out, and with null before that or when it can't be.
+    /// </summary>
+    [Parameter]
+    public EventCallback<ItemEffect?> OnWorkedOut { get; set; }
+
+    /// <summary>
+    /// The places the item fits in, the best first. Null when it isn't known.
+    /// </summary>
+    private IReadOnlyList<ItemEffect>? Effects { get; set; }
+
+    private bool IsLoading { get; set; }
+
+    private string? shown;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await base.OnParametersSetAsync();
+        if (shown == ItemText) return;
+
+        shown = ItemText;
+        Effects = null;
+        await OnWorkedOut.InvokeAsync(null);
+        await LoadAsync();
+    }
+
+    protected override void OnChanged() => _ = InvokeAsync(LoadAsync);
+
+    private async Task LoadAsync()
+    {
+        if (ItemText is not { Length: > 0 } text || !Engine.IsAvailable || !Engine.HasCharacter) return;
+
+        IsLoading = Effects == null;
+        StateHasChanged();
+        IReadOnlyList<IReadOnlyList<ItemEffect>>? result = null;
+        await RunAsync(async () => result = await Engine.CompareAsync([text]));
+
+        // Another item is shown by now.
+        if (text != ItemText) return;
+
+        Effects = result?[0];
+        IsLoading = false;
+        StateHasChanged();
+        await OnWorkedOut.InvokeAsync(Effects?.FirstOrDefault());
+    }
+
+    private static string GetPlace(ItemEffect effect) => effect.Slot is { } slot ? $"In {slot.GetName()}" : "In a jewel socket";
+
+}

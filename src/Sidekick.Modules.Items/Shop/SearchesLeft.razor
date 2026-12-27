@@ -4,7 +4,7 @@
 @implements IDisposable
 
 @* How often the trade site can still be asked, and the way to get more. *@
-<div class="flex items-center gap-2 whitespace-nowrap">
+<div class="flex flex-wrap items-center gap-x-2 [&_span]:whitespace-nowrap">
     @if (Searches.Max(x => x.BlockedUntil) is { } until)
     {
         <span class="inline-flex items-center gap-2 px-2 text-sm text-amber-300"><span class="size-2 rounded-full bg-red-500"></span> The site wants a break until @until.ToLocalTime().ToString("t")</span>

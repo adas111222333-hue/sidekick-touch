@@ -1,5 +1,6 @@
 using System.Globalization;
 using Sidekick.Builds.Advice;
+using Sidekick.Builds.Engine;
 using Sidekick.Builds.Models;
 using Sidekick.Common.Extensions;
 using Sidekick.Common.Settings;
@@ -13,7 +14,7 @@ namespace Sidekick.Modules.Items.Shop.Round;
 /// <param name="finder">Looks for upgrades in a slot.</param>
 /// <param name="affordable">Finds something else for uniques that cost too much.</param>
 /// <param name="settings">Has what the player chose for each slot.</param>
-public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, ISettingsService settings)
+public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, IDamageEngine engine, ISettingsService settings)
 {
     /// <summary>
     /// A slot with more than this is fine for now.
@@ -102,6 +103,11 @@ public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordab
         var (choice, tooExpensive) = await affordable.GetAsync(slot, options, advice, budget, cancellationToken);
         options.Choice ??= choice;
         var result = await finder.FindAsync(slot, budget, options, advice, cancellationToken);
+        if (await engine.CompareAsync([.. result.Offers.Select(x => x.Text)], cancellationToken) is { } effects)
+        {
+            result = result with { Offers = [.. result.Offers.Zip(effects, (offer, places) => offer with { Effect = places.FirstOrDefault(x => x.Slot == slot)?.Change })] };
+        }
+
         var worn = advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot);
         var upgrade = Create(slot, worn, result, GetWeight(slot, advice)) with { TooExpensive = tooExpensive };
         lock (gate)
@@ -121,18 +127,18 @@ public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordab
     {
         // Uniques are rated by the guide and not by their stats, and so is what is worn then.
         var isUnique = result.WornScore == null && result.Offers.Any(x => x.Item?.IsUnique == true);
-        var better = result.Offers.Where(x => x.IsBetter != false && x.Price != null).ToList();
+        var better = result.Offers.Where(x => x.IsWorthIt != false && x.Price != null).ToList();
         return new SlotUpgrade
         {
             Slot = slot,
             Worn = worn?.Equipped?.Name,
             WornScore = result.WornScore ?? (isUnique ? worn?.Score ?? 0 : 0),
             Weight = weight,
-            Offers = result.IsWornDamageUnknown ? [] : UpgradeRanker.Sort(better, UpgradeSort.Value),
+            Offers = result.IsWornDamageUnknown && better.All(x => x.Effect == null) ? [] : UpgradeRanker.Sort(better, UpgradeSort.Value),
             Problem = result switch
             {
                 { Problem: { } problem } => problem,
-                { IsWornDamageUnknown: true } => "I don't know how much damage your weapon does. Price check it once in the game and tap \"I wear this\".",
+                { IsWornDamageUnknown: true } when result.Offers.All(x => x.Effect == null) => "I don't know how much damage your weapon does. Price check it once in the game and tap \"I wear this\".",
                 { Offers.Count: 0 } => "Nothing on sale for this money.",
                 _ when better.Count == 0 => "Yours is better than what this money buys.",
                 _ => null,

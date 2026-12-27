@@ -26,6 +26,11 @@ internal static class KWinBrowserRaiser
     private static readonly SemaphoreSlim Padlock = new(1, 1);
 
     /// <summary>
+    /// Ends the wait for the link before this one.
+    /// </summary>
+    private static CancellationTokenSource? waiting;
+
+    /// <summary>
     /// For desktops that don't say which browser is used.
     /// </summary>
     private static readonly string[] KnownBrowsers = ["firefox", "chrome", "chromium", "brave", "vivaldi", "opera", "edge", "librewolf", "zen", "floorp", "falkon"];
@@ -52,7 +57,25 @@ internal static class KWinBrowserRaiser
     /// </summary>
     public static async Task RaiseAsync()
     {
-        if (!KWinScript.IsAvailable || !await Padlock.WaitAsync(StartTime))
+        if (!KWinScript.IsAvailable)
+        {
+            return;
+        }
+
+        using var current = new CancellationTokenSource();
+        if (Interlocked.Exchange(ref waiting, current) is { } last)
+        {
+            try
+            {
+                await last.CancelAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                // It was done already.
+            }
+        }
+
+        if (!await Padlock.WaitAsync(StartTime))
         {
             return;
         }
@@ -61,10 +84,11 @@ internal static class KWinBrowserRaiser
         {
             var names = await GetBrowserNamesAsync();
             await Task.Delay(LinkDelay);
-            await KWinScript.RunAsync(ScriptName, Script.Replace("{names}", JsonSerializer.Serialize(names)), StartTime);
+            await KWinScript.RunAsync(ScriptName, Script.Replace("{names}", JsonSerializer.Serialize(names)), StartTime, current.Token);
         }
         finally
         {
+            Interlocked.CompareExchange(ref waiting, null, current);
             Padlock.Release();
         }
     }

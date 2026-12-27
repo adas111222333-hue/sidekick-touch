@@ -36,4 +36,9 @@ public sealed record ShopFile
     /// The saved offers, searches and prices, the last one first.
     /// </summary>
     public IReadOnlyList<SavedItem> Saved { get; init; } = [];
+
+    /// <summary>
+    /// The items the player may sell, the last one first.
+    /// </summary>
+    public IReadOnlyList<Sell.SellItem> Selling { get; init; } = [];
 }

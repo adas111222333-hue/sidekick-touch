@@ -9,6 +9,7 @@
 @using Sidekick.Common.Ui.Localization
 @using Sidekick.Common.Ui.Menu
 @using Sidekick.Common.Ui.Settings
+@using Sidekick.Common.Ui.Touch
 @using Sidekick.Modules.General.Settings.Application
 @using Microsoft.Extensions.Localization
 
@@ -27,7 +28,13 @@
                 }
                 else
                 {
-                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.ButtonEnabled" Label="Show the button while playing"/>
+                    <FormSelect Label="Show the buttons while playing"
+                                Value="@Buttons"
+                                ValueChanged="value => TouchMode.ChooseAsync(value ?? TouchMode.Automatic)"
+                                Options="ButtonChoices"/>
+                    <div class="text-sm dark:text-zinc-300">
+                        @(TouchMode.HasTouchscreen ? "This computer has a touchscreen." : "This computer has no touchscreen, so the buttons stay away by themselves. The hotkeys do the same.")
+                    </div>
                     <SettingCheckboxEditor SettingKey="@TouchSettingKeys.MinimizeButton" Label="Show a small button to minimize the game"/>
                     <SettingCheckboxEditor SettingKey="@ToolSettingKeys.ToolsButton" Label="Show a small button for the tools (search, chat, notes)"/>
                     <FormSelect Label="Size"
@@ -99,6 +106,7 @@
 @page "/settings/touch"
 @inject ISettingsService SettingsService
 @inject IServiceProvider ServiceProvider
+@inject TouchMode TouchMode
 @inject IStringLocalizer<UiResources> UiResources
 @implements IDisposable
 
@@ -107,6 +115,15 @@
     private ITouchPlatform? Platform { get; set; }
 
     private string? Size { get; set; }
+
+    private string? Buttons { get; set; }
+
+    private List<SelectOption> ButtonChoices { get; } =
+    [
+        new() { Label = "Only with a touchscreen", Value = TouchMode.Automatic },
+        new() { Label = "Always", Value = TouchMode.On },
+        new() { Label = "Never", Value = TouchMode.Off },
+    ];
 
     private string? Opacity { get; set; }
 
@@ -139,6 +156,7 @@
 
     private async Task Load()
     {
+        Buttons = await TouchMode.GetChoiceAsync();
         Size = await SettingsService.GetStringAsync(TouchSettingKeys.ButtonSize);
         Opacity = await SettingsService.GetStringAsync(TouchSettingKeys.ButtonOpacity);
         AreSettingsModified = await SettingsService.IsSettingModifiedAsync(Keys);

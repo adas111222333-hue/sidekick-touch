@@ -2,13 +2,14 @@
 
 @if (Verdict is { } verdict && verdict.Kind != VerdictKind.NotAnItem)
 {
-    <div class="mb-5 rounded-lg border p-2 @BuildStyles.GetVerdict(verdict.Kind)">
+    var kind = Kind ?? verdict.Kind;
+    <div class="mb-5 rounded-lg border p-2 @BuildStyles.GetVerdict(kind)">
         <div class="flex items-center gap-2">
-            <Icon Svg="@(verdict.Kind is VerdictKind.Perfect or VerdictKind.Good ? Lucide.ThumbsUp : verdict.Kind == VerdictKind.Usable ? Lucide.CircleQuestionMark : Lucide.ThumbsDown)"/>
-            <span class="grow font-medium">@verdict.Summary</span>
-            @if (verdict.Best is { } best && !IsWorn)
+            <Icon Svg="@(kind is VerdictKind.Perfect or VerdictKind.Good ? Lucide.ThumbsUp : kind == VerdictKind.Usable ? Lucide.CircleQuestionMark : Lucide.ThumbsDown)"/>
+            <span class="grow font-medium">@(Kind == null ? verdict.Summary : GetSummary(Effect!))</span>
+            @if ((Effect?.Slot ?? verdict.Best?.Slot) is { } best && !IsWorn)
             {
-                <button type="button" class="h-11 px-3 shrink-0 rounded-md bg-stone-950/50" @onclick="() => Wear(best.Slot)">I wear this</button>
+                <button type="button" class="h-11 px-3 shrink-0 rounded-md bg-stone-950/50" @onclick="() => Wear(best)">I wear this</button>
             }
             else if (IsWorn)
             {
@@ -24,12 +25,13 @@
                     <span class="px-2 py-0.5 rounded @(stat.IsMatch ? "bg-emerald-900 text-emerald-100" : "bg-stone-950/60 text-stone-400 line-through")">@StatName.Get(stat.Wanted.Text)</span>
                 }
             </div>
-            @if (slot.Equipped is { } worn && slot.Differences.Count > 0)
+            @if (Effect == null && slot.Equipped is { } worn && slot.Differences.Count > 0)
             {
                 <div class="text-sm mt-1">@(slot.IsUpgrade == true ? "Better" : slot.IsUpgrade == false ? "Not better" : "Similar") than @worn.Name: @string.Join(", ", slot.Differences)</div>
             }
         }
-        @if (!IsWorn && verdict.Best is { } place && Advice is { } advice && ResistanceSwap.Create(advice, place.Slot) is { } swap)
+        <RealNumbers ItemText="@ItemText" Class="mt-1.5" OnWorkedOut="x => Effect = x"/>
+        @if (!IsWorn && Effect == null && verdict.Best is { } place && Advice is { } advice && ResistanceSwap.Create(advice, place.Slot) is { } swap)
         {
             <div class="mt-1.5 px-2 py-1 rounded bg-stone-950/70"><ResistanceLine Swap="swap" Item="verdict.Item"/></div>
             @if (swap.IsLosing(verdict.Item))
@@ -47,6 +49,10 @@
         }
     </div>
 }
+else
+{
+    <RealNumbers ItemText="@ItemText" Class="mb-5" OnWorkedOut="x => Effect = x"/>
+}
 
 @code {
 
@@ -56,6 +62,32 @@
     private ItemVerdict? Verdict { get; set; }
 
     private bool IsWorn { get; set; }
+
+    /// <summary>
+    /// What it really does for the character, or null as long as that isn't known.
+    /// </summary>
+    private ItemEffect? Effect { get; set; }
+
+    /// <summary>
+    /// The answer when it was worked out, which is better than what the stats let one guess. What the guide itself wants stays as it is.
+    /// </summary>
+    private VerdictKind? Kind => Effect is not { } effect || IsWorn || Verdict?.Kind == VerdictKind.Perfect ? null : effect.Change.IsBetter switch
+    {
+        true => VerdictKind.Good,
+        false => VerdictKind.Weak,
+        _ => VerdictKind.Usable,
+    };
+
+    private static string GetSummary(ItemEffect effect)
+    {
+        var place = effect.Slot is { } slot ? $"your {slot.GetName().ToLowerInvariant()}" : "your jewel";
+        return effect.Change.IsBetter switch
+        {
+            true => effect.Worn == null ? "Good for you, there is nothing yet" : $"Better than {place}",
+            false => $"Worse than {place}",
+            _ => effect.Change.IsNothing ? $"The same as {place}" : $"About as good as {place}",
+        };
+    }
 
     protected override void OnParametersSet()
     {

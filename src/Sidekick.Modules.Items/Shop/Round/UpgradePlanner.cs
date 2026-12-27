@@ -18,6 +18,11 @@ public static class UpgradePlanner
     private const double SmallGain = 4;
 
     /// <summary>
+    /// The same for damage and toughness together, in percent.
+    /// </summary>
+    private const double SmallPercent = 1.5;
+
+    /// <summary>
     /// Finds the best things to buy together.
     /// </summary>
     /// <param name="slots">What was found for the slots.</param>
@@ -53,7 +58,7 @@ public static class UpgradePlanner
             var options = slots[slot].Offers
                 .Where(x => x.Price is { } price && price <= money && isFree(slot, x))
                 .Select(x => (Offer: x, Gain: slots[slot].GetGain(x), Cost: (int)Math.Ceiling(x.Price!.Value / money * Parts)))
-                .Where(x => x.Gain >= SmallGain && x.Cost <= Parts)
+                .Where(x => x.Gain >= (x.Offer.Effect == null ? SmallGain : SmallPercent) && x.Cost <= Parts)
                 .ToList();
             var next = (double[])best.Clone();
             for (var spent = 0; spent <= Parts; spent++)

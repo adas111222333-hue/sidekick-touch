@@ -324,6 +324,7 @@ internal sealed class CharacterTracker(
                 Spirit = snapshot.Spirit ?? target.Spirit,
                 Rewards = target.Rewards.Where(x => !snapshot.Rewards.ContainsKey(x.Key)).Concat(snapshot.Rewards.Select(x => KeyValuePair.Create(x.Key, new RewardProgress(x.Value)))).ToDictionary(x => x.Key, x => x.Value),
                 HighestAct = GetHighestAct(target, snapshot),
+                Code = snapshot.Code ?? (snapshot.ClassName == null || snapshot.ClassName == target.ClassName ? target.Code : null),
                 ImportedAt = DateTimeOffset.Now,
                 LastSeen = DateTimeOffset.Now,
             };

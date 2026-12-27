@@ -13,6 +13,11 @@ public interface ITouchPlatform
     bool HasVirtualInput { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the computer has a touchscreen. It can be plugged in later.
+    /// </summary>
+    bool HasTouchscreen { get; }
+
+    /// <summary>
     /// Raised on a background thread for the fingers on the areas of <see cref="CatchTouches"/>.
     /// </summary>
     event Action<TouchContact>? Touched;

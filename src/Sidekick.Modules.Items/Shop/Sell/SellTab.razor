@@ -1,0 +1,133 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Sidekick.Common.Extensions
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Touch
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Shop.Round
+@inherits ShopComponent
+
+@* Everything the player may sell, with what is worth the trouble on top. *@
+@if (Pile.All.Count == 0)
+{
+    <div class="rounded-xl bg-stone-800 p-4">
+        <div class="text-lg text-white">Find out what your loot is worth</div>
+        <div class="mt-1 text-stone-300">@HowTo You get one list: what sells, for how much, and what is junk.</div>
+        @if (Picker != null)
+        {
+            <button type="button" class="mt-3 h-12 px-5 rounded-xl bg-violet-700 text-white inline-flex items-center gap-2" @onclick="() => Picker.Start(Pile)"><Icon Svg="Lucide.ScanLine"/> Start with the first item</button>
+        }
+    </div>
+}
+else
+{
+    <RunnerBar Runner="Runner"/>
+    <div class="mb-3 rounded-xl border border-stone-700/60 bg-stone-800 p-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <span class="text-stone-300">@(Pile.All.Count == 1 ? "1 item" : $"{Pile.All.Count} items"), together about</span>
+            <span class="text-2xl"><Money Exalted="Pile.All.Sum(x => x.Worth ?? 0)" Rates="Rates" Class="text-white"/></span>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+            @if (Open.Count > 0 && !Runner.IsRunning)
+            {
+                <button type="button" class="grow h-12 px-4 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2" @onclick="() => SearchAsync(Open)"><Icon Svg="Lucide.Search"/> @(Open.Count == 1 ? "Price the one left" : $"Price the other {Open.Count}")</button>
+            }
+            @if (Picker != null)
+            {
+                <button type="button" class="grow h-12 px-4 rounded-xl bg-stone-950/60 inline-flex items-center justify-center gap-2" @onclick="() => Picker.Start(Pile)"><Icon Svg="Lucide.ScanLine"/> Add items</button>
+            }
+            <button type="button" class="h-12 px-4 rounded-xl bg-stone-950/60 inline-flex items-center justify-center gap-2 @(IsClearing ? "text-red-300" : "text-stone-300")" @onclick="Clear"><Icon Svg="Lucide.Trash"/> @(IsClearing ? "Really clear it?" : "Clear")</button>
+        </div>
+    </div>
+
+    @foreach (var (title, note, items) in Groups)
+    {
+        <div @key="title" class="mb-4">
+            <div class="mb-1.5 flex flex-wrap items-baseline gap-x-3"><span class="font-caps text-lg text-white">@title</span><span class="text-sm text-stone-400">@note</span></div>
+            <div class="space-y-1.5">
+                @foreach (var item in items)
+                {
+                    <div @key="item.Text" class="flex items-center rounded-xl border border-stone-700/60 bg-stone-800">
+                        <button type="button" class="grow min-w-0 flex items-center gap-3 p-2 text-left" @onclick="@(() => Navigation.NavigateTo($"/item/{item.Text.EncodeBase64Url()}"))">
+                            @if (Market.GetImage(item.Name) is { } picture)
+                            {
+                                <span class="shrink-0 size-11 flex items-center justify-center rounded-md border border-stone-600 bg-stone-950 p-1"><img src="@picture" alt="" loading="lazy" draggable="false" class="max-w-full max-h-full object-contain"/></span>
+                            }
+                            else
+                            {
+                                <ItemTile UniqueName="@(item.Rarity == "Unique" ? item.Name : null)" BaseType="@item.BaseType" Rarity="@item.Rarity" Fallback="Lucide.Package" Class="size-11"/>
+                            }
+                            <span class="grow min-w-0 leading-snug">
+                                <span class="block truncate @(item.Rarity switch { "Unique" => "text-orange-400", "Rare" => "text-yellow-200", "Magic" => "text-blue-300", _ => "text-stone-100" })">@(item.Count > 1 ? $"{item.Count} × " : "")@item.Name</span>
+                                <span class="block text-xs text-stone-400">@string.Join(" · ", new[] { item.BaseType == item.Name ? null : item.BaseType, item.Note }.Where(x => x != null))</span>
+                            </span>
+                            @if (item.Worth is { } worth)
+                            {
+                                <span class="shrink-0 text-right leading-tight"><Money Exalted="worth" Rates="Rates" Class="text-lg text-white"/>@if (item.UpTo is { } most) {<span class="block text-xs text-stone-400">up to @Rates.Describe(most * item.Count)</span>}</span>
+                            }
+                        </button>
+                        @if (item.State is SellState.Junk or SellState.Open && !Runner.IsRunning)
+                        {
+                            <button type="button" class="shrink-0 h-11 px-3 rounded-lg text-sm text-violet-300" @onclick="() => SearchAsync([item])">Price it</button>
+                        }
+                        <button type="button" class="shrink-0 w-11 h-11 flex items-center justify-center text-stone-400" aria-label="Take it off the list" @onclick="() => Pile.Remove(item)"><Icon Svg="Lucide.X"/></button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+
+@inject SellPile Pile
+@inject SellPricer Pricer
+@inject ShopRunner Runner
+@inject TouchMode TouchMode
+@inject ISettingsService Settings
+@inject IServiceProvider Services
+
+@code {
+
+    /// <summary>
+    /// Less than this in Exalted Orbs isn't worth the time it takes to sell a single item.
+    /// </summary>
+    private const decimal WorthOfTime = 1;
+
+    private string HowTo { get; set; } = "";
+
+    private bool IsClearing { get; set; }
+
+    private IItemPicker? Picker => Services.GetService<IItemPicker>();
+
+    private IReadOnlyList<SellItem> Open => Pile.All.Where(x => x.State == SellState.Open).ToList();
+
+    private IEnumerable<(string Title, string Note, IReadOnlyList<SellItem> Items)> Groups => new (string, string, IReadOnlyList<SellItem>)[]
+    {
+        ("Sell these", "the best first", Pile.All.Where(x => x.Worth >= WorthOfTime).OrderByDescending(x => x.Worth).ToList()),
+        ("Not priced yet", "good enough for a search", Open),
+        ("Cheap", "less than an Exalted Orb", Pile.All.Where(x => x.Worth < WorthOfTime).OrderByDescending(x => x.Worth).ToList()),
+        ("Probably junk", "nothing on them that buyers look for, that's a rough guess", Pile.All.Where(x => x.State == SellState.Junk).ToList()),
+        ("No price", "", Pile.All.Where(x => x.State == SellState.Unknown).ToList()),
+    }.Where(x => x.Item3.Count > 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Runner.Changed += Refresh;
+        HowTo = await TouchMode.IsOnAsync() ? "Tap your items in the stash one after the other. The orange button says you are done."
+            : $"Point at your items in the stash and press {await Settings.GetStringAsync(SettingKeys.KeyOpenPriceCheck)} on each. Press it on an empty spot when you are done.";
+        await base.OnInitializedAsync();
+    }
+
+    private Task SearchAsync(IReadOnlyList<SellItem> items) => Runner.RunAsync(items, x => x.Name, async (item, token) => Pile.Update(await Pricer.SearchAsync(item, token)));
+
+    private void Clear()
+    {
+        if (IsClearing) Pile.Clear();
+        IsClearing = !IsClearing;
+    }
+
+    public override void Dispose()
+    {
+        Runner.Dispose();
+        base.Dispose();
+    }
+
+}

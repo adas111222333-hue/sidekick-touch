@@ -49,13 +49,13 @@ public sealed record SlotUpgrade
     public UpgradeOffer? Best => Offers.Count > 0 ? Offers[0] : null;
 
     /// <summary>
-    /// How much better than the worn item an offer is, with the importance of the slot.
+    /// How much better than the worn item an offer is. Worked out for the character when that is possible, else by its stats and the importance of the slot.
     /// </summary>
     /// <param name="offer">The offer.</param>
-    public double GetGain(UpgradeOffer offer) => Math.Max(0, offer.Score - WornScore) * Weight;
+    public double GetGain(UpgradeOffer offer) => Math.Max(0, offer.Effect?.Worth ?? ((offer.Score - WornScore) * Weight));
 
     /// <summary>
     /// How much the best offer is worth its price, to compare the slots.
     /// </summary>
-    public double Value => Best is { } best ? UpgradeRanker.GetValue(GetGain(best), best.Price ?? 0) : double.MinValue;
+    public double Value => Best is { } best ? UpgradeRanker.GetValue(best, GetGain(best)) : double.MinValue;
 }

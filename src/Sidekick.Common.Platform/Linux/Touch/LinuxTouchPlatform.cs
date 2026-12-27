@@ -59,6 +59,9 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
     public bool HasVirtualInput => mouse != null && keyboard != null;
 
     /// <inheritdoc/>
+    public bool HasTouchscreen => Touchscreens.IsConnected();
+
+    /// <inheritdoc/>
     public bool IsTouchCopyActive => Volatile.Read(ref touchCopies) > 0 && HasVirtualInput;
 
     /// <inheritdoc/>

@@ -13,6 +13,7 @@ using Sidekick.Modules.Items.Shop.Offers;
 using Sidekick.Modules.Items.Shop.Prices;
 using Sidekick.Modules.Items.Shop.Round;
 using Sidekick.Modules.Items.Shop.Saved;
+using Sidekick.Modules.Items.Shop.Sell;
 using Sidekick.Modules.Items.Search;
 using Sidekick.Modules.Items.Toolbox;
 using Sidekick.Modules.Items.Trade;
@@ -36,6 +37,8 @@ public static class StartupExtensions
         services.TryAddSingleton<ShopBook>();
         services.TryAddSingleton<ShopPlace>();
         services.TryAddSingleton<TradePace>();
+        services.TryAddSingleton<SellPricer>();
+        services.TryAddSingleton<SellPile>();
         services.TryAddTransient<AffordableChoice>();
         services.TryAddSingleton<UpgradeRound>();
         services.TryAddTransient<ShoppingListBuilder>();

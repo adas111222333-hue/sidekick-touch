@@ -162,6 +162,12 @@ public sealed class ShopBook
         return true;
     }
 
+    /// <summary>
+    /// Changes the items the player may sell.
+    /// </summary>
+    /// <param name="change">Gets the new list from the last one.</param>
+    public void SetSelling(Func<IReadOnlyList<Sell.SellItem>, IReadOnlyList<Sell.SellItem>> change) => Update(x => x with { Selling = change(x.Selling) });
+
     private void Update(Func<ShopFile, ShopFile> change)
     {
         lock (gate)

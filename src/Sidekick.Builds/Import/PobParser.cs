@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using Sidekick.Builds.Campaign;
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Data;
+using Sidekick.Builds.Engine;
 using Sidekick.Builds.Guides;
 using Sidekick.Builds.Models;
 
@@ -14,30 +15,6 @@ namespace Sidekick.Builds.Import;
 /// </summary>
 internal sealed partial class PobParser(BuildGameData gameData, ICampaignData campaign, RewardMatcher rewards)
 {
-    private static readonly Dictionary<string, GearSlot> Slots = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Weapon 1"] = GearSlot.Weapon1,
-        ["Weapon 2"] = GearSlot.Offhand1,
-        ["Weapon 1 Swap"] = GearSlot.Weapon2,
-        ["Weapon 2 Swap"] = GearSlot.Offhand2,
-        ["Weapon 1 Set 3"] = GearSlot.Weapon3,
-        ["Weapon 2 Set 3"] = GearSlot.Offhand3,
-        ["Helmet"] = GearSlot.Helmet,
-        ["Body Armour"] = GearSlot.BodyArmour,
-        ["Gloves"] = GearSlot.Gloves,
-        ["Boots"] = GearSlot.Boots,
-        ["Amulet"] = GearSlot.Amulet,
-        ["Ring 1"] = GearSlot.Ring1,
-        ["Ring 2"] = GearSlot.Ring2,
-        ["Ring 3"] = GearSlot.Ring3,
-        ["Belt"] = GearSlot.Belt,
-        ["Flask 1"] = GearSlot.LifeFlask,
-        ["Flask 2"] = GearSlot.ManaFlask,
-        ["Charm 1"] = GearSlot.Charm1,
-        ["Charm 2"] = GearSlot.Charm2,
-        ["Charm 3"] = GearSlot.Charm3,
-    };
-
     /// <summary>True when the build is for the first Path of Exile.</summary>
     /// <param name="root">The root of the XML.</param>
     public static bool IsFirstGame(XElement root) => root.Name.LocalName != "PathOfBuilding2";
@@ -131,6 +108,7 @@ internal sealed partial class PobParser(BuildGameData gameData, ICampaignData ca
             Attributes = strength + dexterity + intelligence > 0 ? new AttributeValues(strength ?? 0, dexterity ?? 0, intelligence ?? 0) : null,
             Spirit = GetStat(build, "Spirit"),
             Rewards = ReadRewards(root),
+            Code = PobCode.Encode(root),
             Warnings = warnings,
         };
     }
@@ -306,7 +284,7 @@ internal sealed partial class PobParser(BuildGameData gameData, ICampaignData ca
     {
         foreach (var element in itemSet?.Elements("Slot") ?? [])
         {
-            if (Slots.TryGetValue(element.Attribute("name")?.Value ?? "", out var slot) && items.TryGetValue(element.Attribute("itemId")?.Value ?? "", out var item)) yield return (slot, item);
+            if (PlaceNames.Find(element.Attribute("name")?.Value ?? "") is { } slot && items.TryGetValue(element.Attribute("itemId")?.Value ?? "", out var item)) yield return (slot, item);
         }
     }
 

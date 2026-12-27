@@ -27,7 +27,8 @@ internal static class KWinScript
     /// <param name="name">The name of the script. One with the same name is replaced.</param>
     /// <param name="script">The script.</param>
     /// <param name="listening">How long the script stays to listen to what happens. Everything it does at once is done when this returns.</param>
-    public static async Task RunAsync(string name, string script, TimeSpan listening = default)
+    /// <param name="cancellationToken">Ends the listening early.</param>
+    public static async Task RunAsync(string name, string script, TimeSpan listening = default, CancellationToken cancellationToken = default)
     {
         var path = Path.Combine(Folder!, $"{name}-{Environment.ProcessId}.js");
         try
@@ -43,7 +44,7 @@ internal static class KWinScript
             }
 
             await CallAsync(bus, $"/Scripting/Script{id}", "org.kde.kwin.Script", "run");
-            await Task.Delay(listening);
+            await Task.Delay(listening, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await CallAsync(bus, "/Scripting", "org.kde.kwin.Scripting", "unloadScript", name);
         }
         finally

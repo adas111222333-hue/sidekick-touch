@@ -22,6 +22,7 @@ public static class StartupExtensions
         services.AddSidekickBuilds(SidekickPaths.GetDataFilePath("builds"));
         services.AddTransient<GuideFollower>();
         services.AddSingleton<BuildPlace>();
+        services.AddSingleton<GearCollector>();
         services.AddSingleton<OutsideBrowser>();
         services.AddSingleton<CharacterCodeWatcher>();
         services.AddSingleton<GuidePageWatcher>();

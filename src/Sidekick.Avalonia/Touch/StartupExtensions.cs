@@ -21,7 +21,7 @@ public static class StartupExtensions
         services.TryAddSingleton<TouchKeyboard>();
         services.TryAddSingleton<ITouchKeyboard>(serviceProvider => serviceProvider.GetRequiredService<TouchKeyboard>());
         services.TryAddSingleton<TouchController>();
-        services.TryAddSingleton<IGearScanner>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
+        services.TryAddSingleton<IItemPicker>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
         services.TryAddSingleton<IPlayerScreen>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
         services.TryAddSingleton<IGameTyper>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
         services.TryAddSingleton<BuildHud>();

@@ -1,5 +1,6 @@
 using Sidekick.Apis.Poe.Trade.Results;
 using Sidekick.Builds.Advice;
+using Sidekick.Builds.Engine;
 using Sidekick.Builds.Items;
 
 namespace Sidekick.Modules.Items.Upgrades;
@@ -24,4 +25,20 @@ public sealed record UpgradeOffer(TradeResult Result, string Text, CopiedItem? I
     /// The resistances of the character without the worn item, or null when they aren't known.
     /// </summary>
     public ResistanceSwap? Resistances { get; init; }
+
+    /// <summary>
+    /// What it does for the character in this slot, or null when that isn't worked out.
+    /// </summary>
+    public NumbersChange? Effect { get; init; }
+
+    /// <summary>
+    /// Whether it is worth wearing, or null when nothing is known. The worked out numbers count more than the stats, but they know nothing about things
+    /// like movement speed or rarity. So when they are about the same, good stats are enough.
+    /// </summary>
+    public bool? IsWorthIt => Effect == null ? IsBetter : Effect.Worth > 1 || (IsBetter == true && Effect.Worth > -AboutTheSame);
+
+    /// <summary>
+    /// A difference in percent that good stats can make up for.
+    /// </summary>
+    private const double AboutTheSame = 3;
 }

@@ -86,6 +86,14 @@ public sealed record CharacterState
     /// <summary>The page the character can be read from again, or null.</summary>
     public string? ProfileUrl { get; init; }
 
+    /// <summary>
+    /// The Path of Building code of the last import, or null when there was none. What changed since then is in the other properties.
+    /// </summary>
+    public string? Code { get; init; }
+
+    /// <summary>The skill whose damage counts, or null for the strongest one.</summary>
+    public string? MainSkill { get; init; }
+
     /// <summary>"Level 12 Duelist", for a label.</summary>
     [JsonIgnore]
     public string Summary => $"Level {Level} {Ascendancy ?? ClassName ?? "character"}";

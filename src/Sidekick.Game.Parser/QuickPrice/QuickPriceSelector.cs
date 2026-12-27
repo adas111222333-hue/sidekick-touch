@@ -85,6 +85,14 @@ public class QuickPriceSelector(DataProvider dataProvider, ICurrentGameLanguage 
         return new QuickPriceSelection(picks);
     }
 
+    /// <summary>
+    /// Says roughly how much buyers care about an item: the worth of its best stats together. The filters stay as they are.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="filters">All filters of the price page.</param>
+    /// <returns>0 for nothing at all, and about 1 for each stat that everybody wants.</returns>
+    public async Task<double> JudgeAsync(Item item, IReadOnlyList<TradeFilter> filters) => (await GetPicksAsync(item, filters.SelectMany(GetAll).ToList())).Where(x => x.Worth >= StatWorth.Lowest).Sum(x => x.Worth);
+
     private static IEnumerable<TradeFilter> GetAll(TradeFilter filter) => filter is ExpandableFilter group ? group.Filters.SelectMany(GetAll) : [filter];
 
     private async Task<List<QuickPricePick>> GetPicksAsync(Item item, List<TradeFilter> filters)

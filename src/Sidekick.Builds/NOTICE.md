@@ -6,7 +6,15 @@
 
 Gems, passives, items and areas in `Resources` are made from the data of [Path of Building for PoE 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). The addresses for shared builds (pobb.in and others) are the ones it uses too.
 
+The packaged app also holds its calculations, unchanged, in the folder `engine`. They work out the real damage and toughness numbers. Which version it is says [scripts/engine-version](../../scripts/engine-version), and its license with all notices is packaged next to it.
+
 > Copyright (c) 2016 David Gowor
+
+## LuaJIT
+
+Runs these calculations. It is built from [LuaJIT](https://github.com/LuaJIT/LuaJIT), its license is packaged as `engine/LUAJIT-LICENSE`.
+
+> Copyright (C) 2005-2026 Mike Pall
 
 ## RePoE for PoE 2
 
@@ -18,7 +26,7 @@ The passive tree in `Sidekick.Common.Ui/wwwroot/images/passive-tree` is made fro
 
 ## MIT license
 
-Both are under this license:
+All of them are under this license:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 >

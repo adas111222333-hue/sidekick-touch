@@ -72,7 +72,7 @@ if [[ "$(uname -m)" != "x86_64" ]]; then
     exit 1
 fi
 
-required_commands=(convert curl dpkg-query find grep install ldconfig patchelf perl)
+required_commands=(convert curl dpkg-query find gcc git grep install ldconfig make patchelf perl)
 for command_name in "${required_commands[@]}"; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         printf 'Missing build tool: %s. Use the scripts/appimage/Dockerfile builder image.\n' "$command_name" >&2
@@ -220,6 +220,9 @@ output_name="$(basename -- "$output_file")"
         APPIMAGE_EXTRACT_AND_RUN=1 \
         "$linuxdeploy" "${linuxdeploy_args[@]}"
 )
+
+# After linuxdeploy, which would treat its program like a part of the app.
+"$script_dir/build-engine.sh" "$appdir/usr/bin/engine"
 
 webkit_bundled_library="$(find "$appdir/usr" -type f -name 'libwebkit2gtk-4.1.so.0' -print -quit)"
 if [[ -z "$webkit_bundled_library" ]]; then

@@ -6,6 +6,7 @@ using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Common.Settings.Input;
 using Sidekick.Common.Ui.Views;
+using Sidekick.Modules.Builds;
 namespace Sidekick.Modules.Items.Keybinds;
 
 public class PriceCheckItemKeybindHandler
@@ -16,7 +17,9 @@ public class PriceCheckItemKeybindHandler
     ISettingsService settingsService,
     IScopedCacheProvider scopedCacheProvider,
     IInputProvider input,
-    ILogger<PriceCheckItemKeybindHandler> logger
+    ILogger<PriceCheckItemKeybindHandler> logger,
+    ITouchPlatform? touchPlatform = null,
+    IItemPicker? itemPicker = null
 ) : KeybindHandler(settingsService, SettingKeys.KeyOpenPriceCheck)
 {
     /// <summary>
@@ -67,6 +70,21 @@ public class PriceCheckItemKeybindHandler
         }
 
         var text = await clipboardProvider.Copy();
+        if (text == null && touchPlatform is { HasVirtualInput: true })
+        {
+            // The desktop can refuse the keys, like KDE without its Remote Control permission. Sidekick's own keyboard doesn't need that.
+            using (touchPlatform.BeginTouchCopy())
+            {
+                text = await clipboardProvider.Copy();
+            }
+        }
+
+        if (itemPicker is { IsCollecting: true })
+        {
+            await itemPicker.TakeAsync(text);
+            return;
+        }
+
         if (text == null)
         {
             // Copy failures on Linux usually come from the setup (like KDE's Remote Control permission), so the page explains them.

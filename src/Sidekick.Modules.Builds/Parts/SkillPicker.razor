@@ -1,0 +1,80 @@
+@inherits BuildComponent
+
+@* The skill whose damage counts, with the others to choose from. *@
+@if (Profile is { } profile)
+{
+    <div class="@Class">
+        <button type="button" class="min-h-11 inline-flex items-center gap-1.5 text-left text-sm text-stone-300" @onclick="() => IsOpen = !IsOpen">
+            @if (profile.Skill is { } skill)
+            {
+                <span>Damage of <span class="text-white">@skill.Name</span>: @GetText(profile.Numbers.Damage) per second</span>
+            }
+            else
+            {
+                <span>None of your skills does damage that can be worked out.</span>
+            }
+            <Icon Svg="@(IsOpen ? Lucide.ChevronUp : Lucide.ChevronDown)" Size="UiIconSize.Small"/>
+        </button>
+        @if (IsOpen)
+        {
+            <div class="mb-2 flex flex-wrap gap-1.5">
+                @foreach (var choice in profile.Skills.DistinctBy(x => x.Name))
+                {
+                    <button type="button" @key="choice.Name" disabled="@IsChoosing" class="h-11 rounded-lg px-3 text-sm disabled:opacity-60 @(choice.Name == profile.Skill?.Name ? "bg-violet-700 text-white" : "bg-stone-950/60 text-stone-200")" @onclick="() => ChooseAsync(choice.Name)">@choice.Name <span class="opacity-70">@GetText(choice.Damage)</span></button>
+                }
+            </div>
+            <div class="mb-1 text-xs text-stone-400">Worked out by Path of Building, with your gear, gems and passives. Real fights are different, so look at what gets better or worse and not at the number itself.</div>
+        }
+        @if (profile.IsOutdated)
+        {
+            <div class="text-xs text-amber-300">Your character is from an older version of the game, so this is only rough. Update it on the Builds page.</div>
+        }
+    </div>
+}
+
+@inject IDamageEngine Engine
+
+@code {
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// Called after another skill was chosen.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnChosen { get; set; }
+
+    private DamageProfile? Profile { get; set; }
+
+    private bool IsOpen { get; set; }
+
+    private bool IsChoosing { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    protected override void OnChanged() => _ = InvokeAsync(LoadAsync);
+
+    private Task LoadAsync() => RunAsync(async () =>
+    {
+        Profile = await Engine.GetProfileAsync();
+        StateHasChanged();
+    });
+
+    private async Task ChooseAsync(string name)
+    {
+        IsChoosing = true;
+        await RunAsync(async () => await Engine.ChooseSkillAsync(name));
+        IsChoosing = false;
+        IsOpen = false;
+        await LoadAsync();
+        await OnChosen.InvokeAsync();
+    }
+
+    private static string GetText(double damage) => damage >= 1_000_000 ? $"{damage / 1_000_000:0.0}M" : damage >= 10_000 ? $"{damage / 1000:0}k" : $"{damage:#,0}";
+
+}

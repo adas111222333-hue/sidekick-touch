@@ -1,0 +1,4 @@
+# What scripts/build-engine.sh packs. Path of Building needs a LuaJIT with compound assignments (+=), which only newer ones have.
+pob_version=0.28.0
+pob_commit=e149e23ace8f0af29a50b385d0703c28b3b74701
+luajit_commit=2460b3ff93a1c955de3d62cfc825de7d68dc272e

@@ -5,6 +5,7 @@ using Sidekick.Builds.Advice;
 using Sidekick.Builds.Campaign;
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Data;
+using Sidekick.Builds.Engine;
 using Sidekick.Builds.Games;
 using Sidekick.Builds.Import;
 using Sidekick.Builds.Items;
@@ -60,6 +61,8 @@ public static class StartupExtensions
         services.TryAddSingleton<IItemAdvisor, ItemAdvisor>();
         services.TryAddSingleton<IGamePlanner, GamePlanner>();
         services.TryAddSingleton<IBuildSession, BuildSession>();
+        services.TryAddSingleton(EngineFiles.Default);
+        services.TryAddSingleton<IDamageEngine, DamageEngine>();
         return services;
     }
 }
