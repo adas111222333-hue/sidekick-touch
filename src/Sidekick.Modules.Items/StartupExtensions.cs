@@ -5,6 +5,12 @@ using Sidekick.Common.Settings;
 using Sidekick.Modules.Items.Keybinds;
 using Sidekick.Modules.Items.QuickPrice;
 using Sidekick.Modules.Items.Recent;
+using Sidekick.Modules.Items.Shop;
+using Sidekick.Modules.Items.Shop.List;
+using Sidekick.Modules.Items.Shop.Offers;
+using Sidekick.Modules.Items.Shop.Prices;
+using Sidekick.Modules.Items.Shop.Round;
+using Sidekick.Modules.Items.Shop.Saved;
 using Sidekick.Modules.Items.Trade;
 using Sidekick.Modules.Items.Trade.Localization;
 using Sidekick.Modules.Items.Upgrades;
@@ -22,6 +28,20 @@ public static class StartupExtensions
         services.TryAddSingleton<RecentItems>();
         services.TryAddTransient<UpgradeFinder>();
         services.TryAddSingleton<UpgradeMemory>();
+        services.TryAddSingleton<MarketPrices>();
+        services.TryAddSingleton<ShopBook>();
+        services.TryAddSingleton<ShopPlace>();
+        services.TryAddSingleton<TradePace>();
+        services.TryAddTransient<AffordableChoice>();
+        services.TryAddSingleton<UpgradeRound>();
+        services.TryAddTransient<ShoppingListBuilder>();
+        services.TryAddTransient<ShoppingPrices>();
+        services.TryAddSingleton<StageAdviser>();
+        services.TryAddTransient<StageCosts>();
+        services.TryAddTransient<OfferFinder>();
+        services.TryAddTransient<OfferMemory>();
+        services.TryAddTransient<SavedChecker>();
+        services.TryAddTransient<ShopRunner>();
 
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
 

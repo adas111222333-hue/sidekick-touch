@@ -1,0 +1,249 @@
+@page "/shop/offers/{Text}"
+@using System.Globalization
+@using Sidekick.Apis.Poe.Trade.Clients
+@using Sidekick.Common.Ui.Api
+@using Sidekick.Game.Parser.Filters.Definitions
+@using Sidekick.Modules.Items.Shop.Round
+@using Sidekick.Modules.Items.Shop.Saved
+@using Sidekick.Modules.Items.Upgrades
+@inherits ShopComponent
+
+@* Everything on sale for something with a name: a unique, a jewel, a charm or a gem. *@
+<LayoutMenu>
+    <ChildContent>
+        <div class="p-3 text-stone-200">
+            <div class="flex items-center gap-3 mb-3">
+                <button type="button" class="size-11 shrink-0 rounded-xl bg-stone-800 flex items-center justify-center" aria-label="Back to the shop" @onclick="@(() => Navigation.NavigateTo("/shop"))"><Icon Svg="Lucide.ChevronLeft"/></button>
+                <div class="grow min-w-0">
+                    <div class="font-caps text-lg truncate leading-tight @(Search?.IsUnique() == true ? "text-orange-400" : "text-white")">@(Search?.Title ?? "Offers")</div>
+                    @if (Search?.Stats.Count > 0)
+                    {
+                        <div class="text-sm text-stone-400 truncate">@string.Join(", ", Search.Stats.Select(StatName.Get))</div>
+                    }
+                </div>
+                @if (Search != null)
+                {
+                    <button type="button" class="shrink-0 h-11 px-3 rounded-xl bg-stone-800 inline-flex items-center gap-2 @(IsSaved ? "text-amber-300" : "")" @onclick="SaveAsync"><Icon Svg="@(IsSaved ? Lucide.BookmarkCheck : Lucide.Bookmark)"/> @(IsSaved ? "Saved" : "Save search")</button>
+                    <button type="button" class="shrink-0 h-11 px-3 rounded-xl bg-stone-800 inline-flex items-center gap-2" @onclick="() => Browser.OpenAsync(Finder.GetUri(Search))"><Icon Svg="Lucide.ExternalLink"/> In my browser</button>
+                }
+            </div>
+
+            @if (Search == null)
+            {
+                <ShopNote Button="Back to the shop" Page="/shop">This search can't be read any more.</ShopNote>
+            }
+            else
+            {
+                @if (Entry != null)
+                {
+                    <div class="mb-3"><MarketCard Entry="Entry" Rates="Rates"/></div>
+                }
+                @if (Search.IsExchange() && !WantsOffers)
+                {
+                    <ShopNote>Buy this at the Currency Exchange in the game. That is faster and mostly cheaper than from a single seller.</ShopNote>
+                    <button type="button" class="mt-2 w-full h-12 rounded-xl bg-stone-800 text-stone-200" @onclick="ShowOffersAsync">Look on the trade site all the same</button>
+                }
+                else
+                {
+                    <div class="flex flex-wrap items-center gap-2 mb-3">
+                        <div class="segments">
+                            @foreach (var (status, label) in Sellers)
+                            {
+                                <button type="button" @key="status" class="@(status == Search.Status ? "is-on" : "")" @onclick="() => ChangeAsync(Search with { Status = status })">@label</button>
+                            }
+                        </div>
+                        @if (!Search.IsExchange())
+                        {
+                            <div class="segments">
+                                @foreach (var (value, label) in Corruption)
+                                {
+                                    <button type="button" @key="label" class="@(value == Search.IsCorrupted ? "is-on" : "")" @onclick="() => ChangeAsync(Search with { IsCorrupted = value })">@label</button>
+                                }
+                            </div>
+                        }
+                        @if (Search.MaxPrice is { } most)
+                        {
+                            <button type="button" class="h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="() => ChangeAsync(Search with { MaxPrice = null })">Up to @Rates.Describe(most) <Icon Svg="Lucide.X"/></button>
+                        }
+                        @if (Search.Stats.Count > 1)
+                        {
+                            <div class="segments">
+                                <button type="button" class="@(!SortsByStats ? "is-on" : "")" @onclick="() => SortsByStats = false">Cheapest</button>
+                                <button type="button" class="@(SortsByStats ? "is-on" : "")" @onclick="() => SortsByStats = true">Most stats</button>
+                            </div>
+                        }
+                    </div>
+
+                    @if (IsSearching)
+                    {
+                        @if (IsWaiting)
+                        {
+                            <div class="mb-2 text-sm text-violet-200">The trade site only allows a few searches in 5 minutes. I go on by myself.</div>
+                        }
+                        <div class="grid grid-cols-2 gap-3"><div class="skeleton h-64"></div><div class="skeleton h-64"></div></div>
+                    }
+                    else if (Result is { Problem: { } problem })
+                    {
+                        <div class="page-in rounded-xl border border-amber-700 bg-amber-950 p-3 text-amber-100">@problem <button type="button" class="mt-2 block h-11 px-4 rounded-lg bg-stone-900" @onclick="SearchAsync">Try again</button></div>
+                    }
+                    else if (Result is { } result)
+                    {
+                        <div class="mb-2 text-sm text-stone-400">@(result.Total == 0 ? "Nobody sells one right now. Try all sellers, or save the search and check it later." : $"{result.Total} on sale")</div>
+                        <div class="page-in grid grid-cols-2 gap-3">
+                            @foreach (var offer in Offers)
+                            {
+                                <OfferCard @key="offer.Result.Id" Offer="offer" BuyUri="Finder.GetBuyUri(offer, Search.Status)" Advice="Advice" CanPriceCheck="!Search.IsExchange()" Purpose="@Search.Title"
+                                           Points="@(Search.Stats.Count > 0 && !Search.IsUnique() ? $"{Math.Round(offer.Score * Search.Stats.Count / 100):0} of {Search.Stats.Count}" : null)" PointsText="wanted stats"/>
+                            }
+                        </div>
+                        @if (result.QueryId != null && result.Loaded < result.ListingIds.Count)
+                        {
+                            <button type="button" class="mt-3 w-full h-12 rounded-xl bg-stone-800 disabled:opacity-50" disabled="@IsLoadingMore" @onclick="LoadMoreAsync">@(IsLoadingMore ? "Loading..." : "Show more")</button>
+                        }
+                    }
+                }
+            }
+        </div>
+    </ChildContent>
+    <BottomContent>
+        <div class="px-3 py-1 border-t border-stone-700 flex items-center justify-end text-xs text-stone-400"><ApiStatusAndLimits ApiClientName="@TradeApiHandler.ClientName"/></div>
+    </BottomContent>
+</LayoutMenu>
+
+@inject OfferFinder Finder
+@inject SavedChecker Checker
+@inject TradePace Pace
+@inject OfferMemory Memory
+@inject Sidekick.Modules.Builds.Characters.OutsideBrowser Browser
+
+@code {
+
+    /// <summary>
+    /// One or two searches, and the items of the last one.
+    /// </summary>
+    private const int UsualRequests = 3;
+
+    private static readonly (string Status, string Label)[] Sellers = [(PlayerStatusFilterFactory.Securable, "Instant buyout"), (PlayerStatusFilterFactory.Available, "All who are there"), (PlayerStatusFilterFactory.Any, "Everybody")];
+
+    private static readonly (bool? Value, string Label)[] Corruption = [(null, "All"), (false, "Not corrupted"), (true, "Corrupted")];
+
+    /// <summary>
+    /// The search as text, see <see cref="OfferSearch.GetPage"/>.
+    /// </summary>
+    [Parameter]
+    public required string Text { get; set; }
+
+    private OfferSearch? Search { get; set; }
+
+    private string? shown;
+
+    private MarketEntry? Entry { get; set; }
+
+    private UpgradeResult? Result { get; set; }
+
+    private bool IsSearching { get; set; }
+
+    private bool IsWaiting { get; set; }
+
+    private bool IsLoadingMore { get; set; }
+
+    /// <summary>
+    /// Whether the player wants single sellers for something the Currency Exchange sells.
+    /// </summary>
+    private bool WantsOffers { get; set; }
+
+    private bool SortsByStats { get; set; }
+
+    private IEnumerable<UpgradeOffer> Offers => SortsByStats ? (Result?.Offers ?? []).OrderByDescending(x => x.Score).ThenBy(x => x.Price ?? double.MaxValue) : Result?.Offers ?? [];
+
+    private bool IsSaved => Search != null && Book.IsSaved(SavedChecker.GetId(Search));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (shown == Text) return;
+
+        shown = Text;
+        Search = OfferSearch.Read(Text);
+        Entry = null;
+        Result = null;
+        if (Search == null) return;
+
+        await LoadAsync(async () =>
+        {
+            var name = Search.Name ?? Search.Type;
+            if (name != null && Market.Knows(name)) Entry = (await Market.FindAsync([name], Closed)).GetValueOrDefault(name);
+        });
+        if (!Search.IsExchange() || WantsOffers) await SearchAsync();
+    }
+
+    private Task ShowOffersAsync()
+    {
+        WantsOffers = true;
+        return SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (Search is not { } search) return;
+
+        Result = Memory.Find(search);
+        if (Result != null) return;
+
+        IsSearching = true;
+        StateHasChanged();
+        await LoadAsync(async () =>
+        {
+            await Pace.WaitAsync(UsualRequests, ShowWaiting, Closed);
+            IsWaiting = false;
+            var result = await Finder.FindAsync(search, Closed);
+
+            // Another one was chosen while this one was on its way.
+            if (search != Search) return;
+
+            Result = result;
+            Memory.Keep(search, result);
+        });
+        if (search == Search) IsSearching = false;
+    }
+
+    private void ShowWaiting()
+    {
+        if (IsWaiting) return;
+
+        IsWaiting = true;
+        Refresh();
+    }
+
+    private async Task LoadMoreAsync()
+    {
+        if (Search is not { } search || Result is not { } result) return;
+
+        IsLoadingMore = true;
+        await LoadAsync(async () =>
+        {
+            var more = await Finder.GetMoreAsync(search, result, Closed);
+            if (search != Search) return;
+
+            Result = more;
+            Memory.Keep(search, more);
+        });
+        IsLoadingMore = false;
+    }
+
+    /// <summary>
+    /// Shows another search on the same page. The address changes too, so the way back and saving lead to what is shown.
+    /// </summary>
+    private Task ChangeAsync(OfferSearch search)
+    {
+        if (search == Search) return Task.CompletedTask;
+
+        Navigation.NavigateTo(search.GetPage(), replace: true);
+        return Task.CompletedTask;
+    }
+
+    private Task SaveAsync() => LoadAsync(async () =>
+    {
+        if (Search != null) await Checker.ToggleAsync(Search, Result?.Offers.OrderBy(x => x.Price ?? double.MaxValue).FirstOrDefault());
+    });
+
+}

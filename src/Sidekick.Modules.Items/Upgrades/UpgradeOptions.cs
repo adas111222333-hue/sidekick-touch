@@ -8,6 +8,31 @@ namespace Sidekick.Modules.Items.Upgrades;
 public sealed class UpgradeOptions
 {
     /// <summary>
+    /// The choice for any rare item, for slots where the guide only knows a unique.
+    /// </summary>
+    public const string Rare = "rare";
+
+    /// <summary>
+    /// Which item of the guide is looked for by its title, or <see cref="Rare"/>. Null for the first one that fits the level.
+    /// </summary>
+    public string? Choice { get; set; }
+
+    /// <summary>
+    /// Whether corrupted items count: null for both, or only with or without.
+    /// </summary>
+    public bool? IsCorrupted { get; set; }
+
+    /// <summary>
+    /// The lowest item level, or null for any. Better stats can be crafted on a higher one.
+    /// </summary>
+    public int? MinimumItemLevel { get; set; }
+
+    /// <summary>
+    /// The least sockets for runes, or null for any.
+    /// </summary>
+    public int? MinimumSockets { get; set; }
+
+    /// <summary>
     /// What comes first.
     /// </summary>
     public UpgradeSort Sort { get; set; }

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Sidekick.Apis.Poe.Trade;
@@ -18,10 +19,8 @@ using Sidekick.Game.Enums;
 using Sidekick.Game.ItemClasses;
 using Sidekick.Game.Parser;
 using Sidekick.Game.Parser.Filters.Definitions;
-using Sidekick.Game.Parser.Stats;
 using Sidekick.Game.Parser.Trade.Requests;
 using Sidekick.Game.Parser.Trade.Requests.Filters;
-using Sidekick.Game.Stats;
 
 namespace Sidekick.Modules.Items.Upgrades;
 
@@ -36,6 +35,7 @@ namespace Sidekick.Modules.Items.Upgrades;
 /// <param name="tradeService">The trade site.</param>
 /// <param name="authenticationService">Knows whether the player signed in there.</param>
 /// <param name="settingsService">The settings.</param>
+/// <param name="memory">Keeps what was found.</param>
 /// <param name="logger">The logger.</param>
 public sealed partial class UpgradeFinder
 (
@@ -47,6 +47,7 @@ public sealed partial class UpgradeFinder
     IItemTradeService tradeService,
     IAuthenticationService authenticationService,
     ISettingsService settingsService,
+    UpgradeMemory memory,
     ILogger<UpgradeFinder> logger
 )
 {
@@ -153,6 +154,9 @@ public sealed partial class UpgradeFinder
         ["Boots"] = ItemClass.Boots,
         ["Quivers"] = ItemClass.Quiver,
         ["Shields"] = ItemClass.Shield,
+        ["Tower Shields"] = ItemClass.Shield,
+        ["Crest Shields"] = ItemClass.Shield,
+        ["Targes"] = ItemClass.Shield,
         ["Bucklers"] = ItemClass.Buckler,
         ["Foci"] = ItemClass.Focus,
         ["Bows"] = ItemClass.Bow,
@@ -172,6 +176,17 @@ public sealed partial class UpgradeFinder
         ["Two Hand Axes"] = ItemClass.TwoHandAxe,
         ["Two Hand Maces"] = ItemClass.TwoHandMace,
         ["Two Hand Swords"] = ItemClass.TwoHandSword,
+        ["Traps"] = ItemClass.Trap,
+    };
+
+    /// <summary>
+    /// The trade site knows more kinds of shields than the app, and only one of them has the armour a build is made for.
+    /// </summary>
+    private static readonly Dictionary<string, string> ShieldCategories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Tower Shields"] = "armour.towershield",
+        ["Crest Shields"] = "armour.crestshield",
+        ["Targes"] = "armour.targe",
     };
 
     /// <summary>
@@ -198,25 +213,71 @@ public sealed partial class UpgradeFinder
     public static bool CanFind(GearSlot slot) => !slot.IsFlaskOrCharm();
 
     /// <summary>
-    /// Looks for upgrades.
+    /// Looks for upgrades, or gets what the same search found a moment ago.
     /// </summary>
     /// <param name="slot">The slot.</param>
     /// <param name="budget">The highest price in Exalted Orbs, or null for any.</param>
     /// <param name="options">What the player chose.</param>
-    public async Task<UpgradeResult> FindAsync(GearSlot slot, int? budget, UpgradeOptions options)
+    /// <param name="advice">The advice for another stage of the guide, or null for the one of the character.</param>
+    /// <param name="cancellationToken">Cancels the search.</param>
+    public async Task<UpgradeResult> FindAsync(GearSlot slot, int? budget, UpgradeOptions options, BuildAdvice? advice = null, CancellationToken cancellationToken = default)
+    {
+        advice ??= session.Advice;
+        var search = GetKey(slot, budget, options, advice);
+        if (memory.Find(search) is { } known)
+        {
+            return known;
+        }
+
+        var result = await SearchAsync(slot, budget, options, advice, cancellationToken);
+        memory.Keep(search, result);
+        return result;
+    }
+
+    /// <summary>
+    /// Whether the result of a search is still there, so that asking for it doesn't need the trade site.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="budget">The highest price in Exalted Orbs, or null for any.</param>
+    /// <param name="options">What the player chose.</param>
+    /// <param name="advice">The advice for another stage of the guide, or null for the one of the character.</param>
+    public bool IsKnown(GearSlot slot, int? budget, UpgradeOptions options, BuildAdvice? advice = null) => memory.Find(GetKey(slot, budget, options, advice ?? session.Advice)) != null;
+
+    /// <summary>
+    /// Everything a search depends on. The order of the offers needs no other search.
+    /// </summary>
+    private string GetKey(GearSlot slot, int? budget, UpgradeOptions options, BuildAdvice? advice) => JsonSerializer.Serialize(new
+    {
+        slot,
+        budget,
+        options.Status,
+        options.IsWearableNow,
+        options.Choice,
+        options.IsCorrupted,
+        options.MinimumItemLevel,
+        options.MinimumSockets,
+        Stats = GetStats(slot, options, advice),
+        Guide = advice?.Guide.Id,
+        Stage = advice?.Stage.Id,
+        advice?.Character.Level,
+        Worn = advice?.Gear.Slots.FirstOrDefault(x => x.Slot == slot)?.Equipped?.Text,
+        Resistances = advice == null ? null : ResistanceSwap.Create(advice, slot),
+    });
+
+    private async Task<UpgradeResult> SearchAsync(GearSlot slot, int? budget, UpgradeOptions options, BuildAdvice? advice, CancellationToken cancellationToken)
     {
         if (await settingsService.GetGameAsync() != GameType.Poe2)
         {
             return Fail("This works for Path of Exile 2. Choose a PoE 2 league in the settings.");
         }
 
-        if (session.Advice is not { } advice)
+        if (advice == null)
         {
             return Fail("Follow a build first, then I know what to look for.");
         }
 
         var worn = advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot)?.Equipped;
-        var wanted = GetWanted(advice, slot);
+        var wanted = GetWanted(advice, slot, options);
         var itemClass = GetItemClass(wanted) ?? worn?.ItemClass ?? GetUsualClass(slot);
         if (itemClass == null || !ItemClasses.TryGetValue(itemClass, out var type))
         {
@@ -225,13 +286,14 @@ public sealed partial class UpgradeFinder
 
         try
         {
-            var query = CreateQuery(type, options.IsWearableNow ? advice.Character.Level : null, budget, options.Status);
+            var category = ShieldCategories.GetValueOrDefault(itemClass) ?? type.FindAttribute<ItemClassTradeId>(x => x.Game == GameType.Poe2)?.Id;
+            var query = CreateQuery(category, options.IsWearableNow ? advice.Character.Level : null, budget, options);
             if (wanted?.UniqueName is { } unique)
             {
-                return await FindUniqueAsync(query, unique, wanted.BaseType, itemClass, slot);
+                return await FindUniqueAsync(query, unique, wanted.BaseType, itemClass, slot, advice, cancellationToken);
             }
 
-            var stats = GetStats(wanted, slot, options).Where(x => x.Wish != UpgradeWish.Skip).ToList();
+            var stats = GetStats(wanted, slot, options, advice).Where(x => x.Wish != UpgradeWish.Skip).ToList();
             if (stats.Count == 0)
             {
                 return Fail("Choose at least one stat to look for, under Customize.");
@@ -240,10 +302,10 @@ public sealed partial class UpgradeFinder
             AddWeights(query, stats);
             var bestUri = tradeService.GetSearchUri(query, GameType.Poe2, BestFirst);
             var isSignedIn = await authenticationService.GetCurrentState() == AuthenticationState.Authenticated;
-            var best = isSignedIn ? await FindBestAsync(query) : null;
-            var cheapest = await FindCheapestAsync(query, stats);
-            var results = await GetOffersAsync(best, cheapest);
-            var offers = await RateAsync(results, stats, itemClass, slot, worn, options);
+            var best = isSignedIn ? await FindBestAsync(query, cancellationToken) : null;
+            var cheapest = await FindCheapestAsync(query, stats, cancellationToken);
+            var results = await GetOffersAsync(best, cheapest, cancellationToken);
+            var offers = await RateAsync(results, stats, itemClass, slot, worn, options, advice);
             return new UpgradeResult
             {
                 Offers = offers.Offers,
@@ -254,6 +316,10 @@ public sealed partial class UpgradeFinder
                 LookedFor = stats.Select(x => x.Name).ToList(),
                 BestUri = isSignedIn ? null : bestUri,
             };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (SidekickException e)
         {
@@ -270,6 +336,32 @@ public sealed partial class UpgradeFinder
     {
         Problem = problem,
     };
+
+    /// <summary>
+    /// What the guide has for a slot, to choose from. Empty when there is nothing to choose.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="advice">The advice for another stage of the guide, or null for the one of the character.</param>
+    /// <returns>The titles with whether they are uniques. A rare item is always one of them when the guide wants a unique.</returns>
+    public IReadOnlyList<(string Id, string Label, bool IsUnique)> GetChoices(GearSlot slot, BuildAdvice? advice = null)
+    {
+        if ((advice ?? session.Advice)?.Stage.GetGear(slot).ToList() is not { Count: > 0 } wanted) return [];
+
+        var choices = wanted.DistinctBy(x => x.GetTitle()).Select(x => (x.GetTitle(), x.GetTitle(), x.UniqueName != null)).ToList();
+        if (wanted.All(x => x.UniqueName != null)) choices.Add((UpgradeOptions.Rare, "A rare instead", false));
+        return choices.Count > 1 ? choices : [];
+    }
+
+    private StageItem? GetWanted(BuildAdvice advice, GearSlot slot, UpgradeOptions options)
+    {
+        var first = GetWanted(advice, slot);
+        if (options.Choice == null) return first;
+
+        // The guide says nothing about a rare one here, so it is only about the kind of item.
+        if (options.Choice == UpgradeOptions.Rare) return first?.UniqueName == null ? first : new StageItem { Slot = slot, ItemClass = GetItemClass(first) };
+
+        return advice.Stage.GetGear(slot).FirstOrDefault(x => x.GetTitle() == options.Choice) ?? first;
+    }
 
     private static StageItem? GetWanted(BuildAdvice advice, GearSlot slot)
     {
@@ -298,16 +390,37 @@ public sealed partial class UpgradeFinder
         _ => null,
     };
 
-    private static Query CreateQuery(ItemClass type, int? level, int? budget, string status)
+    private static Query CreateQuery(string? category, int? level, int? budget, UpgradeOptions options)
     {
         var query = new Query();
-        query.Status.Option = status;
-        if (type.FindAttribute<ItemClassTradeId>(x => x.Game == GameType.Poe2)?.Id is { } category)
+        query.Status.Option = options.Status;
+        if (category != null)
         {
             query.Filters.GetOrCreateTypeFilters().Filters.Category = new SearchFilterOption(category);
         }
 
         query.Filters.GetOrCreateTypeFilters().Filters.Rarity = new SearchFilterOption("nonunique");
+        if (options.MinimumItemLevel is { } itemLevel)
+        {
+            query.Filters.GetOrCreateTypeFilters().Filters.ItemLevel = new StatFilterValue
+            {
+                Min = itemLevel,
+            };
+        }
+
+        if (options.MinimumSockets is { } sockets)
+        {
+            query.Filters.GetOrCreateEquipmentFilters().Filters.RuneSockets = new StatFilterValue
+            {
+                Min = sockets,
+            };
+        }
+
+        if (options.IsCorrupted is { } isCorrupted)
+        {
+            query.Filters.GetOrCreateMiscFilters().Filters.Corrupted = new SearchFilterOption(isCorrupted ? "true" : "false");
+        }
+
         if (level != null)
         {
             query.Filters.GetOrCreateRequirementsFilters().Filters.Level = new StatFilterValue
@@ -327,16 +440,16 @@ public sealed partial class UpgradeFinder
         return query;
     }
 
-    private async Task<UpgradeResult> FindUniqueAsync(Query query, string name, string? baseType, string itemClass, GearSlot slot)
+    private async Task<UpgradeResult> FindUniqueAsync(Query query, string name, string? baseType, string itemClass, GearSlot slot, BuildAdvice advice, CancellationToken cancellationToken)
     {
         query.Name = name;
         query.Type = baseType ?? gameData.FindUnique(name)?.BaseType;
         query.Filters.GetOrCreateTypeFilters().Filters.Rarity = new SearchFilterOption("unique");
-        var result = await tradeService.Search(query, GameType.Poe2);
+        var result = await tradeService.Search(query, GameType.Poe2, cancellationToken: cancellationToken);
         var rates = await GetRatesAsync();
         return new UpgradeResult
         {
-            Offers = (await GetOffersAsync(null, result)).Select(x => CreateOffer(x, itemClass, slot, rates)).ToList(),
+            Offers = (await GetOffersAsync(null, result, cancellationToken)).Select(x => CreateOffer(x, itemClass, slot, rates, advice)).ToList(),
             Total = result.Total,
             QueryId = result.Id,
             LookedFor = [name],
@@ -383,11 +496,11 @@ public sealed partial class UpgradeFinder
     /// Runs a search with weights.
     /// </summary>
     /// <returns>The result, or null when the trade site doesn't do that for this player.</returns>
-    private async Task<TradeSearchResult?> FindBestAsync(Query query)
+    private async Task<TradeSearchResult?> FindBestAsync(Query query, CancellationToken cancellationToken)
     {
         try
         {
-            return await tradeService.Search(query, GameType.Poe2, BestFirst);
+            return await tradeService.Search(query, GameType.Poe2, BestFirst, cancellationToken);
         }
         catch (SidekickException e)
         {
@@ -400,7 +513,7 @@ public sealed partial class UpgradeFinder
     /// <summary>
     /// Looks for items with as many of the stats as possible, and as much of them as there are items for.
     /// </summary>
-    private async Task<TradeSearchResult> FindCheapestAsync(Query query, List<WantedTradeStat> stats)
+    private async Task<TradeSearchResult> FindCheapestAsync(Query query, List<WantedTradeStat> stats, CancellationToken cancellationToken)
     {
         var nice = stats.Where(x => x.Wish == UpgradeWish.Nice).ToList();
         if (nice.Count == 0)
@@ -453,14 +566,14 @@ public sealed partial class UpgradeFinder
                 });
             }
 
-            return tradeService.Search(query, GameType.Poe2);
+            return tradeService.Search(query, GameType.Poe2, cancellationToken: cancellationToken);
         }
     }
 
     /// <summary>
     /// Gets the items of the searches: the cheapest ones, and some from all prices up to the budget, because the cheapest are rarely the best for the money.
     /// </summary>
-    private async Task<List<TradeResult>> GetOffersAsync(TradeSearchResult? best, TradeSearchResult cheapest)
+    private async Task<List<TradeResult>> GetOffersAsync(TradeSearchResult? best, TradeSearchResult cheapest, CancellationToken cancellationToken)
     {
         var ids = cheapest.Result ?? [];
         var cheap = ids.Take(CheapOffers).ToList();
@@ -478,23 +591,23 @@ public sealed partial class UpgradeFinder
             var results = new List<TradeResult>();
             foreach (var page in wanted.Chunk(PageSize))
             {
-                results.AddRange(await tradeService.GetResults(GameType.Poe2, search.Id!, [.. page]));
+                results.AddRange(await tradeService.GetResults(GameType.Poe2, search.Id!, [.. page], cancellationToken));
             }
 
             return results;
         }
     }
 
-    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn, UpgradeOptions options)
+    private async Task<(IReadOnlyList<UpgradeOffer> Offers, double? WornScore)> RateAsync(List<TradeResult> results, List<WantedTradeStat> stats, string itemClass, GearSlot slot, CopiedItem? worn, UpgradeOptions options, BuildAdvice advice)
     {
         var rates = await GetRatesAsync();
-        var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates)).ToList();
+        var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates, advice)).ToList();
         var wanted = stats.ToDictionary(x => new WantedStat { Text = x.Text });
 
         // What good damage is depends on the kind of weapon and the level, so the best one here says it.
         var damage = slot.IsWeapon() ? offers.Max(x => x.Item?.Numbers.DamagePerSecond) ?? 0 : 0;
         var possible = stats.Sum(x => x.Weight) + (damage > 0 ? DamageWeight : 0);
-        var swap = session.Advice is { } advice ? ResistanceSwap.Create(advice, slot) : null;
+        var swap = ResistanceSwap.Create(advice, slot);
         var resistances = swap == null ? [] : GetResistances(swap.Missing).Where(x => !options.IsSkipped(x.Name)).ToList();
         if (swap != null)
         {
@@ -551,7 +664,7 @@ public sealed partial class UpgradeFinder
 
     private static bool IsLevel(string text) => text.Contains("to Level of", StringComparison.OrdinalIgnoreCase);
 
-    private static string GetPlain(string text) => NumberExpression().Replace(text, "#").Replace("+", string.Empty).Trim().ToLowerInvariant();
+    private static string GetPlain(string text) => TradeStatIds.OpenNumbers(text).Replace("+", string.Empty).Trim().ToLowerInvariant();
 
     /// <summary>
     /// Searches all stats of the trade site.
@@ -569,7 +682,7 @@ public sealed partial class UpgradeFinder
 
         double? minimum = number.Success && double.TryParse(number.Groups[1].Value, CultureInfo.InvariantCulture, out var value) ? value : null;
         var found = statParser.SearchInvariant(words)
-            .Where(x => x.Text.Contains('#') && !x.Text.Contains('\n') && GetExplicitIds([x]).Count > 0)
+            .Where(x => x.Text.Contains('#') && !x.Text.Contains('\n') && TradeStatIds.GetExplicit([x]).Count > 0)
             .Select(x => x.Text)
             .Distinct(StringComparer.OrdinalIgnoreCase)
 
@@ -607,12 +720,12 @@ public sealed partial class UpgradeFinder
         }
     }
 
-    private UpgradeOffer CreateOffer(TradeResult result, string itemClass, GearSlot slot, IReadOnlyDictionary<string, decimal> rates)
+    private UpgradeOffer CreateOffer(TradeResult result, string itemClass, GearSlot slot, IReadOnlyDictionary<string, decimal> rates, BuildAdvice advice)
     {
         var text = TradeItemText.Create(result.Item, itemClass);
-        var verdict = session.Evaluate(text);
+        var verdict = items.Evaluate(text, advice.Guide, advice.Character, advice.Stage);
         var price = result.Listing.Price is { Currency: { } currency, Amount: var amount } && rates.TryGetValue(currency, out var rate) ? (double)(amount * rate) : (double?)null;
-        return new UpgradeOffer(result, text, verdict?.Item, verdict?.Slots.FirstOrDefault(x => x.Slot == slot), price, verdict?.Best?.Score ?? 0);
+        return new UpgradeOffer(result, text, verdict.Item, verdict.Slots.FirstOrDefault(x => x.Slot == slot), price, verdict.Best?.Score ?? 0);
     }
 
     /// <summary>
@@ -620,40 +733,26 @@ public sealed partial class UpgradeFinder
     /// </summary>
     /// <param name="offer">The item.</param>
     /// <param name="status">Which sellers count.</param>
-    public Uri? GetBuyUri(UpgradeOffer offer, string status)
-    {
-        if (offer.Result.Listing.Account.Name is not { } seller)
-        {
-            return null;
-        }
-
-        var query = new Query
-        {
-            Type = offer.Result.Item.BaseType ?? offer.Result.Item.TypeLine,
-            Name = offer.Item?.IsUnique == true ? offer.Item.Name : null,
-        };
-        query.Status.Option = status;
-        query.Filters.GetOrCreateTradeFilters().Filters.Account = new TextFilterValue(seller);
-        return tradeService.GetSearchUri(query, GameType.Poe2);
-    }
+    public Uri? GetBuyUri(UpgradeOffer offer, string status) => SellerQuery.Create(offer.Result, offer.Item?.IsUnique == true, status) is { } query ? tradeService.GetSearchUri(query, GameType.Poe2) : null;
 
     /// <summary>
     /// The stats that can be looked for in a slot: first those of the guide, then others that are good to have.
     /// </summary>
     /// <param name="slot">The slot.</param>
     /// <param name="options">What the player chose.</param>
-    public IReadOnlyList<WantedTradeStat> GetStats(GearSlot slot, UpgradeOptions options) => session.Advice is { } advice && GetWanted(advice, slot) is var wanted && wanted?.UniqueName == null
-        ? GetStats(wanted, slot, options)
+    /// <param name="advice">The advice for another stage of the guide, or null for the one of the character.</param>
+    public IReadOnlyList<WantedTradeStat> GetStats(GearSlot slot, UpgradeOptions options, BuildAdvice? advice = null) => (advice ?? session.Advice) is { } current && GetWanted(current, slot, options) is var wanted && wanted?.UniqueName == null
+        ? GetStats(wanted, slot, options, current)
         : [];
 
-    private List<WantedTradeStat> GetStats(StageItem? wanted, GearSlot slot, UpgradeOptions options)
+    private List<WantedTradeStat> GetStats(StageItem? wanted, GearSlot slot, UpgradeOptions options, BuildAdvice advice)
     {
         var fromGuide = wanted?.Stats.Count > 0
             ? wanted.Stats
             : slot.IsWeapon()
                 ? []
                 : (slot == GearSlot.Boots ? UsualStats.Prepend("#% increased Movement Speed") : UsualStats).Select(x => new WantedStat { Text = x }).ToList();
-        var missing = session.Advice is { } advice ? ResistanceSwap.Create(advice, slot)?.Missing : null;
+        var missing = ResistanceSwap.Create(advice, slot)?.Missing;
         var result = new List<WantedTradeStat>();
         foreach (var stat in fromGuide)
         {
@@ -698,7 +797,7 @@ public sealed partial class UpgradeFinder
 
         void Add(string text, double importance, bool isFromGuide)
         {
-            if (GetTradeIds(text) is not { Count: > 0 } ids || result.Any(x => x.TradeIds.Intersect(ids).Any()))
+            if (TradeStatIds.Find(statParser, text) is not { Count: > 0 } ids || result.Any(x => x.TradeIds.Intersect(ids).Any()))
             {
                 return;
             }
@@ -714,27 +813,8 @@ public sealed partial class UpgradeFinder
             }
 
             var minimum = options.Minimums.TryGetValue(text, out var least) ? least : usual <= FewLevels ? usual : Math.Max(1, Math.Floor(usual * UsualShare));
-            result.Add(new WantedTradeStat(text, StatName.Get(NumberExpression().Replace(text, "#")), ids, usual, weight, wish, minimum, isFromGuide));
+            result.Add(new WantedTradeStat(text, StatName.Get(TradeStatIds.OpenNumbers(text)), ids, usual, weight, wish, minimum, isFromGuide));
         }
-    }
-
-    /// <summary>
-    /// Finds the ids of a stat a guide wants. Guides leave its numbers open, but only a stat with numbers is recognized.
-    /// </summary>
-    private List<string> GetTradeIds(string text)
-    {
-        const string AnyNumber = "10";
-        var ids = GetExplicitIds(statParser.ParseInvariant(StatCategory.Explicit, NumberExpression().Replace(text, AnyNumber))?.Definitions ?? []);
-        return ids.Count > 0 ? ids : GetExplicitIds(statParser.FindInvariant(NumberExpression().Replace(text, "#")));
-    }
-
-    private static List<string> GetExplicitIds(IEnumerable<StatDefinition> definitions)
-    {
-        return definitions
-            .SelectMany(x => x.TradeIds ?? [])
-            .Where(x => x.GetStatCategory() == StatCategory.Explicit && !x.Contains('#'))
-            .Distinct()
-            .ToList();
     }
 
     [GeneratedRegex(@"^\s*\+?\s*(\d+(?:\.\d+)?)\s*%?")]
@@ -742,7 +822,4 @@ public sealed partial class UpgradeFinder
 
     [GeneratedRegex(@"^\+?[^a-z]*to (?:all )?(Fire|Cold|Lightning|Chaos|Elemental) Resistances?$", RegexOptions.IgnoreCase)]
     private static partial Regex ResistanceExpression();
-
-    [GeneratedRegex(@"#|\([\d.]+\s*[-–]\s*[\d.]+\)|\d+(\.\d+)?")]
-    private static partial Regex NumberExpression();
 }

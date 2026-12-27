@@ -1,0 +1,132 @@
+@using Sidekick.Builds.Items
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Parts
+
+@* One thing on the shopping list. *@
+<div class="flex items-stretch rounded-xl border border-stone-700/60 overflow-hidden @(IsOwned ? "bg-stone-950/40" : "bg-stone-800")">
+    <button type="button" class="grow min-w-0 flex items-center gap-3 p-2 text-left" @onclick="OnOpen">
+        @if (Picture != null && Picture != Broken)
+        {
+            <span class="shrink-0 size-12 flex items-center justify-center rounded-md border border-stone-600 bg-stone-950 p-1"><img src="@Picture" alt="" draggable="false" class="max-w-full max-h-full object-contain" @onerror="@(() => Broken = Picture)"/></span>
+        }
+        else
+        {
+            <ItemTile UniqueName="@(Item.IsUnique ? Item.Name : null)" BaseType="@Item.BaseType" Rarity="@(Item.Kind is ShoppingKind.Gear or ShoppingKind.Jewel ? "Rare" : "Magic")" Fallback="GetIcon()" Class="size-12"/>
+        }
+        <span class="grow min-w-0 leading-snug">
+            <span class="block truncate text-xs text-stone-400">@Item.Place@(Item.FromLevel is { } level ? $" · from level {level}" : "")@(Item.Alternatives.Count > 0 ? $" · or {string.Join(", ", Item.Alternatives)}" : "")</span>
+            <span class="block truncate @(IsOwned ? "text-stone-400" : GetColor())">@(Item.Count > 1 ? $"{Item.Count} × " : "")@Item.Name</span>
+            @if (!IsOwned && Item.Stats.Count > 0)
+            {
+                <span class="block truncate text-xs text-sky-200">@string.Join(", ", Item.Stats.Take(5).Select(StatName.Get))</span>
+            }
+            @if (Item.Worn != null && !IsOwned)
+            {
+                <span class="block truncate text-xs text-stone-400">You wear @Item.Worn@(Item.WornScore is { } score ? $", {score}% of what the build wants" : "")</span>
+            }
+        </span>
+    </button>
+    <div class="shrink-0 flex flex-col items-end justify-center px-1 text-right leading-tight">
+        @if (Price != null)
+        {
+            <Money Exalted="Price * Item.Count" Rates="Rates" Prefix="@(IsFound ? "~" : null)" Class="@(IsAffordable ? "text-lg text-emerald-300" : "text-lg text-white")"/>
+            <span class="text-xs text-stone-400">@Hint</span>
+        }
+        else if (IsOwned)
+        {
+        }
+        else if (OnPrice.HasDelegate)
+        {
+            <button type="button" class="h-11 px-3 rounded-lg bg-stone-950/60 text-sm text-violet-200 disabled:opacity-40" disabled="@IsBusy" @onclick="OnPrice">Get price</button>
+        }
+        else
+        {
+            <span class="text-sm text-stone-500">no price</span>
+        }
+    </div>
+    <button type="button" class="shrink-0 w-13 flex items-center justify-center @(IsOwned ? "text-emerald-400" : "text-stone-500")" aria-label="@(IsOwned ? "I don't have it" : "I have it")" @onclick="OnTick">
+        <Icon Svg="@(IsOwned ? Lucide.CircleCheck : Lucide.Circle)" Class="size-7!"/>
+    </button>
+</div>
+
+@code {
+
+    [Parameter]
+    public required ShoppingItem Item { get; set; }
+
+    /// <summary>
+    /// The price of one in Exalted Orbs, or null.
+    /// </summary>
+    [Parameter]
+    public decimal? Price { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+    /// <summary>
+    /// Where the price is from, or what to think of it.
+    /// </summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>
+    /// Whether the price is from a search, and only that of one item.
+    /// </summary>
+    [Parameter]
+    public bool IsFound { get; set; }
+
+    /// <summary>
+    /// Whether the player has it.
+    /// </summary>
+    [Parameter]
+    public bool IsOwned { get; set; }
+
+    /// <summary>
+    /// Whether the money of the player is enough.
+    /// </summary>
+    [Parameter]
+    public bool IsAffordable { get; set; }
+
+    /// <summary>
+    /// Whether another search is running.
+    /// </summary>
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>
+    /// The address of its picture, for what isn't an item to wear.
+    /// </summary>
+    [Parameter]
+    public string? Picture { get; set; }
+
+    [Parameter]
+    public EventCallback OnOpen { get; set; }
+
+    /// <summary>
+    /// Looks for a price. Not set when no search can find one.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnPrice { get; set; }
+
+    [Parameter]
+    public EventCallback OnTick { get; set; }
+
+    private string? Broken { get; set; }
+
+    private string GetColor() => Item.Kind switch
+    {
+        _ when Item.IsUnique => "text-orange-400",
+        ShoppingKind.Lineage or ShoppingKind.Uncut => "text-cyan-200",
+        ShoppingKind.Rune or ShoppingKind.Emotion => "text-indigo-200",
+        ShoppingKind.Flask => "text-blue-300",
+        _ => "text-yellow-200",
+    };
+
+    private SvgIcon GetIcon() => Item.Slot is { } slot ? BuildStyles.GetSlotIcon(slot) : Item.Kind switch
+    {
+        ShoppingKind.Jewel => Lucide.Diamond,
+        ShoppingKind.Lineage or ShoppingKind.Uncut => Lucide.Gem,
+        _ => Lucide.Sparkles,
+    };
+
+}

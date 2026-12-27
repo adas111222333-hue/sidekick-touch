@@ -1,0 +1,56 @@
+@using System.Globalization
+
+@* What poe.ninja knows about something, in all three currencies. *@
+<div class="rounded-xl bg-stone-950/60 p-3">
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+        @if (Entry.Price is { } price)
+        {
+            @foreach (var currency in Currencies)
+            {
+                if (Rates.Convert(price, ShopRates.Exalted, currency) is { } amount)
+                {
+                    <Money @key="currency" Amount="amount" Currency="@currency" Class="text-xl text-white"/>
+                }
+            }
+        }
+        else
+        {
+            <span class="text-stone-300">poe.ninja has no price for it right now.</span>
+        }
+        <span class="grow"></span>
+        @if (Entry.Change is { } change)
+        {
+            <span class="flex items-center gap-2"><Trend Days="Entry.Days" Change="change" Class="w-28 h-9"/><span class="@(change >= 0 ? "text-emerald-300" : "text-rose-300")">@change.ToString("+0;-0;0", CultureInfo.InvariantCulture)% <span class="text-xs text-stone-400">in 7 days</span></span></span>
+        }
+    </div>
+    <div class="mt-1.5 text-sm text-stone-400">
+        @if (Entry.Listed is { } listed)
+        {
+            <span class="@(Entry.IsUncertain ? "text-amber-300" : "")">@listed on sale@(Entry.IsUncertain ? ", so take the price as a guess. " : ". ")</span>
+        }
+        @if (Entry.Traded is { } traded)
+        {
+            <span>About @ShopRates.Format(traded) traded lately at the Currency Exchange of the game. </span>
+        }
+        @if (Entry is { MainCurrency: { } main, MainRate: { } rate })
+        {
+            <span>@(rate >= 1 ? $"Most pay in {ShopRates.GetShortName(main)} and get {ShopRates.Format(rate)} for one." : $"Most pay in {ShopRates.GetShortName(main)}, {ShopRates.Format(1 / rate)} for one.") </span>
+        }
+        @if (Entry.Price != null)
+        {
+            <span>Updated @AgeText.Get(Entry.UpdatedAt).</span>
+        }
+    </div>
+</div>
+
+@code {
+
+    private static readonly string[] Currencies = [ShopRates.Divine, ShopRates.Chaos, ShopRates.Exalted];
+
+    [Parameter]
+    public required MarketEntry Entry { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+}

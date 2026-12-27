@@ -1,0 +1,29 @@
+@using Sidekick.Game.Parser
+
+@* The picture of a currency, or its short name when the picture isn't there. *@
+@if (Image != null && Image != Broken)
+{
+    <img src="@Image" alt="" draggable="false" class="size-8 object-contain" @onerror="@(() => Broken = Image)"/>
+}
+else
+{
+    <span class="text-sm">@ShopRates.GetShortName(Id)</span>
+}
+
+@inject ItemDefinitionParser Definitions
+
+@code {
+
+    /// <summary>
+    /// Its id on the trade site.
+    /// </summary>
+    [Parameter]
+    public required string Id { get; set; }
+
+    private string? Image { get; set; }
+
+    private string? Broken { get; set; }
+
+    protected override void OnParametersSet() => Image = Definitions.GetInvariant(Id)?.Image;
+
+}

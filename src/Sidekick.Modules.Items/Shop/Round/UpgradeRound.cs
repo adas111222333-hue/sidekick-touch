@@ -1,0 +1,154 @@
+using System.Globalization;
+using Sidekick.Builds.Advice;
+using Sidekick.Builds.Models;
+using Sidekick.Common.Extensions;
+using Sidekick.Common.Settings;
+using Sidekick.Modules.Items.Upgrades;
+
+namespace Sidekick.Modules.Items.Shop.Round;
+
+/// <summary>
+/// Goes through the gear slots to find where money helps the most. It keeps what it found, so a look at an offer or the game loses nothing.
+/// </summary>
+/// <param name="finder">Looks for upgrades in a slot.</param>
+/// <param name="affordable">Finds something else for uniques that cost too much.</param>
+/// <param name="settings">Has what the player chose for each slot.</param>
+public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, ISettingsService settings)
+{
+    /// <summary>
+    /// A slot with more than this is fine for now.
+    /// </summary>
+    private const int GoodEnough = 90;
+
+    private readonly Lock gate = new();
+
+    private Dictionary<GearSlot, SlotUpgrade> found = [];
+
+    private string? subject;
+
+    /// <summary>
+    /// Gets what was found, the best use of money first.
+    /// </summary>
+    public IReadOnlyList<SlotUpgrade> Results
+    {
+        get
+        {
+            lock (gate)
+            {
+                return found.Values.OrderByDescending(x => x.Value).ToList();
+            }
+        }
+    }
+
+    /// <summary>
+    /// When the last slot was looked at, or null.
+    /// </summary>
+    public DateTimeOffset? At { get; private set; }
+
+    /// <summary>
+    /// The slots worth looking at, those that are furthest behind first.
+    /// </summary>
+    /// <param name="advice">The character and its build.</param>
+    public static IReadOnlyList<GearSlot> GetSlots(BuildAdvice advice) => advice.Gear.FurthestBehind
+        .Concat(advice.Gear.Slots.Where(x => x.Wanted.Count > 0 && x.Score is null or < GoodEnough).Select(x => x.Slot))
+        .Where(UpgradeFinder.CanFind)
+
+        // The character has no third set or ring when the guide doesn't use it, and then there is nothing to buy for it.
+        .Where(x => x is not (GearSlot.Weapon3 or GearSlot.Offhand3 or GearSlot.Ring3) || advice.Stage.GetGear(x).Any())
+        .Distinct()
+        .ToList();
+
+    /// <summary>
+    /// Forgets what was found for another character, stage, gear or amount of money.
+    /// </summary>
+    /// <param name="advice">The character and its build.</param>
+    /// <param name="budget">The money in Exalted Orbs.</param>
+    public void Prepare(BuildAdvice advice, int? budget)
+    {
+        var next = string.Create(CultureInfo.InvariantCulture, $"{advice.Character.Id}|{advice.Guide.Id}|{advice.Stage.Id}|{budget}|{string.Join('|', advice.Character.Equipment.OrderBy(x => x.Key).Select(x => x.Value)).GetDeterministicHashCode()}");
+        lock (gate)
+        {
+            if (subject == next) return;
+
+            subject = next;
+            found = [];
+            At = null;
+        }
+    }
+
+    /// <summary>
+    /// Whether a slot was looked at already.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    public bool IsDone(GearSlot slot)
+    {
+        lock (gate)
+        {
+            return found.ContainsKey(slot);
+        }
+    }
+
+    /// <summary>
+    /// Looks at one slot.
+    /// </summary>
+    /// <param name="advice">The character and its build.</param>
+    /// <param name="slot">The slot.</param>
+    /// <param name="budget">The money in Exalted Orbs, or null for any price.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    public async Task FindAsync(BuildAdvice advice, GearSlot slot, int? budget, CancellationToken cancellationToken)
+    {
+        var start = subject;
+        var options = (await settings.GetObjectAsync<Dictionary<string, UpgradeOptions>>(TouchSettingKeys.UpgradeOptions))?.GetValueOrDefault(slot.ToString()) ?? new UpgradeOptions();
+        var (choice, tooExpensive) = await affordable.GetAsync(slot, options, advice, budget, cancellationToken);
+        options.Choice ??= choice;
+        var result = await finder.FindAsync(slot, budget, options, advice, cancellationToken);
+        var worn = advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot);
+        var upgrade = Create(slot, worn, result, GetWeight(slot, advice)) with { TooExpensive = tooExpensive };
+        lock (gate)
+        {
+            // The player can have changed the money or put something on while this was on its way.
+            if (cancellationToken.IsCancellationRequested || subject != start) return;
+
+            found[slot] = upgrade;
+            At = DateTimeOffset.Now;
+        }
+    }
+
+    /// <summary>
+    /// Takes what a search found for a slot, without what is no upgrade.
+    /// </summary>
+    private static SlotUpgrade Create(GearSlot slot, GearSlotAdvice? worn, UpgradeResult result, double weight)
+    {
+        // Uniques are rated by the guide and not by their stats, and so is what is worn then.
+        var isUnique = result.WornScore == null && result.Offers.Any(x => x.Item?.IsUnique == true);
+        var better = result.Offers.Where(x => x.IsBetter != false && x.Price != null).ToList();
+        return new SlotUpgrade
+        {
+            Slot = slot,
+            Worn = worn?.Equipped?.Name,
+            WornScore = result.WornScore ?? (isUnique ? worn?.Score ?? 0 : 0),
+            Weight = weight,
+            Offers = result.IsWornDamageUnknown ? [] : UpgradeRanker.Sort(better, UpgradeSort.Value),
+            Problem = result switch
+            {
+                { Problem: { } problem } => problem,
+                { IsWornDamageUnknown: true } => "I don't know how much damage your weapon does. Price check it once in the game and tap \"I wear this\".",
+                { Offers.Count: 0 } => "Nothing on sale for this money.",
+                _ when better.Count == 0 => "Yours is better than what this money buys.",
+                _ => null,
+            },
+        };
+    }
+
+    /// <summary>
+    /// The author's order counts most. Without one the weapon comes first, it is the damage of most builds. The Gear page sorts the same way.
+    /// </summary>
+    private static double GetWeight(GearSlot slot, BuildAdvice advice)
+    {
+        var priority = advice.Stage.GearPriority.ToList();
+        var place = priority.IndexOf(slot);
+        if (place >= 0) return 1.5 - (0.5 * place / priority.Count);
+
+        return slot == GearSlot.Weapon1 ? 1.4 : slot == GearSlot.Weapon2 ? 1.1 : 1;
+    }
+}

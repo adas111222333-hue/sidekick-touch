@@ -1,0 +1,75 @@
+@page "/shop"
+@page "/shop/{Tab}"
+@using Sidekick.Apis.Poe.Trade.Clients
+@using Sidekick.Common.Ui.Api
+@inherits ShopComponent
+
+<LayoutMenu>
+    <ChildContent>
+        <div class="text-stone-200">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-5">
+                @foreach (var (id, label, icon) in Tabs)
+                {
+                    <button type="button" @key="id" @onclick="() => Open(id)" class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-base @(id == Current ? "is-on" : "")">
+                        <Icon Svg="icon"/>
+                        <span>@label</span>
+                    </button>
+                }
+            </div></div>
+            <div class="@(BuildRescue.IsSimple ? "" : "page-in") px-3 pb-3" @key="Current">
+                @if (!IsSupported)
+                {
+                    <ShopNote Button="Choose a league" Page="/settings">The shop is made for Path of Exile 2. Choose a PoE 2 league in the settings.</ShopNote>
+                }
+                else
+                {
+                    @switch (Current)
+                    {
+                        case "upgrade":
+                            <UpgradeTab/> break;
+                        case "prices":
+                            <PricesTab/> break;
+                        case "currency":
+                            <CurrencyTab/> break;
+                        case "saved":
+                            <SavedTab/> break;
+                        default:
+                            <ListTab/> break;
+                    }
+                }
+            </div>
+            <Sidekick.Modules.Builds.Parts.UndoBar/>
+        </div>
+    </ChildContent>
+    <BottomContent>
+        <div class="px-3 py-1 border-t border-stone-700 flex items-center gap-3 text-xs text-stone-400">
+            <span class="grow">@(Rates.IsKnown ? $"Prices from poe.ninja, {AgeText.Get(Rates.UpdatedAt)}. They are estimates." : "No prices from poe.ninja right now.")</span>
+            <ApiStatusAndLimits ApiClientName="@TradeApiHandler.ClientName"/>
+        </div>
+    </BottomContent>
+</LayoutMenu>
+
+@code {
+
+    private static readonly (string Id, string Label, SvgIcon Icon)[] Tabs =
+    [
+        ("list", "My build", Lucide.ListChecks),
+        ("upgrade", "Upgrade", Lucide.CircleArrowUp),
+        ("prices", "Prices", Lucide.Search),
+        ("currency", "Currency", Lucide.ArrowLeftRight),
+        ("saved", "Saved", Lucide.Bookmark),
+    ];
+
+    [Parameter]
+    public string? Tab { get; set; }
+
+    private string Current => Tabs.Any(x => x.Id == Tab) ? Tab! : Place.Tab;
+
+    protected override void OnParametersSet()
+    {
+        Place.Tab = Current;
+    }
+
+    private void Open(string tab) => Navigation.NavigateTo($"/shop/{tab}");
+
+}

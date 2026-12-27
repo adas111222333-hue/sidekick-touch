@@ -1,0 +1,139 @@
+@using System.Globalization
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Items
+@using Sidekick.Builds.Models
+@using Sidekick.Common.Extensions
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Shop.Saved
+@using Sidekick.Modules.Items.Upgrades
+
+@* An item on sale with everything needed to decide. *@
+<div class="flex flex-col rounded-xl p-3 border @(Title != null ? "border-emerald-500 bg-linear-to-b from-emerald-950 to-stone-900" : "border-stone-700/60 bg-stone-800")">
+    @if (Title != null)
+    {
+        <div class="-mt-1 mb-1.5 text-sm font-medium text-emerald-300">@Title</div>
+    }
+    <div class="flex gap-3">
+        <ItemTile UniqueName="@(Offer.Item?.IsUnique == true ? Offer.Item.Name : null)" BaseType="@(Offer.Result.Item.BaseType ?? Offer.Result.Item.TypeLine)" Rarity="Rare" Fallback="Fallback" Class="w-16 h-18"/>
+        <div class="grow min-w-0">
+            <div class="truncate text-lg leading-tight @(Offer.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(Offer.Item?.Name ?? Offer.Result.Item.Name)</div>
+            <div class="truncate text-sm text-stone-400">@Offer.Result.Item.BaseType</div>
+            @if (Offer.Item is { } item && GetNeeds(item) is { Text.Length: > 0 } needs)
+            {
+                <div class="text-sm @(needs.IsMissing ? "text-orange-300" : "text-stone-300")">Needs @needs.Text</div>
+            }
+        </div>
+        @if (Points != null)
+        {
+            <div class="shrink-0 text-right leading-tight">
+                <div class="text-2xl text-white">@Points</div>
+                <div class="text-xs @(Offer.IsBetter switch { true => "text-emerald-300", false => "text-orange-300", _ => "text-stone-400" })">@PointsText</div>
+            </div>
+        }
+    </div>
+    <div class="flex items-stretch gap-2 my-2.5">
+        @if (BuyUri is { } buy)
+        {
+            <button type="button" class="grow min-w-0 h-12 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2" @onclick="() => Browser.OpenAsync(buy)"><Icon Svg="Lucide.ShoppingCart"/> Buy @if (Offer.Result.Listing.Price is { } price) {<span class="[&_*]:text-white!"><PriceDisplay Value="price.Amount" Currency="@price.Currency" Small="true"/></span>}</button>
+        }
+        @if (CanPriceCheck)
+        {
+            <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-950/60 text-sm text-stone-300" @onclick="@(() => Navigation.NavigateTo($"/item/{Offer.Text.EncodeBase64Url()}"))">Price check</button>
+        }
+        <button type="button" class="shrink-0 size-12 rounded-xl bg-stone-950/60 flex items-center justify-center @(IsSaved ? "text-amber-300" : "text-stone-300")" aria-label="@(IsSaved ? "Forget this offer" : "Save this offer")" @onclick="SaveAsync"><Icon Svg="@(IsSaved ? Lucide.BookmarkCheck : Lucide.Bookmark)"/></button>
+    </div>
+    @if (Offer.Result.Listing.Indexed is var time && time > DateTimeOffset.UnixEpoch)
+    {
+        <div class="-mt-1 mb-1.5 text-xs text-stone-400">Put on sale @AgeText.Get(time)</div>
+    }
+    @ChildContent
+    @if (Offer.Item is { } details)
+    {
+        <div class="mt-1"><ItemDetails Item="details" ShowsRequirements="false"/></div>
+    }
+</div>
+
+@inject Sidekick.Modules.Builds.Characters.OutsideBrowser Browser
+@inject NavigationManager Navigation
+@inject SavedChecker Checker
+@inject ShopBook Book
+@inject ILogger<OfferCard> Logger
+
+@code {
+
+    [Parameter]
+    public required UpgradeOffer Offer { get; set; }
+
+    /// <summary>
+    /// Why it is the best one, or null for all others.
+    /// </summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// How good it is, or null to show nothing.
+    /// </summary>
+    [Parameter]
+    public string? Points { get; set; }
+
+    [Parameter]
+    public string? PointsText { get; set; }
+
+    [Parameter]
+    public SvgIcon? Fallback { get; set; }
+
+    /// <summary>
+    /// The page to buy it, or null when the seller isn't known.
+    /// </summary>
+    [Parameter]
+    public Uri? BuyUri { get; set; }
+
+    /// <summary>
+    /// Whether the price page can say more about it. It only knows items as the game copies them, which works for gear.
+    /// </summary>
+    [Parameter]
+    public bool CanPriceCheck { get; set; } = true;
+
+    /// <summary>
+    /// What it is for, like the gear slot, to find it again in the saved offers.
+    /// </summary>
+    [Parameter]
+    public string? Purpose { get; set; }
+
+    /// <summary>
+    /// The character, to say what it needs for the item.
+    /// </summary>
+    [Parameter]
+    public BuildAdvice? Advice { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool IsSaved => Book.IsSaved(SavedChecker.GetId(Offer));
+
+    private async Task SaveAsync()
+    {
+        try
+        {
+            await Checker.ToggleAsync(Offer, Purpose);
+        }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "[Shop] The offer could not be saved.");
+        }
+    }
+
+    /// <summary>
+    /// The level and the attributes an item needs, and whether the character lacks something of that.
+    /// </summary>
+    private (string Text, bool IsMissing) GetNeeds(CopiedItem item)
+    {
+        var parts = new List<string>();
+        if (item.RequiredLevel > 1) parts.Add($"level {item.RequiredLevel}");
+        if (!item.RequiredAttributes.IsZero) parts.Add(item.RequiredAttributes.ToString());
+        var isMissing = item.RequiredLevel > Advice?.Character.Level || Advice?.Character.Attributes is { } own && !own.MissingFor(item.RequiredAttributes).IsZero;
+        return (string.Join(", ", parts), isMissing);
+    }
+
+}

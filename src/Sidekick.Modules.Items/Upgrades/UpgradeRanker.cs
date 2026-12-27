@@ -30,5 +30,12 @@ internal static class UpgradeRanker
     /// <summary>
     /// The points, less what the price has to bring. Prices grow much faster than stats, so it is the number of digits that counts.
     /// </summary>
-    private static double GetValue(UpgradeOffer offer) => offer.Score - (PointsForTenfoldPrice * Math.Log10(Math.Max(SmallChange, offer.Price ?? 0)));
+    private static double GetValue(UpgradeOffer offer) => GetValue(offer.Score, offer.Price ?? 0);
+
+    /// <summary>
+    /// How much something is worth its price, to compare different slots.
+    /// </summary>
+    /// <param name="points">What it brings.</param>
+    /// <param name="price">The price in Exalted Orbs.</param>
+    public static double GetValue(double points, double price) => points - (PointsForTenfoldPrice * Math.Log10(Math.Max(SmallChange, price)));
 }
