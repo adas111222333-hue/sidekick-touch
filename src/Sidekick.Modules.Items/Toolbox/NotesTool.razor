@@ -1,0 +1,77 @@
+@using Sidekick.Common.Settings
+@implements IDisposable
+
+@* One page to write on, like what to buy next. It saves by itself. *@
+<div class="h-full flex flex-col px-3 pb-3 gap-2">
+    <textarea class="@UiClasses.FormInputClasses grow min-h-0 w-full resize-none p-3 text-lg"
+              placeholder="What to buy next, which boss drops what, ..."
+              value="@Text"
+              disabled="@(!IsLoaded)"
+              @oninput="OnInput"></textarea>
+    <div class="h-5 text-sm text-stone-400">@Status</div>
+</div>
+
+@inject ISettingsService SettingsService
+@inject ILogger<NotesTool> Logger
+
+@code {
+
+    /// <summary>
+    /// How long to wait after a key before saving, so that not every letter is written to the disk.
+    /// </summary>
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(700);
+
+    private string Text { get; set; } = "";
+
+    private string Status { get; set; } = "";
+
+    private bool IsLoaded { get; set; }
+
+    private bool isSaved = true;
+
+    private int version;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Text = await SettingsService.GetStringAsync(ToolSettingKeys.Notes) ?? "";
+        IsLoaded = true;
+        await base.OnInitializedAsync();
+    }
+
+    private async Task OnInput(ChangeEventArgs args)
+    {
+        Text = args.Value?.ToString() ?? "";
+        isSaved = false;
+        var current = ++version;
+        await Task.Delay(Pause);
+        if (current == version && !isSaved)
+        {
+            await SaveAsync();
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        isSaved = true;
+        try
+        {
+            await SettingsService.SetAsync(ToolSettingKeys.Notes, Text);
+            Status = "Saved";
+        }
+        catch (Exception e)
+        {
+            Logger.LogError(e, "[Tools] The notes could not be saved.");
+            Status = "This could not be saved. The logs have the details.";
+        }
+    }
+
+    public void Dispose()
+    {
+        version++;
+        if (!isSaved)
+        {
+            _ = SaveAsync();
+        }
+    }
+
+}

@@ -35,6 +35,10 @@ public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
 
     private volatile string[] registered = [];
 
+    private Func<IReadOnlyDictionary<int, string>>? latest;
+
+    private volatile bool isPaused;
+
     /// <summary>
     /// Gets the hotkeys KDE blocks right now.
     /// </summary>
@@ -87,7 +91,8 @@ public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
         await updating.WaitAsync();
         try
         {
-            var hotkeys = getHotkeys();
+            latest = getHotkeys;
+            var hotkeys = isPaused ? new Dictionary<int, string>() : getHotkeys();
             if (connection == null || (registered.Length == 0 && hotkeys.Count == 0))
             {
                 return;
@@ -116,6 +121,20 @@ public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
         finally
         {
             updating.Release();
+        }
+    }
+
+    /// <summary>
+    /// Gives all keys to the game, or takes the hotkeys back. While Sidekick types something for the player, a Ctrl+F of its own would otherwise come
+    /// back as a hotkey, and never reach the game.
+    /// </summary>
+    /// <param name="paused">Whether the hotkeys are off.</param>
+    public async Task PauseAsync(bool paused)
+    {
+        isPaused = paused;
+        if (latest is { } hotkeys)
+        {
+            await SetAsync(hotkeys);
         }
     }
 

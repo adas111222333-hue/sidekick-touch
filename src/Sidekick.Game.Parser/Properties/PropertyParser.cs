@@ -99,7 +99,7 @@ public class PropertyParser
 
             new SeparatorProperty(),
 
-            new ExpandableProperty(tradeFilterProvider.SocketCategory?.Title,
+            new ExpandableProperty(tradeFilterProvider.SocketCategory?.Title ?? gameTextProvider.Texts.ItemPropertySockets,
                                    new SocketCountProperty(game, gameTextProvider),
                                    new SocketLinkProperty(game, resources)),
 

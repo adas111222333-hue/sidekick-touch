@@ -10,6 +10,7 @@
 @using Sidekick.Modules.Items.Authentication
 @using Sidekick.Modules.Items.Components
 @using Sidekick.Modules.Items.Exchange
+@using Sidekick.Modules.Items.ItemInfo
 @using Sidekick.Modules.Items.Tools.Chromatic
 @using Sidekick.Modules.Items.Trade.Filters
 @using Sidekick.Modules.Items.Valuation
@@ -67,10 +68,12 @@
                             <AreaResult/> break;
                         case "trade":
                             <QuickPriceCard/>
+                            <ItemInfoCard/>
                             <TradeResult/> break;
                         case "exchange":
                             <ExchangeResult/> break;
                         case "valuation":
+                            <ItemInfoCard/>
                             <ValuationResult/> break;
                         case "chromatic":
                             <ChromaticCalculator/> break;

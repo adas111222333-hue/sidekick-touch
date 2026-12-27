@@ -22,6 +22,21 @@ public class TradeService
     public List<Apis.Poe.Trade.Results.TradeResult> TradeItems { get; private set; } = [];
 
     /// <summary>
+    /// Why the last search failed, or null.
+    /// </summary>
+    public string? SearchError { get; private set; }
+
+    /// <summary>
+    /// Shows why a search failed next to the item. An error page would take the item away from the player.
+    /// </summary>
+    /// <param name="message">What to tell the player.</param>
+    public void ShowSearchError(string message)
+    {
+        SearchError = message;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
     /// Changes with every item and search, so an answer that comes too late isn't shown for another item.
     /// </summary>
     private int version;
@@ -36,6 +51,7 @@ public class TradeService
     public void Clear()
     {
         ResultError = null;
+        SearchError = null;
         ItemTradeResult = null;
         TradeItems = [];
         Changed?.Invoke();
@@ -67,8 +83,12 @@ public class TradeService
         }
         finally
         {
-            // Without this, the button would stay disabled after an error.
-            if (search == version) IsLoading = false;
+            // Without this, the button would stay disabled after an error, and the page would say forever that it is loading.
+            if (search == version)
+            {
+                IsLoading = false;
+                if (ItemTradeResult == null) Changed?.Invoke();
+            }
         }
 
         await LoadMoreItems(item.Game);
@@ -103,11 +123,12 @@ public class TradeService
 
             TradeItems.AddRange(result);
         }
-        catch (SidekickException e)
+        catch (Exception e)
         {
             if (search != version) return;
 
-            ResultError = e.Message;
+            // Any other error would leave the list loading forever.
+            ResultError = e is SidekickException ? e.Message : "The rest of the items could not be loaded.";
         }
 
         IsLoading = false;

@@ -28,6 +28,9 @@ public class TouchButtonFace : Control
 
     private static readonly Geometry KeyboardIcon = Geometry.Parse("M4,5 H20 A2,2 0 0 1 22,7 V17 A2,2 0 0 1 20,19 H4 A2,2 0 0 1 2,17 V7 A2,2 0 0 1 4,5 Z M6,9 L6.01,9 M10,9 L10.01,9 M14,9 L14.01,9 M18,9 L18.01,9 M8,12.2 L8.01,12.2 M12,12.2 L12.01,12.2 M16,12.2 L16.01,12.2 M8,15.5 H16");
 
+    // A magnifying glass, since the search helper is what it opens the first time.
+    private static readonly Geometry ToolsIcon = Geometry.Parse("M4,10.5 A6.5,6.5 0 1 0 17,10.5 A6.5,6.5 0 1 0 4,10.5 Z M15.2,15.2 L20.5,20.5");
+
     // Two arrows, to the middle and to the corners.
     private static readonly Geometry MinimizeIcon = Geometry.Parse("M4,14 H10 V20 M20,10 H14 V4 M14,10 L21,3 M3,21 L10,14");
     private static readonly Geometry ReturnIcon = Geometry.Parse("M15,3 H21 V9 M9,21 H3 V15 M21,3 L14,10 M3,21 L10,14");
@@ -102,6 +105,7 @@ public class TouchButtonFace : Control
             TouchButtonState.Build => (KeyboardBrush, BuildIcon),
             TouchButtonState.KeyboardOpen => (ReadyBrush, KeyboardIcon),
             TouchButtonState.Minimize => (KeyboardBrush, MinimizeIcon),
+            TouchButtonState.Tools => (KeyboardBrush, ToolsIcon),
             TouchButtonState.Return => (ReadyBrush, ReturnIcon),
             _ => (ReadyBrush, TagIcon),
         };

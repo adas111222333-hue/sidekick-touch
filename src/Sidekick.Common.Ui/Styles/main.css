@@ -46,6 +46,17 @@
         cursor: pointer;
     }
 
+    /* The arrows inside a number field are too small for a finger, the keyboard has numbers. */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+        appearance: none;
+        margin: 0;
+    }
+
+    input[type='number'] {
+        appearance: textfield;
+    }
+
     * {
         scrollbar-color: oklch(37.4% 0.01 67.558) oklch(21.6% 0.006 56.043);
         scrollbar-width: thin;

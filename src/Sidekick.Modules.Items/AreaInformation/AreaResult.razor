@@ -1,11 +1,28 @@
 @using Sidekick.Game.Parser.Items
 @using Sidekick.Modules.Items.AreaInformation.Localization
+@using Sidekick.Common.Settings
+@using Sidekick.Game
+@using Sidekick.Game.ItemClasses
+@using Sidekick.Modules.Items.ItemInfo
 
-<Heading2 Class="mb-2">@Resources.Title</Heading2>
+@if (Item.Game == GameType.Poe2 && Item.ItemClass?.Type == ItemClass.Map)
+{
+    <WaystoneCheck/>
+}
+else if (Item.Game == GameType.Poe2)
+{
+    <ItemInfoCard IsAlwaysOpen="true"/>
+}
 
-<RegexSettings/>
-<div class="h-2"></div>
-<AreaCheck/>
+@* A regex is one more way to say what is bad. In the second game it is only here for players who have one already. *@
+@if (Item.Game == GameType.Poe1 || HasRegex)
+{
+    <Heading2 Class="mb-2">@Resources.Title</Heading2>
+
+    <RegexSettings/>
+    <div class="h-2"></div>
+    <AreaCheck/>
+}
 
 @* Currently unused after changes made in Path of Exile 3.28. The update removed maps being tied to specific areas
 @if (Item.Game == GameType.PathOfExile1)
@@ -16,10 +33,19 @@
 *@
 
 @inject IStringLocalizer<AreaResources> Resources
+@inject ISettingsService SettingsService
 
 @code {
 
     [CascadingParameter]
     public required Item Item { get; set; }
+
+    private bool HasRegex { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        HasRegex = !string.IsNullOrEmpty(await SettingsService.GetStringAsync(RegexSettings.SettingKey));
+        await base.OnInitializedAsync();
+    }
 
 }

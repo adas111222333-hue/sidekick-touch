@@ -1,0 +1,107 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Settings
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.RegexHotkeys.Settings
+@implements IDisposable
+
+@* The player's own searches first, then the ones that come with the app. *@
+@if (Memory.Saved.Count > 0)
+{
+    <section>
+        <div class="font-caps text-lg text-white mb-1.5">Yours</div>
+        <div class="space-y-1.5">
+            @foreach (var search in Memory.Saved)
+            {
+                <div @key="search.Name" class="flex items-center gap-1 rounded-lg bg-stone-800 p-1.5">
+                    @Row(search)
+                    <DeleteButton OnDelete="() => Memory.RemoveAsync(search)"/>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+<section>
+    <div class="font-caps text-lg text-white mb-1.5">Ready to use</div>
+    <div class="space-y-1.5">
+        @foreach (var search in SearchCatalog.ReadyMade)
+        {
+            <div @key="search.Name" class="flex items-center gap-1 rounded-lg bg-stone-800 p-1.5">@Row(search)</div>
+        }
+    </div>
+    <div class="mt-2 text-sm text-stone-400">Tap a name to change it to your taste. Your own version is saved next to it.</div>
+</section>
+
+@if (Hotkeys.Count > 0)
+{
+    <section>
+        <div class="font-caps text-lg text-white mb-1.5">From your regex hotkeys</div>
+        <div class="space-y-1.5">
+            @for (var index = 0; index < Hotkeys.Count; index++)
+            {
+                var hotkey = Hotkeys[index];
+                <div @key="index" class="flex items-center gap-1 rounded-lg bg-stone-800 p-1.5">
+                    <div class="grow min-w-0 px-2">
+                        <div class="truncate">@(string.IsNullOrWhiteSpace(hotkey.Description) ? "No name" : hotkey.Description)</div>
+                        <div class="truncate font-mono text-xs text-stone-400">@hotkey.Regex</div>
+                    </div>
+                    <button type="button" class="@UseClass" @onclick="() => UseAsync(hotkey.Regex!)">@UseLabel</button>
+                </div>
+            }
+        </div>
+    </section>
+}
+
+@inject SearchMemory Memory
+@inject IServiceProvider ServiceProvider
+@inject IClipboardProvider Clipboard
+@inject ISettingsService SettingsService
+
+@code {
+
+    private const string UseClass = "h-11 px-4 shrink-0 rounded-md bg-violet-700 text-white";
+
+    private RenderFragment Row(SavedSearch search) => @<text>
+        <button type="button" class="h-11 grow min-w-0 px-2 text-left" @onclick="() => OnOpen.InvokeAsync(search)">
+            <span class="block truncate">@search.Name</span>
+            <span class="block truncate font-mono text-xs text-stone-400">@GetText(search)</span>
+        </button>
+        <button type="button" class="@UseClass" @onclick="() => UseAsync(GetText(search))">@UseLabel</button>
+    </text>;
+
+    /// <summary>
+    /// Raised to change a search.
+    /// </summary>
+    [Parameter]
+    public EventCallback<SavedSearch> OnOpen { get; set; }
+
+    /// <summary>
+    /// Raised with the text to put into the game.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnUse { get; set; }
+
+    private List<RegexHotkey> Hotkeys { get; set; } = [];
+
+    private bool CanType { get; set; }
+
+    private string UseLabel => CanType ? "Search" : "Copy";
+
+    protected override async Task OnInitializedAsync()
+    {
+        CanType = ServiceProvider.GetService<IGameTyper>() != null;
+        Memory.Changed += OnMemoryChanged;
+        Hotkeys = [.. (await SettingsService.GetObjectAsync<List<RegexHotkey>>(SettingKeys.RegexHotkeys) ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Regex))];
+        await base.OnInitializedAsync();
+    }
+
+    private static string GetText(SavedSearch search) => SearchTextBuilder.Build(SearchCatalog.Get(search.Kind), search.Choices);
+
+    private Task UseAsync(string text) => CanType ? OnUse.InvokeAsync(text) : Clipboard.SetText(text);
+
+    private void OnMemoryChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Memory.Changed -= OnMemoryChanged;
+
+}

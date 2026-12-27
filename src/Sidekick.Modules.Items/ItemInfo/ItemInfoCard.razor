@@ -1,0 +1,153 @@
+@using System.Globalization
+@using Sidekick.Common.Settings
+@using Sidekick.Game.Parser.Items
+
+@* How good the mods of an item are: their tiers, how well they rolled, and whether there is room for more. *@
+@if (Affixes.Count == 0)
+{
+    return;
+}
+
+<div class="mb-3 rounded-lg bg-stone-950 text-stone-200">
+    <button type="button" class="w-full min-h-11 px-3 py-1.5 flex items-center gap-x-4 gap-y-1 flex-wrap text-left" disabled="@IsAlwaysOpen" @onclick="FoldAsync">
+        @if (IsUnique)
+        {
+            <span class="font-medium text-orange-300">Rolls</span>
+        }
+        else
+        {
+            <span><span class="text-[#ec7676]">@Count(AffixKind.Prefix)</span> prefixes</span>
+            <span><span class="text-[#7aaff1]">@Count(AffixKind.Suffix)</span> suffixes</span>
+        }
+        @if (Quality is { } quality)
+        {
+            <span>rolled <span class="@GetColor(quality)">@GetPercent(quality)</span></span>
+        }
+        @if (BestTiers > 0)
+        {
+            <span class="text-amber-300">@BestTiers top @(BestTiers == 1 ? "tier" : "tiers")</span>
+        }
+        @if (Room != null)
+        {
+            <span class="text-emerald-400">@Room</span>
+        }
+        <span class="grow"></span>
+        @if (!IsAlwaysOpen)
+        {
+            <Icon Svg="@(IsOpen ? Lucide.ChevronUp : Lucide.ChevronDown)" Class="text-stone-400"/>
+        }
+    </button>
+    @if (IsOpen || IsAlwaysOpen)
+    {
+        <div class="px-3 pb-2 space-y-1.5">
+            @for (var index = 0; index < Affixes.Count; index++)
+            {
+                var affix = Affixes[index];
+                <div @key="index" class="flex items-start gap-3 border-t border-stone-800 pt-1.5">
+                    @if (!IsUnique)
+                    {
+                        <span class="shrink-0 w-14 text-center rounded py-0.5 text-sm @(affix.Kind == AffixKind.Prefix ? "bg-[#4d2424] text-[#ffb0b0]" : "bg-[#1f3450] text-[#b5d4ff]")">@(affix.Kind == AffixKind.Prefix ? "Pre" : "Suf") @(affix.Tier is { } tier ? $"T{tier}" : "")</span>
+                    }
+                    <span class="grow min-w-0">
+                        @foreach (var line in affix.Lines)
+                        {
+                            <span class="block">@line</span>
+                        }
+                        @if (affix.Origin != null)
+                        {
+                            <span class="block text-sm text-stone-400">@affix.Origin</span>
+                        }
+                    </span>
+                    @if (affix.Quality is { } roll)
+                    {
+                        <span class="shrink-0 w-12 text-right @GetColor(roll)">@GetPercent(roll)</span>
+                    }
+                </div>
+            }
+            <div class="border-t border-stone-800 pt-1.5 text-sm text-stone-400">
+                @(IsUnique ? "" : "T1 is the best tier. ")In brackets is what each number can be. The percent says how close it is to the best.
+            </div>
+        </div>
+    }
+</div>
+
+@inject ISettingsService SettingsService
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    /// <summary>
+    /// Whether the mods are always shown, where there is nothing else to see.
+    /// </summary>
+    [Parameter]
+    public bool IsAlwaysOpen { get; set; }
+
+    private IReadOnlyList<ItemAffix> Affixes { get; set; } = [];
+
+    private int? Most { get; set; }
+
+    private bool IsOpen { get; set; }
+
+    private bool IsUnique => Affixes.All(x => x.Kind == AffixKind.Unique);
+
+    private double? Quality => Affixes.Select(x => x.Quality).OfType<double>().ToList() is { Count: > 0 } known ? known.Average() : null;
+
+    private int BestTiers => Affixes.Count(x => x.Tier == 1);
+
+    /// <summary>
+    /// What can still be added, or why nothing can. Null when that isn't known.
+    /// </summary>
+    private string? Room
+    {
+        get
+        {
+            var properties = Item.Properties;
+            if (Most is not { } most || IsUnique || properties.Corrupted || properties.TwiceCorrupted || properties.Mirrored)
+            {
+                return null;
+            }
+
+            var prefixes = most - Affixes.Count(x => x.Kind == AffixKind.Prefix);
+            var suffixes = most - Affixes.Count(x => x.Kind == AffixKind.Suffix);
+            return (prefixes, suffixes) switch
+            {
+                (> 0, > 0) => $"room for {prefixes + suffixes} more",
+                (> 0, _) => prefixes == 1 ? "room for a prefix" : $"room for {prefixes} prefixes",
+                (_, > 0) => suffixes == 1 ? "room for a suffix" : $"room for {suffixes} suffixes",
+                _ => null,
+            };
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Affixes = Item.Properties.Unidentified ? [] : ItemAffixReader.Read(Item.Text.Text);
+        Most = ItemAffixReader.GetMostOfEach(Item);
+        IsOpen = !await SettingsService.GetBoolAsync(ToolSettingKeys.ItemInfoFolded);
+        await base.OnParametersSetAsync();
+    }
+
+    private string Count(AffixKind kind)
+    {
+        var count = Affixes.Count(x => x.Kind == kind);
+        return Most is { } most && count <= most ? $"{count} of {most}" : $"{count}";
+    }
+
+    private Task FoldAsync()
+    {
+        IsOpen = !IsOpen;
+        return SettingsService.SetAsync(ToolSettingKeys.ItemInfoFolded, !IsOpen);
+    }
+
+    private static string GetPercent(double value) => value.ToString("0%", CultureInfo.InvariantCulture);
+
+    private static string GetColor(double quality) => quality switch
+    {
+        >= 0.75 => "text-emerald-400",
+        >= 0.4 => "text-stone-200",
+        _ => "text-red-300",
+    };
+
+}

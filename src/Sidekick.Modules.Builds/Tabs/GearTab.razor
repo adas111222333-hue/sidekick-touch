@@ -19,7 +19,7 @@
     </div>
     @if (ShopText != null)
     {
-        <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="CopyShopText"><Icon Svg="Lucide.Search"/> Shop search</button>
+        <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="CopyShopText"><Icon Svg="Lucide.Search"/> Vendor search</button>
     }
     <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</button>
     @if (Scanner != null)
@@ -35,6 +35,8 @@
         <div class="mt-1 font-mono text-emerald-300">@ShopText</div>
     </div>
 }
+
+<button type="button" class="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/shop/list"))"><Icon Svg="Lucide.ShoppingCart"/> What all of this costs, in the shop</button>
 
 <GearOrder All="Advice.WantedItems" OnOpen="@(x => NavigationManager.NavigateTo($"/build/gear/{x.Slot}"))"/>
 
@@ -175,7 +177,12 @@
 
     private Task CopyShopText() => RunAsync(async () =>
     {
-        await Clipboard.SetText(ShopText);
+        if (ShopText is not { } text || (ServiceProvider.GetService<IGameTyper>() is { } typer && await typer.SearchAsync(text)))
+        {
+            return;
+        }
+
+        await Clipboard.SetText(text);
         IsCopied = true;
     });
 

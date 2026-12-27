@@ -46,6 +46,11 @@ public enum TouchButtonState
     Minimize,
 
     /// <summary>
+    /// The small button for the tools, like the search helper and the chat. A tap opens their page.
+    /// </summary>
+    Tools,
+
+    /// <summary>
     /// The game is minimized. A tap brings it back.
     /// </summary>
     Return,

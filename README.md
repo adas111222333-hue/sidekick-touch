@@ -16,6 +16,8 @@
 ### Prices
 
 - The price of a rare or magic item shows up by itself: the app picks the stats that make it valuable and looks for items like it, and asks for less when there are none. Change the stats on the left and tap **Search** to look closer, or tap **Price it** to go back. You can turn this off in Settings > Touch.
+- **Tiers**: the line below the price says how many prefixes and suffixes an item has, how well they rolled and whether there is room for more. Tap it to see the tier of each mod and what it could have been.
+- **Waystones** say if they are safe to run. Tap the mods your build can't handle, and every waystone with one of them is marked from then on.
 - **Checked lately** at the bottom has your last 30 price checks.
 - **Sign in to Path of Exile** at the bottom opens the trade site in the app. The trade site allows bigger searches then. You don't need it: prices and upgrades work without it, and when the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
 
@@ -24,6 +26,13 @@
 - Tap a number, like the minimum of a stat, and a number pad opens next to it. Other text fields open a full keyboard with a number row.
 - The small button below the purple one opens the keyboard at any time. It types in the game too, like in the stash search. **Paste** puts in what you copied last.
 - Drag the bar at its top to move it. Tap Shift or Ctrl once for the next key, or Shift twice to lock it.
+
+### Tools
+
+- **Search** writes the text for the search box of the stash and of vendors, which nobody wants to type with a finger. Tap what you look for, like boots with movement speed, waystones without the mods that kill you, or tablets with more loot. **Search in the game** puts it into the box that is open. Save your own searches, or start with a ready-made one. It works with the game in English.
+- **Chat** has buttons for commands like your hideout, and the last players who wrote to you: invite them, trade, or say thanks. One tap sends one message.
+- **Notes** is a page to write on. The time and the battery are at the top, since the game covers the taskbar.
+- Do you use them a lot? Settings > Touchscreen has a small button for them.
 
 ### Follow a build (PoE 2)
 
@@ -39,6 +48,8 @@ What it knows:
 - **Passives**: the whole tree as it looks in the game. Pinch to zoom, drag to move, tap a passive to see what it does, or tap one in the list to fly to it. It shows the next points in order, what you have, weapon set points and refunds. The magnifying glass finds passives by name or stat.
 - **Gear** for both weapon sets, with the stats to look for. Price checks also say if an item is good for your build and better than what you wear.
 - **Upgrades**: tap **Find better** next to a slot in the Gear tab and pick what you want to spend. It looks on the trade site for the stats your build wants there and compares every item with yours, best for the price first. Under **Customize** you choose what counts: skip a stat, nice to have, or a must with the least you want. Search for any stat of the trade site there, like "+2 melee skills". It also has filters for corrupted items, sockets and the item level, and when the guide wants a unique you can look for a rare one instead. Each item shows everything that is on it, the level it needs, what its passives do, and your resistances with it. Resistances only count up to 75%, and losing one you need costs points. **Buy** opens the item in your own browser and brings it to the front.
+- **Stages**: tap the name of the stage at the top for a list of all of them, with how much of each you have. Luxury stages like 💀Overkill only show up when you pick them. **Compare** shows what another stage needs that you don't have yet.
+- **Guide** has the author's texts, links and loot filters. Search texts for vendors go into the game with one tap.
 - **Weapon sets**: the Tree tab shows passives that are in the wrong weapon set, and whether the right weapons are in each set. The Gems tab lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
 - The build pages open where you left them, also the same part of the passive tree.
 - When a page crashes or stops answering, Sidekick says so and helps you out of it. **Settings → Reset** removes your builds, or resets the whole app. The old files stay in a backup folder. The build page no longer crashes on emoji in the name of a stage, like 💀Overkill: Sidekick brings its own emoji font. A page whose browser froze is restarted within seconds, and **Save a report** puts the logs and builds into one file.

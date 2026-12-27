@@ -106,7 +106,7 @@
     public void Dispose()
     {
         WealthProvider.OnSelectedStashesChanged -= UpdateStashes;
-        WealthProvider.OnStashChanged += UpdateStashes;
+        WealthProvider.OnStashChanged -= UpdateStashes;
     }
 
 }

@@ -1,3 +1,4 @@
+@using Microsoft.Extensions.DependencyInjection
 @* A text to paste somewhere else, with a button to copy it. *@
 <div class="rounded-lg bg-stone-800 p-2.5">
     <div class="text-sm text-stone-300">@Label</div>
@@ -5,7 +6,11 @@
     {
         <div class="break-words font-mono text-sm text-emerald-300">@Text</div>
     }
-    <button type="button" class="mt-2 w-full h-11 rounded-lg flex items-center justify-center gap-2 text-white @(IsCopied ? "bg-emerald-700" : "bg-violet-700")" @onclick="CopyAsync">
+    @if (Typer != null)
+    {
+        <button type="button" class="mt-2 w-full h-11 rounded-lg flex items-center justify-center gap-2 bg-violet-700 text-white" @onclick="SearchAsync"><Icon Svg="Lucide.Search"/> Search in the game</button>
+    }
+    <button type="button" class="mt-2 w-full h-11 rounded-lg flex items-center justify-center gap-2 text-white @(IsCopied ? "bg-emerald-700" : Typer != null ? "bg-stone-700" : "bg-violet-700")" @onclick="CopyAsync">
         <Icon Svg="@(IsCopied ? Lucide.Check : Lucide.Copy)"/> @(IsCopied ? "Copied" : "Copy")
     </button>
     @if (IsCopied && Hint != null)
@@ -16,6 +21,7 @@
 
 @inject IClipboardProvider Clipboard
 @inject ILogger<CopyRow> Logger
+@inject IServiceProvider ServiceProvider
 
 @code {
 
@@ -37,9 +43,29 @@
     [Parameter]
     public string? Hint { get; set; }
 
+    /// <summary>
+    /// Whether this is something for the search box of the game, which Sidekick can fill in by itself.
+    /// </summary>
+    [Parameter]
+    public bool CanSearch { get; set; }
+
+    private IGameTyper? Typer { get; set; }
+
     private string? copied;
 
     private bool IsCopied => copied == Text;
+
+    /// <inheritdoc/>
+    protected override void OnInitialized() => Typer = CanSearch ? ServiceProvider.GetService<IGameTyper>() : null;
+
+    private async Task SearchAsync()
+    {
+        if (Typer != null && !await Typer.SearchAsync(Text))
+        {
+            // It is in the clipboard then, and the hint says where to paste it.
+            copied = Text;
+        }
+    }
 
     private async Task CopyAsync()
     {

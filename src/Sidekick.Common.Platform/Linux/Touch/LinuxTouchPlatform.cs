@@ -14,7 +14,7 @@ namespace Sidekick.Common.Platform.Linux.Touch;
 /// uinput, the pointer moves through X11 instead, which KDE asks a permission for.
 /// </summary>
 [SupportedOSPlatform(PlatformNames.Linux)]
-public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin, ILogger<LinuxTouchPlatform> logger) : ITouchPlatform, IDisposable
+public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin, KdeShortcuts shortcuts, ILogger<LinuxTouchPlatform> logger) : ITouchPlatform, IDisposable
 {
     /// <summary>
     /// How long the desktop gets to notice a new device. Events sent before are lost.
@@ -364,6 +364,19 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
         }
 
         return true;
+    }
+
+    /// <inheritdoc/>
+    public async Task PauseHotkeysAsync(bool isPaused)
+    {
+        try
+        {
+            await shortcuts.PauseAsync(isPaused);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "[Touch] Could not {Action} the hotkeys.", isPaused ? "pause" : "resume");
+        }
     }
 
     /// <inheritdoc/>

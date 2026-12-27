@@ -1,0 +1,62 @@
+@using System.Globalization
+@implements IDisposable
+
+@* The game covers the taskbar with both. *@
+<div class="shrink-0 flex items-center gap-3 text-stone-300">
+    <span class="flex items-center gap-1.5"><Icon Svg="Lucide.Clock" Class="text-stone-400"/>@Time</span>
+    @if (Charge is { } charge)
+    {
+        <span class="flex items-center gap-1.5 @(charge is { Percent: < 20, IsCharging: false } ? "text-red-400" : "")">
+            <Icon Svg="@(charge.Percent > 70 ? Lucide.BatteryFull : charge.Percent > 25 ? Lucide.BatteryMedium : Lucide.Battery)" Class="@(charge.IsCharging ? "text-emerald-400" : "text-stone-400")"/>@charge.Percent%
+        </span>
+    }
+</div>
+
+@code {
+
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
+
+    private readonly CancellationTokenSource cancellation = new();
+
+    private string Time { get; set; } = "";
+
+    private (int Percent, bool IsCharging)? Charge { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Time = GetTime();
+        _ = FollowAsync();
+        base.OnInitialized();
+    }
+
+    private static string GetTime() => DateTime.Now.ToString("t", CultureInfo.CurrentCulture);
+
+    private async Task FollowAsync()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(Interval);
+            do
+            {
+                var charge = await Task.Run(Battery.Read, cancellation.Token);
+                var time = GetTime();
+                if (charge != Charge || time != Time)
+                {
+                    (Charge, Time) = (charge, time);
+                    StateHasChanged();
+                }
+            } while (await timer.WaitForNextTickAsync(cancellation.Token));
+        }
+        catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page is gone.
+        }
+    }
+
+    public void Dispose()
+    {
+        cancellation.Cancel();
+        cancellation.Dispose();
+    }
+
+}

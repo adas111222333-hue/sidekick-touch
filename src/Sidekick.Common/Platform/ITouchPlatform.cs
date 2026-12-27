@@ -116,6 +116,12 @@ public interface ITouchPlatform
     void SetKey(ushort keyCode, bool isDown);
 
     /// <summary>
+    /// Lets keys that are Sidekick's hotkeys through to the game, for a moment in which Sidekick types something there.
+    /// </summary>
+    /// <param name="isPaused">Whether the hotkeys are off.</param>
+    Task PauseHotkeysAsync(bool isPaused);
+
+    /// <summary>
     /// Gives a window the focus, so the game lets go of the mouse and touches reach the window.
     /// </summary>
     /// <param name="handle">The native window handle.</param>

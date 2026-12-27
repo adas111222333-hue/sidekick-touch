@@ -1,0 +1,323 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Settings
+@using Sidekick.Game
+@using Sidekick.Game.Providers.Languages
+@using Sidekick.Modules.Items.AreaInformation
+@using Sidekick.Modules.Items.Recent
+@using Sidekick.Modules.RegexHotkeys.Settings
+@implements IDisposable
+
+@* Writes the text for the search box of a stash tab or vendor, which takes regular expressions that nobody wants to type with a finger. *@
+@if (!IsLoaded)
+{
+    return;
+}
+
+<div class="h-full flex flex-col">
+    <div class="px-3 pb-2">
+        <div class="segments grid! grid-cols-4">
+            @foreach (var (kind, label) in Kinds)
+            {
+                <button type="button" @key="label" class="h-11! @(!IsInSaved && Memory.Kind == kind ? "is-on" : "")" @onclick="() => Show(kind)">@label</button>
+            }
+            <button type="button" class="h-11! @(IsInSaved ? "is-on" : "")" @onclick="() => IsInSaved = true">Saved</button>
+        </div>
+    </div>
+
+    <div class="grow min-h-0 overflow-y-auto px-3 pb-3 space-y-4">
+        @if (Notice != null)
+        {
+            <div class="rounded-lg border border-amber-700 bg-amber-950 p-3 text-amber-100">@Notice</div>
+        }
+
+        @if (IsInSaved)
+        {
+            <SavedSearchList OnOpen="Open" OnUse="PutInGameAsync"/>
+        }
+        else
+        {
+            <div class="flex flex-wrap items-center gap-2 empty:hidden">
+                @if (Memory.Kind != SearchKind.Waystones)
+                {
+                    <div class="segments">
+                        <button type="button" class="h-11! @(Choices.NeedsAll ? "" : "is-on")" @onclick="() => SetNeedsAllAsync(false)">Any of the stats</button>
+                        <button type="button" class="h-11! @(Choices.NeedsAll ? "is-on" : "")" @onclick="() => SetNeedsAllAsync(true)">All of them</button>
+                    </div>
+                }
+                else if (MarkedMods.Count > 0)
+                {
+                    <button type="button" class="h-11 px-3 rounded-lg bg-stone-800" @onclick="UseMarkedAsync">Take the @MarkedMods.Count mods I marked as bad</button>
+                }
+                @if (Choices.Options.Count > 0)
+                {
+                    <button type="button" class="ml-auto h-11 px-3 rounded-md text-violet-300" @onclick="ClearAsync">Clear all</button>
+                }
+            </div>
+
+            @foreach (var part in SearchCatalog.Get(Memory.Kind))
+            {
+                var isOpen = !part.IsFolded || Opened.Contains(part.Title) || part.Options.Any(x => Choices.Options.ContainsKey(x.Id));
+                <section @key="@($"{Memory.Kind} {part.Title}")">
+                    <button type="button" class="min-h-0! mb-1.5 flex items-center gap-1.5 font-caps text-lg text-white" disabled="@(!part.IsFolded)" @onclick="() => Fold(part.Title)">
+                        @part.Title
+                        @if (part.IsFolded)
+                        {
+                            <Icon Svg="@(isOpen ? Lucide.ChevronUp : Lucide.ChevronDown)" Class="text-stone-400"/>
+                            <span class="font-sans text-sm text-stone-400">@(isOpen ? "" : "any kind")</span>
+                        }
+                    </button>
+                    @if (part.Hint != null)
+                    {
+                        <div class="-mt-1 mb-2 text-sm text-stone-400">@part.Hint</div>
+                    }
+                    @if (isOpen)
+                    {
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (var option in part.Options)
+                            {
+                                <SearchChip @key="option.Id"
+                                            Option="option"
+                                            IsOn="Choices.Options.ContainsKey(option.Id)"
+                                            Minimum="@Choices.Options.GetValueOrDefault(option.Id)"
+                                            OnColor="@(part.Mode == SearchMode.None ? "bg-red-800 text-white" : "bg-violet-700 text-white")"
+                                            OnChange="change => ChangeAsync(option, change.IsOn, change.Minimum)"/>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        }
+    </div>
+
+    @if (!IsInSaved)
+    {
+        <div class="shrink-0 border-t border-stone-700 bg-stone-950 px-3 py-2 space-y-2">
+            @if (Text.Length == 0)
+            {
+                <div class="h-11 flex items-center text-stone-400">Tap what you look for. The text for the search box of the game shows up here.</div>
+            }
+            else
+            {
+                <div class="flex items-start gap-3">
+                    <div class="grow min-w-0 max-h-16 overflow-y-auto break-all font-mono text-sm text-stone-300">@Text</div>
+                    <div class="shrink-0 text-right text-sm">
+                        <div class="@(IsTooLong ? "text-red-400" : "text-stone-400")">@Text.Length / @SearchTextBuilder.MostCharacters</div>
+                        @if (Checked > 0)
+                        {
+                            <div class="text-stone-400">finds @Found of your last @Checked</div>
+                        }
+                    </div>
+                </div>
+                @if (IsTooLong)
+                {
+                    <div class="text-sm text-red-300">The game only takes @SearchTextBuilder.MostCharacters characters. Turn something off.</div>
+                }
+                @if (IsNaming)
+                {
+                    <div class="flex items-center gap-2">
+                        <input type="text" class="@UiClasses.FormInputClasses grow min-w-0 h-11 px-3" value="@Name" @oninput="@(args => Name = args.Value?.ToString() ?? "")" maxlength="60"/>
+                        <button type="button" class="h-11 px-4 rounded-lg bg-violet-700 text-white disabled:opacity-50" disabled="@string.IsNullOrWhiteSpace(Name)" @onclick="SaveAsync">Save</button>
+                        <button type="button" class="h-11 px-3 rounded-lg text-stone-300" @onclick="() => IsNaming = false">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex items-center gap-2">
+                        @if (Typer != null)
+                        {
+                            <button type="button" class="h-12 grow rounded-lg bg-violet-700 text-white disabled:opacity-50" disabled="@IsTooLong" @onclick="() => PutInGameAsync(Text)">Search in the game</button>
+                        }
+                        <button type="button" class="h-12 px-4 flex items-center justify-center gap-2 rounded-lg bg-stone-800 @(Typer == null ? "grow" : "")" disabled="@IsTooLong" @onclick="CopyAsync"><Icon Svg="@(IsCopied ? Lucide.Check : Lucide.Copy)"/> @(IsCopied ? "Copied" : "Copy")</button>
+                        <button type="button" class="h-12 px-4 flex items-center justify-center gap-2 rounded-lg bg-stone-800" @onclick="StartNaming"><Icon Svg="Lucide.Bookmark"/> Save</button>
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@inject SearchMemory Memory
+@inject RecentItems Recent
+@inject WaystoneRatings Ratings
+@inject IServiceProvider ServiceProvider
+@inject IClipboardProvider Clipboard
+@inject ISettingsService SettingsService
+@inject ICurrentGameLanguage GameLanguage
+
+@code {
+
+    private static readonly (SearchKind Kind, string Label)[] Kinds =
+    [
+        (SearchKind.Gear, "Gear"),
+        (SearchKind.Waystones, "Waystones"),
+        (SearchKind.Tablets, "Tablets"),
+    ];
+
+    private static readonly TimeSpan CopiedTime = TimeSpan.FromSeconds(2);
+
+    private bool IsLoaded { get; set; }
+
+    private bool IsInSaved { get; set; }
+
+    private bool IsNaming { get; set; }
+
+    private bool IsCopied { get; set; }
+
+    private string Name { get; set; } = "";
+
+    private string? Notice { get; set; }
+
+    private string Text { get; set; } = "";
+
+    /// <summary>
+    /// How many of the items that were checked lately the search finds, so the player sees whether it does what they want.
+    /// </summary>
+    private int Found { get; set; }
+
+    private int Checked { get; set; }
+
+    private HashSet<string> Opened { get; } = [];
+
+    private IReadOnlyList<WaystoneMod> MarkedMods { get; set; } = [];
+
+    private bool IsTooLong => Text.Length > SearchTextBuilder.MostCharacters;
+
+    private SearchChoices Choices => Memory.Get(Memory.Kind);
+
+    private IGameTyper? Typer { get; set; }
+
+    private bool isDisposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Typer = ServiceProvider.GetService<IGameTyper>();
+        await Memory.LoadAsync();
+        await Ratings.LoadAsync();
+        MarkedMods = Ratings.GetBadMods();
+        if (await SettingsService.GetGameAsync() == GameType.Poe1)
+        {
+            Notice = "This is made for Path of Exile 2. In the first game, most of it finds nothing.";
+        }
+        else if (!GameLanguage.IsEnglish())
+        {
+            Notice = "This only works while the game is in English, since it looks for the English texts.";
+        }
+
+        Refresh();
+        IsLoaded = true;
+        await base.OnInitializedAsync();
+    }
+
+    private void Refresh()
+    {
+        Text = SearchTextBuilder.Build(SearchCatalog.Get(Memory.Kind), Choices);
+        var items = Text.Length == 0 ? [] : Recent.All;
+        Checked = items.Count;
+        Found = items.Count(item => GameSearch.Finds(Text, item.Text) == true);
+        IsNaming = false;
+        IsCopied = false;
+    }
+
+    private void Show(SearchKind kind)
+    {
+        Memory.Kind = kind;
+        IsInSaved = false;
+        Refresh();
+    }
+
+    private async Task Open(SavedSearch search)
+    {
+        Memory.Kind = search.Kind;
+        await Memory.SetAsync(search.Kind, search.Choices.Copy());
+        IsInSaved = false;
+        Refresh();
+    }
+
+    private Task ChangeAsync(SearchOption option, bool isOn, int? minimum)
+    {
+        if (isOn)
+        {
+            Choices.Options[option.Id] = minimum;
+        }
+        else
+        {
+            Choices.Options.Remove(option.Id);
+        }
+
+        return ChangedAsync();
+    }
+
+    private Task SetNeedsAllAsync(bool needsAll)
+    {
+        Choices.NeedsAll = needsAll;
+        return ChangedAsync();
+    }
+
+    private Task ClearAsync()
+    {
+        Choices.Options.Clear();
+        return ChangedAsync();
+    }
+
+    private Task UseMarkedAsync()
+    {
+        foreach (var mod in MarkedMods)
+        {
+            Choices.Options[mod.Id] = null;
+        }
+
+        return ChangedAsync();
+    }
+
+    private Task ChangedAsync()
+    {
+        Refresh();
+        return Memory.SaveChoicesAsync();
+    }
+
+    private void Fold(string title)
+    {
+        if (!Opened.Remove(title))
+        {
+            Opened.Add(title);
+        }
+    }
+
+    private async Task PutInGameAsync(string text)
+    {
+        if (Typer != null && !await Typer.SearchAsync(text))
+        {
+            Notice = "It is copied, but the game isn't in front. Open your stash or a vendor there, tap the search box and paste it.";
+        }
+    }
+
+    private async Task CopyAsync()
+    {
+        await Clipboard.SetText(Text);
+        IsCopied = true;
+        StateHasChanged();
+        await Task.Delay(CopiedTime);
+        if (!isDisposed)
+        {
+            IsCopied = false;
+        }
+    }
+
+    private void StartNaming()
+    {
+        var labels = SearchCatalog.Get(Memory.Kind).SelectMany(x => x.Options).Where(x => Choices.Options.ContainsKey(x.Id)).Select(x => x.Label).ToList();
+        Name = string.Join(", ", labels.Take(3)) + (labels.Count > 3 ? "..." : "");
+        IsNaming = true;
+    }
+
+    private async Task SaveAsync()
+    {
+        await Memory.SaveAsync(new SavedSearch(Name.Trim(), Memory.Kind, Choices.Copy()));
+        IsNaming = false;
+        IsInSaved = true;
+    }
+
+    public void Dispose() => isDisposed = true;
+
+}

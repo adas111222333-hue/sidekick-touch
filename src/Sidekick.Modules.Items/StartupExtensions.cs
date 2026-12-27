@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Common;
+using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
+using Sidekick.Modules.Items.AreaInformation;
 using Sidekick.Modules.Items.Keybinds;
 using Sidekick.Modules.Items.QuickPrice;
 using Sidekick.Modules.Items.Recent;
@@ -11,6 +13,8 @@ using Sidekick.Modules.Items.Shop.Offers;
 using Sidekick.Modules.Items.Shop.Prices;
 using Sidekick.Modules.Items.Shop.Round;
 using Sidekick.Modules.Items.Shop.Saved;
+using Sidekick.Modules.Items.Search;
+using Sidekick.Modules.Items.Toolbox;
 using Sidekick.Modules.Items.Trade;
 using Sidekick.Modules.Items.Trade.Localization;
 using Sidekick.Modules.Items.Upgrades;
@@ -42,11 +46,22 @@ public static class StartupExtensions
         services.TryAddTransient<OfferMemory>();
         services.TryAddTransient<SavedChecker>();
         services.TryAddTransient<ShopRunner>();
+        services.TryAddSingleton<SearchMemory>();
+        services.TryAddSingleton<WaystoneRatings>();
+        services.TryAddSingleton<WhisperReader>();
+        if (OperatingSystem.IsLinux())
+        {
+            // The platform is added last and keeps what is there already.
+            services.TryAddSingleton<IGameLogProvider, LogWhisperProvider>();
+        }
+
 
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
 
         services.SetSidekickDefaultSetting(SettingKeys.KeyOpenPriceCheck, "Ctrl+D");
         services.SetSidekickDefaultSetting(SettingKeys.PriceCheckPredictionEnabled, true);
+        services.SetSidekickDefaultSetting(ToolSettingKeys.DetailedCopy, true);
+        services.SetSidekickDefaultSetting(ToolSettingKeys.ItemInfoFolded, true);
 
         return services;
     }

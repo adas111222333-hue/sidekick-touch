@@ -1,0 +1,185 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Settings
+@using Sidekick.Modules.Chat.Settings
+
+@* Commands and answers that need typing otherwise. One tap sends one message, as the rules of the game want it. *@
+<div class="h-full overflow-y-auto px-3 pb-3 space-y-4">
+    @if (Problem != null)
+    {
+        <div class="rounded-lg border border-amber-700 bg-amber-950 p-3 text-amber-100">@Problem</div>
+    }
+
+    <section>
+        <div class="font-caps text-lg text-white mb-2">Commands</div>
+        <div class="grid grid-cols-3 gap-2">
+            @foreach (var (label, command, icon) in Commands)
+            {
+                <button type="button" @key="command" class="h-14 px-3 flex items-center gap-2.5 rounded-lg text-left @(Asked == command ? "bg-red-800 text-white" : "bg-stone-800")" @onclick="() => SendAsync(command, needsSecondTap: command == ExitCommand)">
+                    <Icon Svg="icon" Class="shrink-0 text-violet-300"/>
+                    <span class="leading-tight">@(Asked == command ? "Sure? Tap again" : label)</span>
+                </button>
+            }
+        </div>
+    </section>
+
+    <section>
+        <div class="flex items-center gap-2 mb-2">
+            <div class="grow font-caps text-lg text-white">Last whispers</div>
+            <button type="button" class="h-11 px-3 flex items-center gap-2 rounded-md text-violet-300" disabled="@IsReading" @onclick="ReadWhispersAsync"><Icon Svg="Lucide.RefreshCw"/> Look again</button>
+        </div>
+        @if (Whispers.Count == 0)
+        {
+            <div class="rounded-lg bg-stone-800 p-3 text-stone-300">@(IsReading ? "Looking..." : "Nobody wrote to you lately. Who does shows up here, to invite or answer them with one tap.")</div>
+        }
+        <div class="space-y-2">
+            @foreach (var whisper in Whispers)
+            {
+                <div @key="whisper.Name" class="rounded-lg bg-stone-800 p-3">
+                    <div class="flex items-baseline gap-2">
+                        <span class="grow truncate font-medium text-fuchsia-300">@whisper.Name</span>
+                        <TextAge Date="whisper.At"/>
+                    </div>
+                    <div class="mt-0.5 mb-2 line-clamp-3 break-words text-stone-300">@whisper.Message</div>
+                    <div class="grid grid-cols-4 gap-2">
+                        <button type="button" class="@AnswerClass" @onclick="@(() => SendAsync($"/invite {whisper.Name}"))">Invite</button>
+                        <button type="button" class="@AnswerClass" @onclick="@(() => SendAsync($"/tradewith {whisper.Name}"))">Trade</button>
+                        <button type="button" class="@AnswerClass" @onclick="@(() => SendAsync($"@{whisper.Name} Thanks, good luck!"))">Say thanks</button>
+                        <button type="button" class="@AnswerClass" @onclick="@(() => WriteAsync($"@{whisper.Name} "))">Write...</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </section>
+
+    <section>
+        <div class="flex items-center gap-2 mb-2">
+            <div class="grow font-caps text-lg text-white">Yours</div>
+            <button type="button" class="h-11 px-3 flex items-center gap-2 rounded-md text-violet-300" @onclick="@(() => NavigationManager.NavigateTo("/settings/chat"))"><Icon Svg="Lucide.Settings"/> Change</button>
+        </div>
+        @if (Own.Count == 0)
+        {
+            <div class="rounded-lg bg-stone-800 p-3 text-stone-300">Add your own messages with "Change", like an answer you often give. They show up here as buttons.</div>
+        }
+        <div class="grid grid-cols-2 gap-2">
+            @for (var index = 0; index < Own.Count; index++)
+            {
+                var setting = Own[index];
+                <button type="button" @key="index" class="h-14 px-3 rounded-lg bg-stone-800 text-left truncate" @onclick="() => SendOwnAsync(setting)">@GetLabel(setting)</button>
+            }
+        </div>
+    </section>
+</div>
+
+@inject IServiceProvider ServiceProvider
+@inject ISettingsService SettingsService
+@inject WhisperReader WhisperReader
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private const string AnswerClass = "h-11 px-2 rounded-md bg-stone-700 truncate";
+
+    private const string ExitCommand = "/exit";
+
+    private const string LastWhisper = "@last";
+
+    private const int MostWhispers = 4;
+
+    private static readonly (string Label, string Command, SvgIcon Icon)[] Commands =
+    [
+        ("My hideout", "/hideout", Lucide.House),
+        ("Leave the party", "/leave", Lucide.DoorOpen),
+        ("Monsters left", "/remaining", Lucide.Skull),
+        ("Time played", "/played", Lucide.Hourglass),
+        ("My deaths", "/deaths", Lucide.Swords),
+        ("Pick a character", ExitCommand, Lucide.LogOut),
+    ];
+
+    private IReadOnlyList<Whisper> Whispers { get; set; } = [];
+
+    private List<ChatSetting> Own { get; set; } = [];
+
+    private bool IsReading { get; set; }
+
+    private string? Problem { get; set; }
+
+    /// <summary>
+    /// The command that was tapped once and needs a second tap.
+    /// </summary>
+    private string? Asked { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var settings = await SettingsService.GetObjectAsync<List<ChatSetting>>(SettingKeys.ChatCommands) ?? [];
+        Own = [.. settings.Where(x => !string.IsNullOrWhiteSpace(x.Command) && Commands.All(command => command.Command != x.Command.Trim()))];
+        await ReadWhispersAsync();
+        await base.OnInitializedAsync();
+    }
+
+    private async Task ReadWhispersAsync()
+    {
+        IsReading = true;
+        StateHasChanged();
+        Whispers = await WhisperReader.ReadAsync(MostWhispers);
+        IsReading = false;
+    }
+
+    private Task SendAsync(string message, bool needsSecondTap = false)
+    {
+        if (needsSecondTap && Asked != message)
+        {
+            Asked = message;
+            return Task.CompletedTask;
+        }
+
+        Asked = null;
+        return TypeAsync(message, isSent: true);
+    }
+
+    private Task WriteAsync(string message) => TypeAsync(message, isSent: false);
+
+    private Task SendOwnAsync(ChatSetting setting)
+    {
+        var message = setting.Command ?? "";
+        if (message.Contains(LastWhisper))
+        {
+            if (Whispers.Count == 0)
+            {
+                Problem = "This one is for the last player who wrote to you, and nobody did yet.";
+                return Task.CompletedTask;
+            }
+
+            // "@last hello" is a message to that player, "/invite @last" only needs the name.
+            message = (message.StartsWith(LastWhisper) ? "@" : "") + message.Replace(LastWhisper, Whispers[0].Name);
+        }
+
+        return TypeAsync(message, setting.Submit);
+    }
+
+    /// <summary>
+    /// The name of the last player says more than the word that stands for it.
+    /// </summary>
+    private string GetLabel(ChatSetting setting)
+    {
+        var command = setting.Command?.Trim() ?? "";
+        var name = Whispers.Count > 0 ? Whispers[0].Name : "the last player";
+        return command == LastWhisper ? $"Write to {name}" : command.Replace(LastWhisper, name);
+    }
+
+    private async Task TypeAsync(string message, bool isSent)
+    {
+        Problem = null;
+        if (ServiceProvider.GetService<IGameTyper>() is not { } typer)
+        {
+            Problem = "This only works with the touch button, on Linux.";
+            return;
+        }
+
+        if (!await typer.ChatAsync(message, isSent))
+        {
+            Problem = "The game isn't in front, so nothing was sent. Go to it first, then open this page with one of the buttons above the game.";
+        }
+    }
+
+}

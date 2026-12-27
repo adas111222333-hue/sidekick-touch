@@ -175,7 +175,17 @@ public sealed class TouchKeyboard(
     {
         var keyboard = new TouchKeyboardWindow(touchPlatform, TypeOnPage);
         sheet = new TouchSheetWindow(touchPlatform);
-        keyboard.CloseRequested += Close;
+        keyboard.CloseRequested += () =>
+        {
+            // Leaving the field is what tells the page that the text or number is complete. A button that waits for it, like to search, works right
+            // away then.
+            if (typingPage is { } page && IsInFront(page.View))
+            {
+                page.Type(new TouchInput("Done"));
+            }
+
+            Close();
+        };
         keyboard.SwitchRequested += () => _ = OpenAsync(!keyboard.IsNumberPad, lastField, isAutomatic);
         keyboard.Dragging += moved =>
         {

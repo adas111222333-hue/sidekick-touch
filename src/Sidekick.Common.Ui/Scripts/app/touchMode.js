@@ -227,6 +227,11 @@ const arrows = {
 };
 
 const type = (action, text) => {
+    if (action === "Done") {
+        leaveField();
+        return;
+    }
+
     const field = findTarget();
     if (!field) return;
 
