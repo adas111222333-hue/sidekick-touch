@@ -59,6 +59,17 @@
     gap: 0.625rem;
 }
 
+/* A question mark is small, so a tap next to it counts too. */
+.sidekick-touch .cursor-help {
+    position: relative;
+}
+
+.sidekick-touch .cursor-help::after {
+    content: '';
+    position: absolute;
+    inset: -0.75rem;
+}
+
 /* --- Menus ---------------------------------------------------------------------------------------------------------- */
 
 /* The bar at the top of the price window. */

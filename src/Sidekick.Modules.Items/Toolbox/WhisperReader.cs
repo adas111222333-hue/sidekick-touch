@@ -22,7 +22,13 @@ public sealed partial class WhisperReader(ICharacterTracker tracker, ILogger<Whi
     /// Reads the last message of each of the last players, the newest first.
     /// </summary>
     /// <param name="count">How many players.</param>
-    public Task<IReadOnlyList<Whisper>> ReadAsync(int count) => Task.Run<IReadOnlyList<Whisper>>(() =>
+    public Task<IReadOnlyList<Whisper>> ReadAsync(int count) => Task.Run(() => Read(count));
+
+    /// <summary>
+    /// Does the same right away, for code that is on a thread of its own already.
+    /// </summary>
+    /// <param name="count">How many players.</param>
+    public IReadOnlyList<Whisper> Read(int count)
     {
         try
         {
@@ -34,7 +40,7 @@ public sealed partial class WhisperReader(ICharacterTracker tracker, ILogger<Whi
             logger.LogWarning(e, "[Tools] The log of the game could not be read.");
             return [];
         }
-    });
+    }
 
     /// <summary>
     /// Finds the messages in lines of the log.

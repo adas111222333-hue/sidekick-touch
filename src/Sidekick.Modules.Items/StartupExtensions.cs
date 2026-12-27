@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Common;
+using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Modules.Items.AreaInformation;
 using Sidekick.Modules.Items.Keybinds;
@@ -28,6 +29,12 @@ public static class StartupExtensions
         services.TryAddSingleton<SearchMemory>();
         services.TryAddSingleton<WaystoneRatings>();
         services.TryAddSingleton<WhisperReader>();
+        if (OperatingSystem.IsLinux())
+        {
+            // The platform is added last and keeps what is there already.
+            services.TryAddSingleton<IGameLogProvider, LogWhisperProvider>();
+        }
+
 
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
 

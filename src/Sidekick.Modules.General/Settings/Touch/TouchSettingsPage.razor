@@ -29,6 +29,7 @@
                 {
                     <SettingCheckboxEditor SettingKey="@TouchSettingKeys.ButtonEnabled" Label="Show the button while playing"/>
                     <SettingCheckboxEditor SettingKey="@TouchSettingKeys.MinimizeButton" Label="Show a small button to minimize the game"/>
+                    <SettingCheckboxEditor SettingKey="@ToolSettingKeys.ToolsButton" Label="Show a small button for the tools (search, chat, notes)"/>
                     <FormSelect Label="Size"
                                 Value="@Size"
                                 ValueChanged="value => SettingsService.SetAsync(TouchSettingKeys.ButtonSize, value)"
@@ -111,7 +112,7 @@
 
     private bool AreSettingsModified { get; set; }
 
-    private static string[] Keys { get; } = [.. TouchSettingKeys.Defaults.Keys, ToolSettingKeys.DetailedCopy, SettingKeys.Zoom];
+    private static string[] Keys { get; } = [.. TouchSettingKeys.Defaults.Keys, ToolSettingKeys.DetailedCopy, ToolSettingKeys.ToolsButton, SettingKeys.Zoom];
 
     private List<SelectOption> Sizes { get; } =
     [

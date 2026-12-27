@@ -10,7 +10,7 @@
     @if (IsOn && Option.HasNumber)
     {
         <button type="button" class="h-11 w-11 flex items-center justify-center bg-black/25" aria-label="Less" @onclick="() => StepAsync(-1)"><Icon Svg="Lucide.Minus"/></button>
-        <input type="text" inputmode="numeric" class="w-16 h-11! min-h-0! p-0 border-0 bg-black/40 text-center text-white placeholder-violet-200" placeholder="any" value="@Minimum" @oninput="OnInputAsync"/>
+        <input type="text" inputmode="numeric" class="w-16 h-11! min-h-0! p-0! border-0! bg-stone-950! text-center text-white! placeholder-stone-400!" placeholder="any" value="@Minimum" @oninput="OnInputAsync"/>
         <button type="button" class="h-11 w-11 flex items-center justify-center bg-black/25" aria-label="More" @onclick="() => StepAsync(1)"><Icon Svg="Lucide.Plus"/></button>
     }
 </div>

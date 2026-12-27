@@ -7,6 +7,10 @@
 {
     <AppLoading/>
 }
+else if (TradeService.SearchError != null)
+{
+    <div class="rounded-lg border border-amber-700 bg-amber-950 p-3 text-amber-100">@TradeService.SearchError</div>
+}
 else if (TradeService.ItemTradeResult == null)
 {
     <AlertInfo Flat="true">@Resources.TradeInstructions</AlertInfo>

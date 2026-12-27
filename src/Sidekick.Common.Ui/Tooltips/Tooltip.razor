@@ -11,7 +11,8 @@
     }
     else
     {
-        <Icon Svg="@Lucide.CircleQuestionMark" Class="text-violet-500 flex self-center cursor-help"/>
+        @* It is often inside of a label, and a tap on it should only explain, not open the field too. *@
+        <span class="flex self-center cursor-help" @onclick:preventDefault="true" @onclick:stopPropagation="true"><Icon Svg="@Lucide.CircleQuestionMark" Class="text-violet-500"/></span>
     }
 </FlowbiteComponent>
 

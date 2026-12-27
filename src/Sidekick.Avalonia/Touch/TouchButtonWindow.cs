@@ -243,7 +243,7 @@ public class TouchButtonWindow : FloatingWindow
         UpdateOpacity();
     }
 
-    private void UpdateOpacity() => face.Opacity = (State is TouchButtonState.Ready or TouchButtonState.Build or TouchButtonState.Keyboard or TouchButtonState.Minimize or TouchButtonState.Return) && !IsTouched ? IdleOpacity : 1;
+    private void UpdateOpacity() => face.Opacity = (State is TouchButtonState.Ready or TouchButtonState.Build or TouchButtonState.Keyboard or TouchButtonState.Minimize or TouchButtonState.Tools or TouchButtonState.Return) && !IsTouched ? IdleOpacity : 1;
 
     private PixelPoint ToPixels(Vector vector) => new((int)Math.Round(vector.X * DesktopScaling), (int)Math.Round(vector.Y * DesktopScaling));
 }

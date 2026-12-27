@@ -36,6 +36,11 @@ public static class ToolSettingKeys
     public const string ItemInfoFolded = "Tools_ItemInfoFolded";
 
     /// <summary>
+    /// Whether there is a small button for the tools in the game.
+    /// </summary>
+    public const string ToolsButton = "Tools_Button";
+
+    /// <summary>
     /// Whether the touch button copies items with their tiers.
     /// </summary>
     public const string DetailedCopy = "Tools_DetailedCopy";

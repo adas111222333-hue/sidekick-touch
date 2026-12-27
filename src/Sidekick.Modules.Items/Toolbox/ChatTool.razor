@@ -65,7 +65,7 @@
             @for (var index = 0; index < Own.Count; index++)
             {
                 var setting = Own[index];
-                <button type="button" @key="index" class="h-14 px-3 rounded-lg bg-stone-800 text-left truncate" @onclick="() => SendOwnAsync(setting)">@setting.Command</button>
+                <button type="button" @key="index" class="h-14 px-3 rounded-lg bg-stone-800 text-left truncate" @onclick="() => SendOwnAsync(setting)">@GetLabel(setting)</button>
             }
         </div>
     </section>
@@ -157,6 +157,16 @@
         return TypeAsync(message, setting.Submit);
     }
 
+    /// <summary>
+    /// The name of the last player says more than the word that stands for it.
+    /// </summary>
+    private string GetLabel(ChatSetting setting)
+    {
+        var command = setting.Command?.Trim() ?? "";
+        var name = Whispers.Count > 0 ? Whispers[0].Name : "the last player";
+        return command == LastWhisper ? $"Write to {name}" : command.Replace(LastWhisper, name);
+    }
+
     private async Task TypeAsync(string message, bool isSent)
     {
         Problem = null;
@@ -168,7 +178,7 @@
 
         if (!await typer.ChatAsync(message, isSent))
         {
-            Problem = "The game isn't in front, so nothing was sent. Open it, then tap the purple button's page again.";
+            Problem = "The game isn't in front, so nothing was sent. Go to it first, then open this page with one of the buttons above the game.";
         }
     }
 

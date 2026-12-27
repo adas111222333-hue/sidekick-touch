@@ -59,7 +59,7 @@ public static partial class ItemAffixReader
     private static readonly ItemClass[] Gear =
     [
         ItemClass.Helmet, ItemClass.BodyArmour, ItemClass.Gloves, ItemClass.Boots, ItemClass.Belt, ItemClass.Ring, ItemClass.Amulet,
-        ItemClass.Quiver, ItemClass.Shield, ItemClass.Buckler, ItemClass.Focus,
+        ItemClass.Quiver, ItemClass.Shield, ItemClass.Buckler, ItemClass.Focus, ItemClass.Trap,
     ];
 
     private static ItemAffix Create(Match header, IReadOnlyList<string> lines) => new(

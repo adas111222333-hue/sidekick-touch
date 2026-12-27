@@ -1,4 +1,6 @@
+@using Sidekick.Apis.Poe.Trade.Clients
 @using Sidekick.Apis.Poe.Trade.Filters
+@using Sidekick.Common.Exceptions
 @using Sidekick.Common.Settings
 @using Sidekick.Game.Parser
 @using Sidekick.Game.Parser.Filters.Types
@@ -40,7 +42,7 @@
             }
             <ButtonPrimary
                 Class="flex-1"
-                OnClick="() => TradeService.SearchItems(Item, Filters)"
+                OnClick="SearchAsync"
                 Disabled="TradeService.IsLoading">@Resources.Search</ButtonPrimary>
             <ButtonIcon Svg="@Lucide.RefreshCw"
                         Title="@Resources.ResetFilters"
@@ -118,6 +120,18 @@
         if (QuickPriceSelector.IsNeeded(Item) && await SettingsService.GetBoolAsync(TouchSettingKeys.QuickPrice))
         {
             await QuickPrice.RunAsync(Item, Filters);
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        try
+        {
+            await TradeService.SearchItems(Item, Filters);
+        }
+        catch (SidekickException e)
+        {
+            TradeService.ShowSearchError(e is ApiErrorException ? "The trade site didn't answer. Check your internet, then tap Search again." : e.Message);
         }
     }
 

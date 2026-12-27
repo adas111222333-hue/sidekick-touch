@@ -37,7 +37,7 @@
         }
         else
         {
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2 empty:hidden">
                 @if (Memory.Kind != SearchKind.Waystones)
                 {
                     <div class="segments">
@@ -49,10 +49,9 @@
                 {
                     <button type="button" class="h-11 px-3 rounded-lg bg-stone-800" @onclick="UseMarkedAsync">Take the @MarkedMods.Count mods I marked as bad</button>
                 }
-                <div class="grow"></div>
                 @if (Choices.Options.Count > 0)
                 {
-                    <button type="button" class="h-11 px-3 rounded-md text-violet-300" @onclick="ClearAsync">Clear all</button>
+                    <button type="button" class="ml-auto h-11 px-3 rounded-md text-violet-300" @onclick="ClearAsync">Clear all</button>
                 }
             </div>
 

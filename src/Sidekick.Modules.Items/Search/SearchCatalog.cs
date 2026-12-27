@@ -32,7 +32,7 @@ public static class SearchCatalog
             new("shield", "Shield", "s: shi"), new("buckler", "Buckler", "s: buc"), new("focus", "Focus", "s: foc"), new("quiver", "Quiver", "s: qui"),
             new("bow", "Bow", "s: bow"), new("crossbow", "Crossbow", "s: cro"), new("wand", "Wand", "s: wan"), new("staff", "Staff", "s: sta"),
             new("sceptre", "Sceptre", "s: sce"), new("quarterstaff", "Quarterstaff", "s: qua"), new("spear", "Spear", "s: spe"), new("talisman", "Talisman", "s: tal"),
-            new("dagger", "Dagger", "s: dag"), new("claw", "Claw", "s: cla"), new("flail", "Flail", "s: fla"),
+            new("dagger", "Dagger", "s: dag"), new("claw", "Claw", "s: cla"), new("flail", "Flail", "s: fla"), new("trap", "Trap", "s: tra"),
             new("mace", "One hand mace", "s: one hand m"), new("sword", "One hand sword", "s: one hand s"), new("axe", "One hand axe", "s: one hand a"),
             new("great-mace", "Two hand mace", "s: two hand m"), new("great-sword", "Two hand sword", "s: two hand s"), new("great-axe", "Two hand axe", "s: two hand a"),
         ]) { IsFolded = true },

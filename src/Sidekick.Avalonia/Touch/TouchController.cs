@@ -85,6 +85,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     private TouchButtonWindow? nextButton;
     private TouchButtonWindow? buildButton;
     private TouchButtonWindow? minimizeButton;
+    private TouchButtonWindow? toolsButton;
     private GameSwitcher? gameSwitcher;
 
     /// <summary>
@@ -124,6 +125,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
     private bool isEnabled;
     private bool isKeyboardInGame;
     private bool canMinimize;
+    private bool hasToolsButton;
     private double size = 64;
     private double opacity = 0.8;
     private double fractionX = 0.6;
@@ -336,6 +338,9 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
             minimizeButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Minimize };
             minimizeButton.ButtonTapped += () => _ = gameSwitcher.MinimizeAsync();
             minimizeButton.Dropped += _ => Refresh();
+            toolsButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Tools };
+            toolsButton.ButtonTapped += () => OpenFromTouch("/tools");
+            toolsButton.Dropped += _ => Refresh();
             keyboard.Changed += Refresh;
             foreach (var opened in Desktop?.Windows.OfType<StandardWindow>().ToList() ?? [])
             {
@@ -1271,7 +1276,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         }
 
         var place = GetButtonArea(screen);
-        var others = 3 * ((int)(SmallButtonGap * screen.Scaling) + place.Width * 4 / 5);
+        var others = SmallButtonCount * ((int)(SmallButtonGap * screen.Scaling) + place.Width * 4 / 5);
         return place.Bottom + others <= screen.Bounds.Bottom
             ? place with { Height = place.Height + others }
             : place with { Y = place.Y - others, Height = place.Height + others };
@@ -1284,6 +1289,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         buildButton?.Raise();
         keyboardButton?.Raise();
         minimizeButton?.Raise();
+        toolsButton?.Raise();
         keyboard.Raise();
     }
 
@@ -1310,9 +1316,12 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
 
         Refresh(keyboardButton, 1, isReady && ((isKeyboardInGame && !IsGameAway) || isInSidekick || keyboard.IsOpen));
 
+        // Only for players who want it, so the others keep their places.
+        Refresh(toolsButton, 2, isReady && hasToolsButton && !IsGameAway);
+
         // The last place, as far away as possible from the button that is used all the time.
-        Refresh(nextButton, 2, isReady && IsOverlayVisible);
-        Refresh(minimizeButton, 2, isReady && canMinimize && processProvider.IsPathOfExileInFocus && !IsOverlayVisible && !keyboard.IsOpen);
+        Refresh(nextButton, SmallButtonCount - 1, isReady && IsOverlayVisible);
+        Refresh(minimizeButton, SmallButtonCount - 1, isReady && canMinimize && processProvider.IsPathOfExileInFocus && !IsOverlayVisible && !keyboard.IsOpen);
 
         void Refresh(TouchButtonWindow? small, int slot, bool isShown)
         {
@@ -1335,7 +1344,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
             var pixels = main.Area.Width * 4 / 5;
             var gap = (int)(SmallButtonGap * screen.Scaling);
             var step = slot * (pixels + gap);
-            var isBelow = main.Area.Bottom + 3 * (gap + pixels) <= area.Bottom;
+            var isBelow = main.Area.Bottom + SmallButtonCount * (gap + pixels) <= area.Bottom;
             var y = isBelow ? main.Area.Bottom + gap + step : main.Area.Y - gap - pixels - step;
             var wasVisible = small.IsVisible;
             small.IdleOpacity = opacity;
@@ -1349,9 +1358,14 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
 
     private const double SmallButtonGap = 16;
 
+    /// <summary>
+    /// How many places there are for small buttons.
+    /// </summary>
+    private int SmallButtonCount => hasToolsButton ? 4 : 3;
+
     private void HideSmallButtons()
     {
-        foreach (var small in new[] { nextButton, buildButton, keyboardButton, minimizeButton })
+        foreach (var small in new[] { nextButton, buildButton, keyboardButton, minimizeButton, toolsButton })
         {
             if (small is { IsVisible: true, IsTouched: false })
             {
@@ -1454,7 +1468,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
 
     private void OnSettingsChanged(string[] keys)
     {
-        if (!keys.Any(key => key == ToolSettingKeys.DetailedCopy || TouchSettingKeys.Defaults.ContainsKey(key)))
+        if (!keys.Any(key => key is ToolSettingKeys.DetailedCopy or ToolSettingKeys.ToolsButton || TouchSettingKeys.Defaults.ContainsKey(key)))
         {
             return;
         }
@@ -1490,6 +1504,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, I
         isEnabled = await settingsService.GetBoolAsync(TouchSettingKeys.ButtonEnabled);
         isKeyboardInGame = await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardInGame);
         canMinimize = await settingsService.GetBoolAsync(TouchSettingKeys.MinimizeButton);
+        hasToolsButton = await settingsService.GetBoolAsync(ToolSettingKeys.ToolsButton);
         hasDetailedCopy = await settingsService.GetBoolAsync(ToolSettingKeys.DetailedCopy);
         missedDetails = 0;
         size = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonSize, 64), 32, 160);
