@@ -22,7 +22,7 @@ public static partial class GuideContent
     /// <param name="notes">The texts.</param>
     public static IReadOnlyList<GuideLink> GetLinks(IEnumerable<GuideNote> notes) => notes
         .SelectMany(note => note.Marks.Where(x => x is { Kind: TextMarkKind.Link, Url: not null } && x.Start >= 0 && x.Start + x.Length <= note.Text.Length)
-            .Select(x => new GuideLink(note.Text.Substring(x.Start, x.Length).Trim(), x.Url!)))
+            .Select(x => new GuideLink(ToLinkLabel(note.Text.Substring(x.Start, x.Length)), x.Url!)))
         .DistinctBy(x => x.Url)
         .ToList();
 
@@ -55,6 +55,11 @@ public static partial class GuideContent
     }
 
     private static string ToLabel(string text) => text.Trim().TrimStart('-', '◦', ' ').TrimEnd(':', '-', ' ');
+
+    /// <summary>
+    /// Authors decorate their links, like "////// LOOT FILTER //////".
+    /// </summary>
+    private static string ToLinkLabel(string text) => text.Trim().Trim('/', '-', '=', '*', '|', '>', '<', '~', '_', ' ');
 
     /// <summary>True for "a|b" and other patterns, but not for a name in quotes.</summary>
     private static bool IsSearch(string text) => HasChoices(text.Trim('"', '!', ' ')) || PatternExpression().IsMatch(text);
