@@ -1,0 +1,166 @@
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Modules.Items.Search
+
+@* Whether a waystone is safe to run. The player says which mods are bad for them with a tap, and that counts for every waystone from then on. *@
+@if (!IsLoaded)
+{
+    return;
+}
+
+<div class="mb-3 rounded-lg border p-3 flex items-center gap-3 @Verdict.Color">
+    <Icon Svg="@Verdict.Icon" Class="shrink-0"/>
+    <div class="grow">
+        <div class="font-medium">@Verdict.Title</div>
+        <div class="text-sm opacity-85">@Verdict.Text</div>
+    </div>
+</div>
+
+@if (Rewards.Count > 0)
+{
+    <div class="mb-3 grid grid-cols-3 gap-2">
+        @foreach (var (label, value) in Rewards)
+        {
+            <div @key="label" class="rounded-lg bg-stone-950 px-3 py-1.5">
+                <div class="text-sm text-stone-400">@label</div>
+                <div class="text-lg text-white">@value</div>
+            </div>
+        }
+    </div>
+}
+
+@if (Lines.Count > 0)
+{
+    <div class="mb-1.5 text-sm text-stone-400">Tap a mod that your build can't handle. Tap it again when it is fine for you.</div>
+    <div class="space-y-1.5">
+        @for (var index = 0; index < Lines.Count; index++)
+        {
+            var line = Lines[index];
+            var danger = GetDanger(line);
+            <button type="button" @key="index" class="w-full min-h-11 px-3 py-1.5 flex items-center gap-3 rounded-lg text-left @(danger == Danger.Bad ? "bg-red-950 text-red-100" : danger == Danger.Deadly ? "bg-amber-950 text-amber-100" : "bg-stone-800 text-stone-300")" @onclick="() => RateAsync(line)">
+                <Icon Svg="@(danger == Danger.Bad ? Lucide.ThumbsDown : danger == Danger.Deadly ? Lucide.Skull : Lucide.Check)" Class="@(danger == Danger.None ? "shrink-0 text-stone-500" : "shrink-0")"/>
+                <span class="grow">@line</span>
+                <span class="shrink-0 text-sm opacity-80">@(danger switch { Danger.Bad => "bad for me", Danger.Deadly => "often kills", _ => Ratings.Get(line) == false ? "fine for me" : "" })</span>
+            </button>
+        }
+    </div>
+}
+
+@if (HasBadMods)
+{
+    <button type="button" class="mt-3 w-full h-12 rounded-lg bg-violet-700 text-white" @onclick="SearchOthersAsync">Find waystones without my bad mods</button>
+}
+
+@inject WaystoneRatings Ratings
+@inject SearchMemory SearchMemory
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private enum Danger
+    {
+        None,
+        Deadly,
+        Bad,
+    }
+
+    /// <summary>
+    /// With this many mods that often kill at once, a map is hard for nearly every build.
+    /// </summary>
+    private const int ManyDeadlyMods = 3;
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    private bool IsLoaded { get; set; }
+
+    private IReadOnlyList<string> Lines { get; set; } = [];
+
+    private IReadOnlyList<(string Label, string Value)> Rewards { get; set; } = [];
+
+    private bool HasBadMods => Ratings.GetBadMods().Count > 0;
+
+    private (string Title, string Text, string Color, SvgIcon Icon) Verdict
+    {
+        get
+        {
+            const string red = "border-red-700 bg-red-950 text-red-100";
+            const string amber = "border-amber-700 bg-amber-950 text-amber-100";
+            const string green = "border-emerald-700 bg-emerald-950 text-emerald-100";
+            if (Item.Properties.Unidentified)
+            {
+                return ("Not identified", "Its mods can't be checked yet.", amber, Lucide.CircleQuestionMark);
+            }
+
+            var bad = Lines.Count(x => GetDanger(x) == Danger.Bad);
+            var deadly = Lines.Count(x => GetDanger(x) == Danger.Deadly);
+            return (bad, deadly) switch
+            {
+                ( > 0, _) => ("Don't run it", bad == 1 ? "It has a mod that is bad for you." : $"It has {bad} mods that are bad for you.", red, Lucide.ThumbsDown),
+                (_, >= ManyDeadlyMods) => ("Be careful", $"{deadly} of its mods often kill, and all at once.", amber, Lucide.Skull),
+                (_, > 0) => ("It's okay", deadly == 1 ? "One of its mods often kills." : $"{deadly} of its mods often kill.", amber, Lucide.ThumbsUp),
+                _ when Lines.Count == 0 => ("No mods", "It is safe, but there is not much in it.", green, Lucide.ThumbsUp),
+                _ => ("Looks fine", "Nothing in it often kills, and nothing you marked.", green, Lucide.ThumbsUp),
+            };
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Ratings.LoadAsync();
+
+        // All lines of the parts with stats, also those that the trade site doesn't know.
+        var blocks = Item.Stats.Select(x => x.BlockIndex).ToHashSet();
+        Lines = [.. Item.Text.Blocks.Where(x => blocks.Contains(x.Index)).SelectMany(x => x.Lines).Select(x => x.Text).Where(x => !string.IsNullOrWhiteSpace(x))];
+
+        var properties = Item.Properties;
+        Rewards =
+        [
+            .. new (string Label, int Value, string Text)[]
+            {
+                ("Tier", properties.MapTier, $"{properties.MapTier}"),
+                ("Item rarity", properties.ItemRarity, $"+{properties.ItemRarity}%"),
+                ("Pack size", properties.MonsterPackSize, $"+{properties.MonsterPackSize}%"),
+                ("Monster rarity", properties.MonsterRarity, $"+{properties.MonsterRarity}%"),
+                ("Magic monsters", properties.MagicMonsters, $"+{properties.MagicMonsters}%"),
+                ("Rare monsters", properties.RareMonsters, $"+{properties.RareMonsters}%"),
+                ("Monster effectiveness", properties.MonsterEffectiveness, $"+{properties.MonsterEffectiveness}%"),
+                ("Waystone drops", properties.WaystoneDropChance, $"+{properties.WaystoneDropChance}%"),
+            }.Where(x => x.Value > 0).Select(x => (x.Label, x.Text)),
+            .. properties.RevivesAvailable > 0 || properties.AugmentedProperties.Contains(nameof(ItemProperties.RevivesAvailable)) ? [("Revives", $"{properties.RevivesAvailable}")] : Array.Empty<(string, string)>(),
+        ];
+        IsLoaded = true;
+        await base.OnParametersSetAsync();
+    }
+
+    private Danger GetDanger(string line) => Ratings.Get(line) switch
+    {
+        true => Danger.Bad,
+        false => Danger.None,
+        _ => WaystoneMods.Find(line)?.IsDangerous == true ? Danger.Deadly : Danger.None,
+    };
+
+    /// <summary>
+    /// Goes from "didn't say" to bad and back. A mod that often kills has fine in between, since it looks different then.
+    /// </summary>
+    private Task RateAsync(string line) => Ratings.SetAsync(line, Ratings.Get(line) switch
+    {
+        null => true,
+        true => WaystoneMods.Find(line)?.IsDangerous == true ? false : null,
+        false => null,
+    });
+
+    private async Task SearchOthersAsync()
+    {
+        await SearchMemory.LoadAsync();
+        var choices = SearchMemory.Get(SearchKind.Waystones).Copy();
+        foreach (var mod in Ratings.GetBadMods())
+        {
+            choices.Options[mod.Id] = null;
+        }
+
+        SearchMemory.Kind = SearchKind.Waystones;
+        await SearchMemory.SetAsync(SearchKind.Waystones, choices);
+        NavigationManager.NavigateTo("/tools/search");
+    }
+
+}

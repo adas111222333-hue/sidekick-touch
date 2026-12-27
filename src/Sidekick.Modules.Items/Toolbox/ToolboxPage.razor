@@ -1,0 +1,72 @@
+@page "/tools"
+@page "/tools/{Tool}"
+@page "/search"
+@using Sidekick.Common.Settings
+@using Sidekick.Modules.Items.Search
+
+@* Small helpers for while playing, one tap away from each other. *@
+<LayoutMenu>
+    <ChildContent>
+        <div class="h-full flex flex-col text-stone-200">
+            <div class="flex items-center gap-3 px-3 py-2">
+                <div class="segments grow grid! grid-cols-3">
+                    @foreach (var (id, label, icon) in Tools)
+                    {
+                        <button type="button" @key="id" class="flex items-center justify-center gap-2 h-11! font-caps text-base @(id == Current ? "is-on" : "")" @onclick="() => Open(id)">
+                            <Icon Svg="icon"/>
+                            <span>@label</span>
+                        </button>
+                    }
+                </div>
+                <ClockAndBattery/>
+            </div>
+            <div class="grow min-h-0" @key="Current">
+                @switch (Current)
+                {
+                    case "chat":
+                        <ChatTool/> break;
+                    case "notes":
+                        <NotesTool/> break;
+                    case "search":
+                        <SearchTool/> break;
+                }
+            </div>
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject ISettingsService SettingsService
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private static readonly (string Id, string Label, SvgIcon Icon)[] Tools =
+    [
+        ("search", "Search", Lucide.Search),
+        ("chat", "Chat", Lucide.MessageCircle),
+        ("notes", "Notes", Lucide.NotebookPen),
+    ];
+
+    /// <summary>
+    /// The tool to show, or null for the one that was open last.
+    /// </summary>
+    [Parameter]
+    public string? Tool { get; set; }
+
+    private string? Current { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var wanted = Tool ?? (new Uri(NavigationManager.Uri).AbsolutePath == "/search" ? "search" : await SettingsService.GetStringAsync(ToolSettingKeys.LastTool));
+        Current = Tools.Any(x => x.Id == wanted) ? wanted : Tools[0].Id;
+        if (Tool != null && Tool == Current)
+        {
+            await SettingsService.SetAsync(ToolSettingKeys.LastTool, Current);
+        }
+
+        await base.OnParametersSetAsync();
+    }
+
+    private void Open(string tool) => NavigationManager.NavigateTo($"/tools/{tool}");
+
+}

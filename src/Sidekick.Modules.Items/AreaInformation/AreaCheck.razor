@@ -77,7 +77,6 @@ else
         NoRegex = string.IsNullOrEmpty(regexValue);
         if (string.IsNullOrEmpty(regexValue)) return;
 
-        var regex = new Regex(regexValue, RegexOptions.IgnoreCase);
         var text = Item.Text.Text;
         var lines = text.Split(new[]
         {

@@ -24,7 +24,7 @@ namespace Sidekick.Avalonia.Touch;
 /// the second tap isn't a click in the game. Sidekick then moves the real mouse pointer to the item and copies it, like a
 /// hotkey would.
 /// </summary>
-public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
+public sealed class TouchController : IGearScanner, IPlayerScreen, IGameTyper, IDisposable
 {
     private const string ClipboardPlaceholder = "Sidekick Touch is waiting for an item.";
 
@@ -707,10 +707,14 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
                 await Task.Delay(rest);
             }
 
+            // With Alt, the game also writes down the tiers. The second try is without it, for players who use these keys for something else.
+            var isDetailed = IsCopyingDetails && wait != SecondTryWait;
+
             // On another thread, since it holds the keys for a moment.
-            await Task.Run(() => inputProvider.PressKey("Ctrl+C"));
+            await Task.Run(() => inputProvider.PressKey(isDetailed ? "Ctrl+Alt+C" : "Ctrl+C"));
             if (await WaitForItemAsync(TimeSpan.FromMilliseconds(wait)) is { } text)
             {
+                missedDetails = isDetailed || text.Contains('{') ? 0 : missedDetails + 1;
                 return text;
             }
         }
@@ -719,6 +723,15 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
     }
 
     private const int SecondTryWait = 380;
+
+    /// <summary>
+    /// How many items in a row only came without their tiers. After a few, the game doesn't seem to know these keys, and trying them first only takes time.
+    /// </summary>
+    private int missedDetails;
+
+    private bool hasDetailedCopy;
+
+    private bool IsCopyingDetails => hasDetailedCopy && missedDetails < 4;
 
     /// <summary>
     /// Where to look, in slots from the finger, how long the mouse rests there and how long to wait for the item, in
@@ -946,6 +959,137 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
         hasMadeRoom = false;
         OpenFromTouch(page);
     });
+
+    #region Typing in the game
+
+    /// <summary>
+    /// How long the game gets to notice a new text in the clipboard. Wine copies it in the background, and pastes the one before it when it is asked too early.
+    /// </summary>
+    private static readonly TimeSpan ClipboardDelay = TimeSpan.FromMilliseconds(180);
+
+    /// <summary>
+    /// How long a key is held, and how long the next one waits, so that the game sees them at a low frame rate too.
+    /// </summary>
+    private static readonly TimeSpan KeyDelay = TimeSpan.FromMilliseconds(35);
+
+    private const ushort FindCode = 33;
+
+    private const ushort EnterCode = 28;
+
+    /// <inheritdoc/>
+    Task<bool> IGameTyper.SearchAsync(string text) => TypeInGameAsync(text, [(FindCode, true), (TouchKeyboardLayout.PasteCode, true)], hasKeyboard: false);
+
+    /// <inheritdoc/>
+    Task<bool> IGameTyper.ChatAsync(string message, bool isSent)
+    {
+        // What is left in the line of the chat, like the name of the last player who was written to, would end up in the message.
+        List<(ushort Code, bool WithControl)> keys = [(EnterCode, false), (TouchKeyboardLayout.SelectAllCode, true), (TouchKeyboardLayout.BackspaceCode, false), (TouchKeyboardLayout.PasteCode, true)];
+        if (isSent)
+        {
+            keys.Add((EnterCode, false));
+        }
+
+        return TypeInGameAsync(message, keys, hasKeyboard: !isSent);
+    }
+
+    /// <summary>
+    /// Goes back to the game, pastes a text there with the keys of the on-screen keyboard, and gives the clipboard back.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="keys">The keys, with Ctrl or without.</param>
+    /// <param name="hasKeyboard">Whether the player goes on typing.</param>
+    private Task<bool> TypeInGameAsync(string text, IReadOnlyList<(ushort Code, bool WithControl)> keys, bool hasKeyboard) => Dispatcher.UIThread.InvokeAsync(async () =>
+    {
+        try
+        {
+            if (platform == null || state != TouchButtonState.Ready)
+            {
+                return false;
+            }
+
+            var before = await settingsService.GetBoolAsync(SettingKeys.RetainClipboard) ? await clipboardProvider.GetText() : null;
+            await clipboardProvider.SetText(text);
+            platform.Prepare();
+
+            var wasOverlayOpen = IsOverlayVisible;
+            if (IsGameAway && gameSwitcher != null)
+            {
+                await gameSwitcher.ReturnAsync();
+            }
+
+            CloseOverlay();
+            if (!await WaitForGameAsync())
+            {
+                if (wasOverlayOpen)
+                {
+                    ShowHint("It is copied. Tap into Path of Exile and paste it with the keyboard.");
+                }
+
+                return false;
+            }
+
+            await Task.Delay(ClipboardDelay);
+            foreach (var (code, withControl) in keys)
+            {
+                // The player can leave the game at any moment, and the rest would be typed into another program.
+                if (!processProvider.IsPathOfExileInFocus)
+                {
+                    return false;
+                }
+
+                await PressAsync(platform, code, withControl);
+            }
+
+            if (hasKeyboard && !keyboard.IsOpen)
+            {
+                await keyboard.ToggleAsync();
+            }
+
+            if (!string.IsNullOrEmpty(before))
+            {
+                await Task.Delay(ClipboardDelay * 2);
+                await clipboardProvider.SetText(before);
+            }
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Touch] Could not type in the game.");
+            return false;
+        }
+        finally
+        {
+            Refresh();
+        }
+    });
+
+    private static async Task PressAsync(ITouchPlatform touchPlatform, ushort code, bool withControl)
+    {
+        try
+        {
+            if (withControl)
+            {
+                touchPlatform.SetKey(TouchKeyboardLayout.ControlCode, true);
+                await Task.Delay(KeyDelay);
+            }
+
+            touchPlatform.SetKey(code, true);
+            await Task.Delay(KeyDelay);
+        }
+        finally
+        {
+            touchPlatform.SetKey(code, false);
+            if (withControl)
+            {
+                touchPlatform.SetKey(TouchKeyboardLayout.ControlCode, false);
+            }
+        }
+
+        await Task.Delay(KeyDelay);
+    }
+
+    #endregion
 
     private void CloseOverlay()
     {
@@ -1310,7 +1454,7 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
 
     private void OnSettingsChanged(string[] keys)
     {
-        if (!keys.Any(TouchSettingKeys.Defaults.ContainsKey))
+        if (!keys.Any(key => key == ToolSettingKeys.DetailedCopy || TouchSettingKeys.Defaults.ContainsKey(key)))
         {
             return;
         }
@@ -1346,6 +1490,8 @@ public sealed class TouchController : IGearScanner, IPlayerScreen, IDisposable
         isEnabled = await settingsService.GetBoolAsync(TouchSettingKeys.ButtonEnabled);
         isKeyboardInGame = await settingsService.GetBoolAsync(TouchSettingKeys.KeyboardInGame);
         canMinimize = await settingsService.GetBoolAsync(TouchSettingKeys.MinimizeButton);
+        hasDetailedCopy = await settingsService.GetBoolAsync(ToolSettingKeys.DetailedCopy);
+        missedDetails = 0;
         size = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonSize, 64), 32, 160);
         opacity = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonOpacity, 0.8), 0.15, 1);
         fractionX = Math.Clamp(await GetNumberAsync(TouchSettingKeys.ButtonX, 0.6), 0, 1);

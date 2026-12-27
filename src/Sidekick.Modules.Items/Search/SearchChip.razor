@@ -1,0 +1,55 @@
+@* One thing to look for. Once it is on, the lowest number can be set right next to it. *@
+<div class="flex items-stretch rounded-lg overflow-hidden @(IsOn ? OnColor : "bg-stone-800 text-stone-200")">
+    <button type="button" class="h-11 px-3 flex items-center gap-1.5 whitespace-nowrap" @onclick="ToggleAsync">
+        @if (Option.IsDangerous)
+        {
+            <Icon Svg="Lucide.Skull" Class="@(IsOn ? "text-white" : "text-red-400")"/>
+        }
+        <span>@Option.Label</span>
+    </button>
+    @if (IsOn && Option.HasNumber)
+    {
+        <button type="button" class="h-11 w-11 flex items-center justify-center bg-black/25" aria-label="Less" @onclick="() => StepAsync(-1)"><Icon Svg="Lucide.Minus"/></button>
+        <input type="text" inputmode="numeric" class="w-16 h-11! min-h-0! p-0 border-0 bg-black/40 text-center text-white placeholder-violet-200" placeholder="any" value="@Minimum" @oninput="OnInputAsync"/>
+        <button type="button" class="h-11 w-11 flex items-center justify-center bg-black/25" aria-label="More" @onclick="() => StepAsync(1)"><Icon Svg="Lucide.Plus"/></button>
+    }
+</div>
+
+@code {
+
+    [Parameter]
+    public required SearchOption Option { get; set; }
+
+    [Parameter]
+    public bool IsOn { get; set; }
+
+    /// <summary>
+    /// The lowest number, or null for any.
+    /// </summary>
+    [Parameter]
+    public int? Minimum { get; set; }
+
+    /// <summary>
+    /// The classes for the color when it is on.
+    /// </summary>
+    [Parameter]
+    public string OnColor { get; set; } = "bg-violet-700 text-white";
+
+    /// <summary>
+    /// Raised with whether it is on, and the lowest number.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(bool IsOn, int? Minimum)> OnChange { get; set; }
+
+    private Task ToggleAsync() => OnChange.InvokeAsync((!IsOn, IsOn ? null : Option.Suggested));
+
+    private Task StepAsync(int direction)
+    {
+        var next = Minimum is { } number ? number + direction * Option.Step : direction > 0 ? Option.Suggested ?? Option.Step : (int?)null;
+        return OnChange.InvokeAsync((true, next is > 0 ? Math.Min(next.Value, Option.Most) : null));
+    }
+
+    private Task OnInputAsync(ChangeEventArgs args) =>
+        OnChange.InvokeAsync((true, int.TryParse(args.Value?.ToString(), out var number) && number > 0 ? Math.Min(number, Option.Most) : null));
+
+}

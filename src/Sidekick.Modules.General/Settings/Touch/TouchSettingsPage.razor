@@ -9,6 +9,7 @@
 @using Sidekick.Common.Ui.Localization
 @using Sidekick.Common.Ui.Menu
 @using Sidekick.Common.Ui.Settings
+@using Sidekick.Modules.General.Settings.Application
 @using Microsoft.Extensions.Localization
 
 @* The texts are not in the resource files, so updates from the original Sidekick don't conflict with them. *@
@@ -68,6 +69,10 @@
                 <div class="text-sm dark:text-zinc-300">
                     Off, you pick the stats yourself, or tap "Price it" when you want it done for you.
                 </div>
+                <SettingCheckboxEditor SettingKey="@ToolSettingKeys.DetailedCopy" Label="Show the tiers of an item"/>
+                <div class="text-sm dark:text-zinc-300">
+                    The button then copies items with Ctrl+Alt+C instead of Ctrl+C, so the game adds the tiers and what each number could have been.
+                </div>
             </FormFieldset>
 
             <FormFieldset Legend="Build helper">
@@ -79,6 +84,7 @@
 
             <FormFieldset Legend="Pages">
                 <SettingCheckboxEditor SettingKey="@TouchSettingKeys.LargeControls" Label="Bigger buttons and fields"/>
+                <ZoomEditor/>
             </FormFieldset>
 
             <div class="flex justify-center mb-1">
@@ -105,7 +111,7 @@
 
     private bool AreSettingsModified { get; set; }
 
-    private static string[] Keys { get; } = [.. TouchSettingKeys.Defaults.Keys];
+    private static string[] Keys { get; } = [.. TouchSettingKeys.Defaults.Keys, ToolSettingKeys.DetailedCopy, SettingKeys.Zoom];
 
     private List<SelectOption> Sizes { get; } =
     [
