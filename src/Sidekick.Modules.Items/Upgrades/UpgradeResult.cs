@@ -26,6 +26,16 @@ public sealed record UpgradeResult
     public int Total { get; init; }
 
     /// <summary>
+    /// The ids of all items of the search, to load more of them. Empty when there is nothing more to load.
+    /// </summary>
+    public IReadOnlyList<string> ListingIds { get; init; } = [];
+
+    /// <summary>
+    /// How many of them were loaded so far.
+    /// </summary>
+    public int Loaded { get; init; } = 10;
+
+    /// <summary>
     /// The search on the trade site, to open it there.
     /// </summary>
     public string? QueryId { get; init; }

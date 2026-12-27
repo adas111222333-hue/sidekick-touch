@@ -1,0 +1,217 @@
+@inherits ShopComponent
+@using Sidekick.Builds.Advice
+@using Sidekick.Modules.Items.Shop.List
+@using Sidekick.Modules.Items.Shop.Round
+
+@if (Advice == null)
+{
+    <ShopNote Button="Choose a build">Follow a build, and this page lists everything it needs that can be bought: gear, lineage gems, jewels, runes and charms, with their prices.</ShopNote>
+}
+else if (List is not { } advice)
+{
+    <div class="skeleton h-20 mb-3"></div>
+    <div class="skeleton h-64"></div>
+}
+else
+{
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+        <div class="flex items-center rounded-xl bg-stone-950/70 p-1">
+            <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" aria-label="The stage before" disabled="@(StageIndex <= 0)" @onclick="() => ShowStageAsync(StageIndex - 1)"><Icon Svg="Lucide.ChevronLeft"/></button>
+            <button type="button" class="w-44 h-11 px-1 leading-tight" @onclick="() => ShowStageAsync(null)">
+                <span class="block truncate text-sm text-white">@advice.Stage.Name</span>
+                <span class="block truncate text-xs @(IsOtherStage ? "text-amber-400" : "text-stone-400")">@(IsOtherStage ? "Tap for my stage" : "My stage now")</span>
+            </button>
+            <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" aria-label="The next stage" disabled="@(StageIndex >= Advice.Guide.Stages.Count - 1)" @onclick="() => ShowStageAsync(StageIndex + 1)"><Icon Svg="Lucide.ChevronRight"/></button>
+        </div>
+        <MoneyInput OnSet="Refresh"/>
+        <div class="grow text-right leading-tight">
+            <div class="text-xs text-stone-400">Still to buy</div>
+            <div class="text-xl"><Money Exalted="Missing" Rates="Rates" Class="text-white"/></div>
+        </div>
+    </div>
+
+    <RunnerBar Runner="Runner"/>
+    @if (Problem != null)
+    {
+        <div class="mb-3 rounded-xl border border-amber-700 bg-amber-950 p-3 text-sm text-amber-100">@Problem</div>
+    }
+    @if (Unpriced.Count > 0 && !Runner.IsRunning)
+    {
+        <button type="button" class="mb-3 w-full min-h-12 px-4 py-2 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2" @onclick="() => FindPricesAsync(Unpriced)"><Icon Svg="Lucide.Search"/> Get @(Unpriced.Count == 1 ? "the price of 1 more item" : $"the prices of {Unpriced.Count} more items") from the trade site</button>
+    }
+    @if (Advice.Gear.NoGearKnown)
+    {
+        <button type="button" class="mb-3 w-full min-h-11 px-3 py-2 rounded-xl bg-stone-800 text-left text-sm text-stone-300" @onclick="@(() => Navigation.NavigateTo("/build/builds"))">I don't know what you wear yet. <span class="text-violet-300">Load your character</span>, and I leave out what you have.</button>
+    }
+
+    @foreach (var group in Groups)
+    {
+        <div class="mb-4" @key="group.Kind">
+            <div class="flex items-baseline gap-2 mb-1.5">
+                <span class="font-caps text-lg text-white">@group.Title</span>
+                <span class="grow text-sm text-stone-400">@group.Hint</span>
+                @if (group.Total > 0)
+                {
+                    <Money Exalted="group.Total" Rates="Rates" Class="text-sm text-stone-300"/>
+                }
+            </div>
+            <div class="grid grid-cols-1 min-[900px]:grid-cols-2 gap-2">
+                @foreach (var item in group.Items)
+                {
+                    <ShoppingRow @key="item.Key" Item="item" Price="GetPrice(item)" Rates="Rates" Hint="@GetHint(item)" IsFound="GetMarket(item) == null" IsOwned="IsOwned(item)"
+                                 IsAffordable="@(Budget != null && GetPrice(item) * item.Count <= Budget)" IsBusy="Runner.IsRunning" Picture="@GetPicture(item)"
+                                 OnOpen="() => Open(item)" OnPrice="@(CanFind(item) ? EventCallback.Factory.Create(this, () => FindPricesAsync([item])) : default)" OnTick="() => Tick(item)"/>
+                }
+            </div>
+        </div>
+    }
+    @if (Items.Count == 0)
+    {
+        <ShopNote>This stage of the guide doesn't name anything that can be bought.</ShopNote>
+    }
+    else if (OwnedCount > 0)
+    {
+        <button type="button" class="w-full h-11 rounded-xl bg-stone-950/60 text-stone-300" @onclick="() => ShowsOwned = !ShowsOwned">@(ShowsOwned ? "Hide what I have" : $"Show the {OwnedCount} I have already")</button>
+    }
+}
+
+@inject ShoppingListBuilder Builder
+@inject StageAdviser Stages
+@inject ShopRunner Runner
+@inject ShoppingPrices Finder
+
+@code {
+
+    private static readonly (ShoppingKind Kind, string Title, string Hint)[] Kinds =
+    [
+        (ShoppingKind.Gear, "Gear", "the most important first"),
+        (ShoppingKind.Lineage, "Lineage gems", "they can't be cut"),
+        (ShoppingKind.Jewel, "Jewels", "tick those you have"),
+        (ShoppingKind.Rune, "Runes and soul cores", "tick those you have"),
+        (ShoppingKind.Flask, "Flasks and charms", ""),
+        (ShoppingKind.Uncut, "Gems to cut", "most of them drop on their own"),
+    ];
+
+    /// <summary>
+    /// The advice the list is for. Another one than usual when the player looks at another stage.
+    /// </summary>
+    private BuildAdvice? List { get; set; }
+
+    private IReadOnlyList<ShoppingItem> Items { get; set; } = [];
+
+    private IReadOnlyDictionary<string, MarketEntry> Prices { get; set; } = new Dictionary<string, MarketEntry>();
+
+    /// <summary>
+    /// Whether the usual prices were asked for. What has none after that needs a search.
+    /// </summary>
+    private bool ArePricesLoaded { get; set; }
+
+    private HashSet<string> asked = [];
+
+    private bool ShowsOwned { get; set; }
+
+    private string? Problem { get; set; }
+
+    private int StageIndex => Advice?.Guide.Stages.ToList().FindIndex(x => x.Id == List?.Stage.Id) ?? 0;
+
+    private bool IsOtherStage => List != null && List.Stage.Id != Advice?.Stage.Id;
+
+    private decimal? Budget => Book.GetMoney(Rates);
+
+    private int OwnedCount => Items.Count(IsOwned);
+
+    /// <summary>
+    /// What everything costs that is missing, as far as the prices are known.
+    /// </summary>
+    private decimal? Missing => Items.Where(x => !IsOwned(x)).Select(x => GetPrice(x) * x.Count).Where(x => x != null).ToList() is { Count: > 0 } prices ? prices.Sum() : null;
+
+    private List<ShoppingItem> Unpriced => Items.Where(x => !IsOwned(x) && CanFind(x) && GetPrice(x) == null).ToList();
+
+    private IEnumerable<(ShoppingKind Kind, string Title, string Hint, List<ShoppingItem> Items, decimal Total)> Groups => Kinds
+        .Select(x => (x.Kind, x.Title, x.Hint, Items: Items.Where(y => y.Kind == x.Kind && (ShowsOwned || !IsOwned(y))).OrderBy(IsOwned).ToList()))
+        .Where(x => x.Items.Count > 0)
+        .Select(x => (x.Kind, x.Title, x.Hint, x.Items, x.Items.Where(y => !IsOwned(y)).Sum(y => GetPrice(y) * y.Count ?? 0)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        Runner.Changed += Refresh;
+        await base.OnInitializedAsync();
+        await ShowAsync();
+    }
+
+    protected override void OnChanged() => _ = ShowAsync();
+
+    private Task ShowStageAsync(int? index)
+    {
+        Runner.Stop();
+        Problem = null;
+        Place.StageId = index is { } place ? Advice?.Guide.Stages.ElementAtOrDefault(place)?.Id : null;
+        return ShowAsync();
+    }
+
+    /// <summary>
+    /// Writes the list, and shows it before its prices are there.
+    /// </summary>
+    private Task ShowAsync() => LoadAsync(async () =>
+    {
+        List = await Stages.GetAsync(Place.StageId);
+        Items = List == null ? [] : Builder.Create(List).DistinctBy(x => x.Key).ToList();
+        StateHasChanged();
+
+        // The character changes with every level, but what the list needs prices for rarely does.
+        var names = Items.Where(x => x.HasMarketPrice).Select(x => x.Name).ToHashSet();
+        if (names.IsSubsetOf(asked) && ArePricesLoaded) return;
+
+        asked = names;
+        ArePricesLoaded = false;
+        Prices = await Market.FindAsync(names, Closed);
+        ArePricesLoaded = true;
+        StateHasChanged();
+    });
+
+    private bool IsOwned(ShoppingItem item) => item.IsOwned || List != null && Book.IsOwned(List.Guide.Id, item.Key);
+
+    private decimal? GetPrice(ShoppingItem item) => GetMarket(item)?.Price ?? Find(item)?.Price;
+
+    private MarketEntry? GetMarket(ShoppingItem item) => item.HasMarketPrice ? Prices.GetValueOrDefault(item.Name) : null;
+
+    private FoundPrice? Find(ShoppingItem item) => List == null ? null : Finder.Get(List, item);
+
+    private string? GetHint(ShoppingItem item) => GetMarket(item) is { } entry
+        ? entry.IsUncertain ? $"only {entry.Listed} on sale" : null
+        : Find(item) is { } found ? AgeText.Get(found.At) : null;
+
+    /// <summary>
+    /// Whether a search can find a price. poe.ninja doesn't know every unique, so those are looked for as well.
+    /// </summary>
+    private bool CanFind(ShoppingItem item) => item.HasMarketPrice
+        ? ArePricesLoaded && item.Kind is not (ShoppingKind.Rune or ShoppingKind.Uncut) && GetMarket(item) == null
+        : true;
+
+    private string? GetPicture(ShoppingItem item) => item.Kind is ShoppingKind.Lineage or ShoppingKind.Rune or ShoppingKind.Uncut ? Market.GetImage(item.Name) : null;
+
+    private void Tick(ShoppingItem item)
+    {
+        if (List == null || item.IsOwned) return;
+
+        Book.SetOwned(List.Guide.Id, item.Key, !IsOwned(item));
+    }
+
+    private void Open(ShoppingItem item) => Navigation.NavigateTo(ShoppingPrices.GetPage(item));
+
+    private Task FindPricesAsync(IReadOnlyList<ShoppingItem> items)
+    {
+        if (List is not { } advice) return Task.CompletedTask;
+
+        Problem = null;
+        var budget = Budget is { } money ? (int?)Math.Ceiling(money) : null;
+        return Runner.RunAsync(items, x => x.Slot == null ? x.Name : x.Place, async (item, token) => Problem = await Finder.FindAsync(advice, item, budget, token) ?? Problem);
+    }
+
+    public override void Dispose()
+    {
+        Runner.Dispose();
+        base.Dispose();
+    }
+
+}

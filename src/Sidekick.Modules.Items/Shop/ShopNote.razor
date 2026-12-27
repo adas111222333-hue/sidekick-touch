@@ -1,0 +1,26 @@
+@* A short text when there is nothing to show, with what helps. *@
+<div class="rounded-xl bg-stone-800 p-4">
+    <div class="text-stone-200">@ChildContent</div>
+    @if (Button != null)
+    {
+        <button type="button" class="mt-3 h-12 px-5 rounded-xl bg-violet-700 text-white" @onclick="() => Navigation.NavigateTo(Page)">@Button</button>
+    }
+</div>
+
+@inject NavigationManager Navigation
+
+@code {
+
+    [Parameter]
+    public required RenderFragment ChildContent { get; set; }
+
+    [Parameter]
+    public string? Button { get; set; }
+
+    /// <summary>
+    /// The page the button leads to.
+    /// </summary>
+    [Parameter]
+    public string Page { get; set; } = "/build/builds";
+
+}

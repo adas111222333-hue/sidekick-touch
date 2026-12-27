@@ -1,0 +1,200 @@
+@inherits ShopComponent
+@using Sidekick.Modules.Items.Shop.Offers
+@using Sidekick.Modules.Items.Shop.Saved
+
+<div class="flex items-center gap-2 mb-2">
+    <input type="text" class="grow min-w-0 h-12 px-3 rounded-xl bg-stone-950/70 border border-stone-700" placeholder="What is it worth? Type any name: headhunter, iron rune, uncut..." value="@Place.Search" @oninput="x => Search(x.Value?.ToString())"/>
+    @if (Place.Search.Length > 0)
+    {
+        <button type="button" class="shrink-0 size-12 rounded-xl bg-stone-800 flex items-center justify-center" aria-label="Clear" @onclick="() => Search(null)"><Icon Svg="Lucide.X"/></button>
+    }
+</div>
+
+@if (Place.Search.Length == 0)
+{
+    <div class="flex flex-wrap gap-1.5 mb-2">
+        @foreach (var category in ShowsAllKinds ? MarketCategory.All : MarketCategory.All.Where(x => FirstKinds.Contains(x.Type) || x == Place.Category))
+        {
+            <button type="button" @key="category.Type" class="h-11 px-3 rounded-lg text-sm @(category == Place.Category ? "bg-violet-700 text-white" : "bg-stone-800 text-stone-300")" @onclick="() => ShowAsync(category)">@category.Label</button>
+        }
+        <button type="button" class="h-11 px-3 rounded-lg text-sm bg-stone-950/60 text-violet-200" @onclick="() => ShowsAllKinds = !ShowsAllKinds">@(ShowsAllKinds ? "Fewer" : "More...")</button>
+    </div>
+    <div class="segments mb-3 w-fit">
+        @foreach (var (order, label) in Orders)
+        {
+            <button type="button" @key="order" class="@(order == Order ? "is-on" : "")" @onclick="() => Order = order">@label</button>
+        }
+    </div>
+}
+
+@if (IsLoading && Shown.Count == 0)
+{
+    <div class="skeleton h-16 mb-2"></div>
+    <div class="skeleton h-16 mb-2"></div>
+    <div class="skeleton h-16"></div>
+}
+else if (Shown.Count == 0)
+{
+    <ShopNote>
+        @if (Place.Search.Length > 0)
+        {
+            <text>@(Place.Search.Trim().Length < 2 ? "Keep typing..." : "Nothing is called like that. Rare and magic items have no usual price: check those with the purple button in the game.")</text>
+        }
+        else
+        {
+            <text>poe.ninja has no prices for this kind right now. A new league needs some hours until it has them.</text>
+        }
+    </ShopNote>
+}
+else
+{
+    <div class="space-y-1.5">
+        @foreach (var entry in Shown.Take(Most))
+        {
+            var id = SavedChecker.GetId(entry);
+            <MarketRow @key="id" Entry="entry" Rates="Rates" Picture="@Market.GetImage(entry.Name)" ShowsCategory="Place.Search.Length > 0" IsOpen="Opened == id" OnToggle="() => Opened = Opened == id ? null : id">
+                <button type="button" class="h-11 px-4 rounded-lg bg-violet-700 text-white text-sm inline-flex items-center gap-2" @onclick="() => Navigation.NavigateTo(CreateSearch(entry).GetPage())"><Icon Svg="Lucide.ShoppingCart"/> Who sells it</button>
+                @if (entry.Price != null)
+                {
+                    <button type="button" class="h-11 px-4 rounded-lg bg-stone-950/60 text-sm inline-flex items-center gap-2" @onclick="() => LoadAsync(() => Checker.ToggleAsync(entry))"><Icon Svg="@(Book.IsSaved(id) ? Lucide.BookmarkCheck : Lucide.Bookmark)"/> @(Book.IsSaved(id) ? "Saved" : "Watch the price")</button>
+                }
+                @if (entry.TradeId is { } currency && Rates.Get(currency) != null)
+                {
+                    <button type="button" class="h-11 px-4 rounded-lg bg-stone-950/60 text-sm inline-flex items-center gap-2" @onclick="() => Convert(currency)"><Icon Svg="Lucide.ArrowLeftRight"/> Convert</button>
+                }
+            </MarketRow>
+        }
+    </div>
+    @if (Shown.Count > Most)
+    {
+        <button type="button" class="mt-2 w-full h-11 rounded-xl bg-stone-950/60 text-stone-300" @onclick="() => Most += Page">Show more, there are @(Shown.Count - Most) left</button>
+    }
+}
+
+@inject SavedChecker Checker
+
+@code {
+
+    private enum PriceOrder
+    {
+        Price,
+        Rising,
+        Falling,
+        Name,
+    }
+
+    private const int Page = 40;
+
+    private const int MostFound = 40;
+
+    /// <summary>
+    /// Waits for more letters before it searches, because each search can need prices that aren't loaded yet.
+    /// </summary>
+    private static readonly TimeSpan SearchDelay = TimeSpan.FromMilliseconds(300);
+
+    /// <summary>
+    /// What most players look for. The others are one tap away.
+    /// </summary>
+    private static readonly string[] FirstKinds = ["Currency", "LineageSupportGems", "UncutGems", "Runes", "SoulCores", "Essences", "Ritual", "UniqueWeapons", "UniqueArmours", "UniqueAccessories", "UniqueJewels"];
+
+    private static readonly (PriceOrder Order, string Label)[] Orders = [(PriceOrder.Price, "Most expensive"), (PriceOrder.Rising, "Rising"), (PriceOrder.Falling, "Falling"), (PriceOrder.Name, "A to Z")];
+
+    private bool ShowsAllKinds { get; set; }
+
+    private bool IsLoading { get; set; } = true;
+
+    private int Most { get; set; } = Page;
+
+    private string? Opened { get; set; }
+
+    private IReadOnlyList<MarketEntry> Entries { get; set; } = [];
+
+    private int searches;
+
+    private PriceOrder Order
+    {
+        get;
+        set
+        {
+            field = value;
+            Arrange();
+        }
+    }
+
+    /// <summary>
+    /// The entries in the order the player wants.
+    /// </summary>
+    private IReadOnlyList<MarketEntry> Shown { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (Place.Search.Length > 0) await FindAsync(++searches);
+        else await ShowAsync(Place.Category);
+    }
+
+    private Task ShowAsync(MarketCategory category)
+    {
+        Place.Category = category;
+        var search = ++searches;
+        return LoadIntoAsync(search, () => Market.GetAsync(category, Closed));
+    }
+
+    private void Search(string? search)
+    {
+        Place.Search = search ?? "";
+        _ = Place.Search.Length > 0 ? FindAsync(++searches) : ShowAsync(Place.Category);
+    }
+
+    private async Task FindAsync(int search)
+    {
+        await Task.Delay(SearchDelay);
+        if (search != searches || Closed.IsCancellationRequested) return;
+
+        await LoadIntoAsync(search, () => Market.SearchAsync(Place.Search, MostFound, Closed));
+    }
+
+    /// <summary>
+    /// Shows what is loaded, unless the player wants something else by then.
+    /// </summary>
+    private async Task LoadIntoAsync(int search, Func<Task<IReadOnlyList<MarketEntry>>> load)
+    {
+        IsLoading = true;
+        IReadOnlyList<MarketEntry> entries = [];
+        await LoadAsync(async () => entries = await load());
+        if (search != searches) return;
+
+        IsLoading = false;
+        Entries = entries;
+        Most = Page;
+        Opened = null;
+        Arrange();
+        Refresh();
+    }
+
+    private void Arrange() => Shown = Place.Search.Length > 0 ? Entries : Order switch
+    {
+        // What nearly nobody sells jumps around, and that is no trend.
+        PriceOrder.Rising => Entries.Where(x => x is { Change: > 0, IsUncertain: false }).OrderByDescending(x => x.Change).ToList(),
+        PriceOrder.Falling => Entries.Where(x => x is { Change: < 0, IsUncertain: false }).OrderBy(x => x.Change).ToList(),
+        PriceOrder.Name => Entries.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList(),
+        _ => Entries.OrderByDescending(x => x.Price ?? -1).ToList(),
+    };
+
+    private void Convert(string currency)
+    {
+        Place.From = currency;
+        Place.To = currency == ShopRates.Exalted ? ShopRates.Divine : ShopRates.Exalted;
+        Place.Amount = 1;
+        Navigation.NavigateTo("/shop/currency");
+    }
+
+    private static OfferSearch CreateSearch(MarketEntry entry) => new()
+    {
+        Title = entry.Name,
+        Name = entry.Category.Type.StartsWith("Unique", StringComparison.Ordinal) ? entry.Name : null,
+        Type = entry.Category.IsExchange ? entry.Name : entry.BaseType,
+        ItemClass = entry.Category.Type == "LineageSupportGems" ? "Support Gems" : entry.Category.IsExchange ? OfferSearch.ExchangeClass : null,
+    };
+
+}

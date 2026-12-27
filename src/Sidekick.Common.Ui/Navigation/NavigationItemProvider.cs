@@ -24,6 +24,8 @@ public class NavigationItemProvider(
 
         result.Add(new NavigationItem(Lucide.Route, "Build", "/build"));
 
+        result.Add(new NavigationItem(Lucide.ShoppingCart, "Shop", "/shop"));
+
         if (configuration.Value.ApplicationType.SupportsAuthentication())
         {
             result.Add(new NavigationItem(Lucide.PiggyBank, resources.Wealth, "/wealth"));

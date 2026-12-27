@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Apis.PoeNinja.Clients;
 using Sidekick.Apis.PoeNinja.Exchange;
+using Sidekick.Apis.PoeNinja.Overviews;
 using Sidekick.Apis.PoeNinja.Stash;
 using Sidekick.Apis.PoeNinja.Uris;
 
@@ -15,6 +16,7 @@ public static class StartupExtensions
         services.TryAddSingleton<INinjaClient, NinjaClient>();
         services.TryAddSingleton<INinjaExchangeProvider, NinjaExchangeProvider>();
         services.TryAddSingleton<INinjaStashProvider, NinjaStashProvider>();
+        services.TryAddSingleton<INinjaOverviewProvider, NinjaOverviewProvider>();
         services.TryAddSingleton<NinjaUriProvider>();
 
         return services;

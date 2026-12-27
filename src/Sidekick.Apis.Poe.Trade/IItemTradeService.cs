@@ -15,9 +15,10 @@ public interface IItemTradeService
     /// <param name="query">What to look for.</param>
     /// <param name="game">The game.</param>
     /// <param name="sort">How to sort, or null for the cheapest first.</param>
-    Task<TradeSearchResult> Search(Query query, GameType game, Dictionary<string, string>? sort = null);
+    /// <param name="cancellationToken">Cancels the search, also while it waits for the limits of the trade site.</param>
+    Task<TradeSearchResult> Search(Query query, GameType game, Dictionary<string, string>? sort = null, CancellationToken cancellationToken = default);
 
-    Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids);
+    Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids, CancellationToken cancellationToken = default);
 
     Task<Uri> GetTradeUri(GameType game, string queryId);
 

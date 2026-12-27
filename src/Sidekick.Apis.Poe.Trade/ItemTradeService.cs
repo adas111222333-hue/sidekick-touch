@@ -76,7 +76,7 @@ public class ItemTradeService
         }
     }
 
-    public async Task<TradeSearchResult> Search(Query query, GameType game, Dictionary<string, string>? sort = null)
+    public async Task<TradeSearchResult> Search(Query query, GameType game, Dictionary<string, string>? sort = null, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -88,13 +88,17 @@ public class ItemTradeService
 
             using var body = new StringContent(json, Encoding.UTF8, "application/json");
             using var httpClient = httpClientFactory.CreateClient(TradeApiHandler.ClientName);
-            var response = await httpClient.PostAsync(uri, body);
+            var response = await httpClient.PostAsync(uri, body, cancellationToken);
 
             var content = await response.Content.ReadAsStreamAsync();
             var result = await JsonSerializer.DeserializeAsync<TradeSearchResult?>(content, JsonSerializerOptions);
             if (result != null) return result;
         }
         catch (SidekickException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -131,14 +135,14 @@ public class ItemTradeService
         return new Uri($"{currentGameLanguage.Language.GetTradeBaseUrl(game)}search/{GetRealm(game)}{leagueProvider.Current.Id}?q={Uri.EscapeDataString(GetJson(query, sort))}");
     }
 
-    public async Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids)
+    public async Task<List<TradeResult>> GetResults(GameType game, string queryId, List<string> ids, CancellationToken cancellationToken = default)
     {
         try
         {
             logger.LogInformation($"[Trade API] Fetching Trade API Listings from Query {queryId}.");
 
             using var httpClient = httpClientFactory.CreateClient(TradeApiHandler.ClientName);
-            var response = await httpClient.GetAsync(currentGameLanguage.Language.GetTradeApiBaseUrl(game) + "fetch/" + string.Join(",", ids) + "?query=" + queryId);
+            var response = await httpClient.GetAsync(currentGameLanguage.Language.GetTradeApiBaseUrl(game) + "fetch/" + string.Join(",", ids) + "?query=" + queryId, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return [];
@@ -152,6 +156,10 @@ public class ItemTradeService
             }
 
             return result.Result.Where(x => x != null).ToList()!;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {

@@ -1,0 +1,84 @@
+@using Sidekick.Game.Parser
+
+@* A price in the currency players use for it, with its picture. Lighter than the one of the price check, because lists have many of them. *@
+@if (Text != null)
+{
+    <span class="inline-flex items-center gap-1 whitespace-nowrap @Class">
+        <span>@Prefix@Text</span>
+        @if (Image != null && Broken != Image)
+        {
+            <img src="@Image" alt="@Name" draggable="false" class="size-5 object-contain" @onerror="@(() => Broken = Image)"/>
+        }
+        else
+        {
+            <span class="text-[#a38d6d]">@Name</span>
+        }
+    </span>
+}
+else
+{
+    <span class="text-stone-500 @Class">@Unknown</span>
+}
+
+@inject ItemDefinitionParser Definitions
+
+@code {
+
+    /// <summary>
+    /// The price in Exalted Orbs, or null when it isn't known.
+    /// </summary>
+    [Parameter]
+    public decimal? Exalted { get; set; }
+
+    /// <summary>
+    /// What the currencies are worth, to choose the best one.
+    /// </summary>
+    [Parameter]
+    public ShopRates Rates { get; set; } = ShopRates.Unknown;
+
+    /// <summary>
+    /// An amount in a currency that is shown as it is, instead of a price in Exalted Orbs.
+    /// </summary>
+    [Parameter]
+    public decimal? Amount { get; set; }
+
+    /// <summary>
+    /// The currency of the amount, by its id on the trade site.
+    /// </summary>
+    [Parameter]
+    public string? Currency { get; set; }
+
+    /// <summary>
+    /// A word in front, like "about".
+    /// </summary>
+    [Parameter]
+    public string? Prefix { get; set; }
+
+    /// <summary>
+    /// What is written when there is no price.
+    /// </summary>
+    [Parameter]
+    public string Unknown { get; set; } = "unknown";
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private string? Text { get; set; }
+
+    private string? Name { get; set; }
+
+    private string? Image { get; set; }
+
+    private string? Broken { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        var (amount, currency) = (Amount, Currency);
+        if (amount == null && Exalted is { } price) (amount, currency) = Rates.GetUsual(price);
+
+        Text = amount is { } value ? ShopRates.Format(value) : null;
+        Name = ShopRates.GetShortName(currency);
+        Image = currency == null ? null : Definitions.GetInvariant(currency)?.Image;
+    }
+
+}
