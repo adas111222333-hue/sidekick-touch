@@ -26,7 +26,7 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
 
     private volatile AdviceOptions options = AdviceOptions.Default;
 
-    private volatile State state = new(null, StandIn, null);
+    private volatile State state = new(null, StandIn, null, null);
 
     /// <summary>The character before the last tick, to take it back.</summary>
     private volatile Before? before;
@@ -45,6 +45,9 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
 
     /// <inheritdoc/>
     public BuildAdvice? Advice => state.Advice;
+
+    /// <inheritdoc/>
+    public string? Problem => state.Problem;
 
     /// <inheritdoc/>
     public UndoableTick? LastTick => before is { } last && last.Character.Id == state.Character.Id ? last.Tick : null;
@@ -194,7 +197,7 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
     /// <inheritdoc/>
     public ItemVerdict? Evaluate(string? itemText)
     {
-        var (guide, character, advice) = state;
+        var (guide, character, advice, _) = state;
         return guide == null ? null : items.Evaluate(itemText, guide, character, advice?.Stage);
     }
 
@@ -423,29 +426,47 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
             Interlocked.Exchange(ref isPending, 0);
             var character = tracker.Current ?? StandIn;
             var guide = library.Find(character.GuideId);
-            BuildAdvice? advice = null;
-            if (guide is { Stages.Count: > 0 })
+            var advice = GetAdvice(guide, character);
+            string? problem = null;
+            if (advice == null && guide?.FindStage(character.PinnedStageId) is { } pinned)
             {
-                try
+                // The other stages still work, and with nothing at all the player would be stuck without knowing why.
+                advice = GetAdvice(guide, character with
                 {
-                    advice = advisor.GetAdvice(guide, character, options);
-                }
-                catch (Exception exception)
-                {
-                    // A guide is data from outside. One strange guide must not stop the app from following the game.
-                    logger.LogError(exception, "[Builds] No advice for the guide {GuideId}.", guide.Id);
-                }
+                    PinnedStageId = null,
+                });
+                problem = $"The stage {pinned.Name} could not be shown, so this is the one for your level.";
+            }
+            else if (advice == null && guide != null)
+            {
+                problem = $"{guide.Name} could not be shown. Get it again on this page.";
             }
 
-            state = new State(guide, character, advice);
+            state = new State(guide, character, advice, problem);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private BuildAdvice? GetAdvice(BuildGuide? guide, CharacterState character)
+    {
+        if (guide is not { Stages.Count: > 0 }) return null;
+
+        try
+        {
+            return advisor.GetAdvice(guide, character, options);
+        }
+        catch (Exception exception)
+        {
+            // A guide is data from outside. One strange guide must not stop the app from following the game.
+            logger.LogError(exception, "[Builds] No advice for the guide {GuideId} in the stage {StageId}.", guide.Id, character.PinnedStageId);
+            return null;
+        }
     }
 
     /// <summary>A character before something was ticked.</summary>
     private sealed record Before(CharacterState Character, UndoableTick Tick);
 
     /// <summary>All results of one calculation, so that they always fit together.</summary>
-    private sealed record State(BuildGuide? Guide, CharacterState Character, BuildAdvice? Advice);
+    private sealed record State(BuildGuide? Guide, CharacterState Character, BuildAdvice? Advice, string? Problem);
 }

@@ -22,6 +22,11 @@
                 </div>
             }
 
+            @if (Session.Problem is { } problem)
+            {
+                <div class="mx-3 mt-2 rounded-lg border border-amber-600 bg-amber-950 p-3 text-sm text-amber-100">@problem</div>
+            }
+
             <CopiedBuild OnFollowed="@(() => Open("next"))"/>
 
             <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-7">
@@ -32,7 +37,7 @@
                             @onclick="() => Open(id)"
                             class="min-w-0! flex items-center justify-center gap-1.5 h-11! px-0.5! font-caps text-sm min-[900px]:text-base disabled:opacity-40 @(id == Current ? "is-on" : "")">
                         @* Seven tabs only have room for their names in a small window. *@
-                        <Icon Svg="icon" Class="hidden min-[900px]:inline-block"/>
+                        <Icon Svg="icon" Class="hidden! min-[900px]:inline-block!"/>
                         <span>@label</span>
                     </button>
                 }

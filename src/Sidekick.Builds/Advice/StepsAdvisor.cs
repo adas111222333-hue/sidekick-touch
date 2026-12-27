@@ -420,7 +420,7 @@ internal sealed class StepsAdvisor
             return;
         }
 
-        if (advice.NextStage is not { } next || advice.NextStageChange is not { IsEmpty: false } change || next.MinLevel <= facts.Stage.MinLevel || next.MinLevel > facts.Level + options.LookAheadLevels) return;
+        if (advice.NextStage is not { IsOptional: false } next || advice.NextStageChange is not { IsEmpty: false } change || next.MinLevel <= facts.Stage.MinLevel || next.MinLevel > facts.Level + options.LookAheadLevels) return;
 
         var parts = new List<string>();
         if (change.NewSkills.Count > 0) parts.Add($"new: {string.Join(", ", change.NewSkills.Take(2).Select(x => x.Name))}{(change.NewSkills.Count > 2 ? $" +{change.NewSkills.Count - 2}" : "")}");

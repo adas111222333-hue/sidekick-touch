@@ -3,10 +3,10 @@
 @* Everything the author wrote, that of the stage first, and what can be used outside of the guide. *@
 @if (Advice.Guide.Stages.Count > 1)
 {
-    <div class="-mx-3 mb-3 flex gap-2 overflow-x-auto px-3">
+    <div class="mb-3 flex flex-wrap gap-2">
         @foreach (var stage in Advice.Guide.Stages)
         {
-            <button type="button" @key="stage.Id" class="h-11 shrink-0 whitespace-nowrap rounded-lg border px-3 text-sm @(stage.Id == Shown.Id ? "border-violet-500 bg-violet-950 text-white" : "border-transparent bg-stone-800 text-stone-300")" @onclick="() => Show(stage)">
+            <button type="button" @key="stage.Id" class="h-11 max-w-full truncate rounded-lg border px-3 text-sm @(stage.Id == Shown.Id ? "border-violet-500 bg-violet-950 text-white" : "border-transparent bg-stone-800 text-stone-300")" @onclick="() => Show(stage)">
                 @stage.Name@(stage.Id == Advice.Stage.Id ? " (now)" : "")
             </button>
         }

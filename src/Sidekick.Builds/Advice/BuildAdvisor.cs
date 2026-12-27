@@ -109,7 +109,9 @@ internal sealed class BuildAdvisor(IBuildGameData gameData, ICampaignData campai
             OpenSkills = after.Skills.All.Where(x => x.State != AdviceState.Done || x.Supports.Any(support => support.State != AdviceState.Done)).ToList(),
             OpenItems = after.WantedItems.Where(x => !x.IsOwned).ToList(),
             Spirit = after.Spirit.Available,
+            IsSpiritEstimate = after.Spirit.IsEstimate,
             Attributes = have,
+            AreAttributesEstimated = before.Attributes.IsEstimate,
             MissingAttributes = have is { } values ? values.MissingFor(after.Attributes.NeededForStage) : default,
             SupportAttributes = after.Attributes.Supports,
         };

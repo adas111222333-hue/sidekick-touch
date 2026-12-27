@@ -1,7 +1,7 @@
 @* A skill the way the game shows it: its picture, its level and name, and a row of sockets with the supports. *@
 <div class="rounded-xl border border-stone-700 bg-gradient-to-r from-stone-800 to-stone-900 p-2 @(Advice.State == AdviceState.Later ? "opacity-70" : "")">
     <div class="flex gap-3">
-        <button type="button" class="shrink-0 size-20 rounded border-2 overflow-hidden bg-stone-950 @(IsDone ? Advice.Spirit > 0 ? "border-amber-400" : "border-stone-500" : "border-cyan-500 border-dashed")" aria-label="@Advice.Skill.Name" @onclick="() => Toggle(null)">
+        <button type="button" class="shrink-0 size-16 min-[900px]:size-20 rounded border-2 overflow-hidden bg-stone-950 @(IsDone ? Advice.Spirit > 0 ? "border-amber-400" : "border-stone-500" : "border-cyan-500 border-dashed")" aria-label="@Advice.Skill.Name" @onclick="() => Toggle(null)">
             <GameIcon Art="@Advice.Gem?.Art" Class="@($"size-full object-cover {(IsDone ? "" : "opacity-50")}")"><Icon Svg="Lucide.Gem"/></GameIcon>
         </button>
         <div class="grow min-w-0">
@@ -22,7 +22,7 @@
                     <span class="text-xs text-cyan-300 whitespace-nowrap">@status</span>
                 }
             </div>
-            <div class="flex flex-wrap items-center gap-2 mt-1.5">
+            <div class="flex flex-wrap items-center gap-1 min-[900px]:gap-2 mt-1.5">
                 @foreach (var support in Shown)
                 {
                     var has = support.State == AdviceState.Done;

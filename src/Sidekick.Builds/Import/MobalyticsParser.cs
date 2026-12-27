@@ -337,7 +337,7 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
             Notes = texts,
             Skills = skills,
             Passives = passives.Passives,
-            AscendancyPassives = passives.AscendancyPassives,
+            AscendancyPassives = AscendancyOrder.Apply(passives.AscendancyPassives, texts, gameData),
             OtherTrees = passives.OtherTrees,
             GemPriority = ReadGemPriority(variant),
             Gear = GearText.AddNotesFromTexts(GearText.AddStatsFromNotes(items, texts), texts),

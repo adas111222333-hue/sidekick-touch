@@ -15,14 +15,14 @@
     <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
         <div class="rounded-lg bg-stone-800 p-2.5">
             <div class="text-stone-400">Spirit</div>
-            <div class="@(Comparison.Spirit >= Comparison.Overview.Spirit ? "text-emerald-300" : "text-orange-300")">@Comparison.Overview.Spirit needed, you have @Comparison.Spirit</div>
+            <div class="@(Comparison.Spirit >= Comparison.Overview.Spirit ? "text-emerald-300" : "text-orange-300")">@Comparison.Overview.Spirit needed, you have @(Comparison.IsSpiritEstimate ? "about " : "")@Comparison.Spirit</div>
         </div>
         <div class="rounded-lg bg-stone-800 p-2.5">
             <div class="text-stone-400">Attributes</div>
             <div class="@(Comparison.Attributes != null && Comparison.MissingAttributes.IsZero ? "text-emerald-300" : "text-orange-300")">@(Comparison.Overview.Attributes.IsZero ? "None needed" : $"{Comparison.Overview.Attributes} needed")</div>
             @if (Comparison.Attributes is { } own)
             {
-                <div class="text-stone-400">@(Comparison.MissingAttributes.IsZero ? "You have enough" : $"Missing {Comparison.MissingAttributes}, you have {own}")</div>
+                <div class="text-stone-400">@(Comparison.MissingAttributes.IsZero ? "You have enough" : $"Missing {Comparison.MissingAttributes}, you have {(Comparison.AreAttributesEstimated ? "about " : "")}{own}")</div>
             }
         </div>
     </div>

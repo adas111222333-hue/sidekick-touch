@@ -42,6 +42,7 @@ public class DaggerGuideTests
         foreach (var level in Enumerable.Range(1, 100)) Assert.False(Sample.GetAdvice(Shadow(level), Guide).Stage.IsOptional);
 
         Assert.Equal("3", Sample.GetAdvice(Shadow(100), Guide).Stage.Id);
+        Assert.True(Enumerable.Range(1, 100).All(level => Sample.GetAdvice(Shadow(level), Guide).AllSteps.All(x => x.StageId != Overkill)));
         Assert.Equal("3", Sample.GetAdvice(Shadow(70) with { ReachedEndgame = true, HighestAct = 6 }, Guide).Stage.Id);
     }
 
@@ -333,6 +334,21 @@ public class DaggerGuideTests
         });
 
         Assert.Equal(DaggerGuide.Variants.Select(x => (x.Id, x.Name)), guide.Stages.Select(x => (x.Id, x.Name)));
+    }
+
+    [Theory]
+    [InlineData("Ascendancy Node Order: Expert Planning, Maligaro's Workshop", 58418)]
+    [InlineData("Ascendancy priority\n- Expert Planning (first lab)\n- Something else\n- Maligaro's Workshop - for the impales", 58418)]
+    [InlineData("Ascendancy order:\n1. Maligaro's Workshop\n2. Expert Planning", 29322)]
+    [InlineData("Nothing about it: Expert Planning, Maligaro's Workshop", 29322)]
+    public void TheAscendancyFollowsTheAuthorsWords(string text, int first)
+    {
+        var guide = DaggerGuide.Import(x => x["content"]!.AsArray().First(w => w!["id"]!.ToString() == "tree-4")!["data"]!["description"] = text);
+
+        var order = guide.FindStage(Overkill)!.AscendancyPassives.Select(x => x.NodeId).ToList();
+        Assert.Equal(4, order.Count);
+        Assert.Equal(first, order.First(x => x is 58418 or 29322));
+        Assert.True(Sample.IsConnected(order, [Sample.GameData.FindAscendancy("Infiltrator")!.StartNodeId]));
     }
 
     [Fact]

@@ -5,6 +5,10 @@
     <div class="page-in flex max-h-full w-full max-w-2xl flex-col rounded-xl border border-stone-700 bg-stone-900 shadow-2xl" @onclick:stopPropagation="true">
         <div class="flex items-center gap-2 pl-4 pr-2 pt-2">
             <div class="grow font-caps text-lg text-white">Stages of this build</div>
+            @if (Advice.StageReason == StageReason.Pinned)
+            {
+                <button type="button" class="flex h-11 items-center gap-2 rounded-lg bg-stone-800 px-3 text-sm text-amber-300" @onclick="() => PinAsync(null)"><Icon Svg="Lucide.PinOff"/> Follow my level</button>
+            }
             <button type="button" class="size-11 flex items-center justify-center text-stone-400" aria-label="Close" @onclick="OnClose"><Icon Svg="Lucide.X"/></button>
         </div>
         <div class="min-h-0 space-y-2 overflow-y-auto p-3 pt-1">
@@ -42,11 +46,7 @@
                     }
                 </div>
             }
-            @if (Advice.StageReason == StageReason.Pinned)
-            {
-                <button type="button" class="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-stone-800 text-amber-300" @onclick="() => PinAsync(null)"><Icon Svg="Lucide.PinOff"/> Choose it by my level again</button>
-            }
-            else if (Advice.StageReason == StageReason.Level)
+            @if (Advice.StageReason == StageReason.Level)
             {
                 <div class="px-1 text-sm text-stone-400">It follows your level. Tap a stage to stay in that one. Stages that are only nice to have never come by themselves.</div>
             }

@@ -1,12 +1,13 @@
 @* A text to paste somewhere else, with a button to copy it. *@
 <div class="rounded-lg bg-stone-800 p-2.5">
     <div class="text-sm text-stone-300">@Label</div>
-    <div class="flex items-center gap-2">
-        <div class="min-w-0 grow break-all font-mono text-sm text-emerald-300">@(ShowsText ? Text : null)</div>
-        <button type="button" class="shrink-0 h-11 px-4 rounded-lg inline-flex items-center gap-2 text-white @(IsCopied ? "bg-emerald-700" : "bg-violet-700")" @onclick="CopyAsync">
-            <Icon Svg="@(IsCopied ? Lucide.Check : Lucide.Copy)"/> @(IsCopied ? "Copied" : "Copy")
-        </button>
-    </div>
+    @if (ShowsText)
+    {
+        <div class="break-words font-mono text-sm text-emerald-300">@Text</div>
+    }
+    <button type="button" class="mt-2 w-full h-11 rounded-lg flex items-center justify-center gap-2 text-white @(IsCopied ? "bg-emerald-700" : "bg-violet-700")" @onclick="CopyAsync">
+        <Icon Svg="@(IsCopied ? Lucide.Check : Lucide.Copy)"/> @(IsCopied ? "Copied" : "Copy")
+    </button>
     @if (IsCopied && Hint != null)
     {
         <div class="mt-1 text-sm text-emerald-200">@Hint</div>
