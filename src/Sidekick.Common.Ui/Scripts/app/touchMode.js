@@ -245,6 +245,19 @@ const type = (action, text) => {
     }
 };
 
+/*
+ * The mouse wheel changes the number below it. A sliding finger arrives as hundreds of small wheel steps, so a slide that starts on a number
+ * would change it by that much, and the page wouldn't move. This runs before anything else hears about the wheel, so the page just scrolls.
+ */
+const numberFields = "input[type='number'], .range, .sockets";
+const longestSlide = 10000;
+
+const onWheel = (event) => {
+    if (!enabled && event.timeStamp - touchedAt > longestSlide) return;
+    if (event.target.closest?.(numberFields)) event.stopImmediatePropagation();
+};
+
+window.addEventListener("wheel", onWheel, { capture: true, passive: true });
 window.addEventListener("touchstart", (event) => touchedAt = event.timeStamp, { capture: true, passive: true });
 window.addEventListener("mouseup", onMouseUp, { capture: true });
 window.addEventListener("focusin", onFocusIn, { capture: true });

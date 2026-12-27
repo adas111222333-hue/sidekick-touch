@@ -49,8 +49,8 @@
     /* The arrows inside a number field are too small for a finger, the keyboard has numbers. */
     input[type='number']::-webkit-inner-spin-button,
     input[type='number']::-webkit-outer-spin-button {
-        appearance: none;
-        margin: 0;
+        /* Not only invisible: they would still turn the wheel, or a sliding finger, into another number. */
+        display: none;
     }
 
     input[type='number'] {
