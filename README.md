@@ -16,6 +16,8 @@
 ### Prices
 
 - The price of a rare or magic item shows up by itself: the app picks the stats that make it valuable and looks for items like it, and asks for less when there are none. Change the stats on the left and tap **Search** to look closer, or tap **Price it** to go back. You can turn this off in Settings > Touch.
+- **Tiers**: the line below the price says how many prefixes and suffixes an item has, how well they rolled and whether there is room for more. Tap it to see the tier of each mod and what it could have been.
+- **Waystones** say if they are safe to run. Tap the mods your build can't handle, and every waystone with one of them is marked from then on.
 - **Checked lately** at the bottom has your last 30 price checks.
 - **Sign in to Path of Exile** at the bottom opens the trade site in the app. The trade site allows bigger searches then. You don't need it: prices and upgrades work without it, and when the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
 
@@ -24,6 +26,13 @@
 - Tap a number, like the minimum of a stat, and a number pad opens next to it. Other text fields open a full keyboard with a number row.
 - The small button below the purple one opens the keyboard at any time. It types in the game too, like in the stash search. **Paste** puts in what you copied last.
 - Drag the bar at its top to move it. Tap Shift or Ctrl once for the next key, or Shift twice to lock it.
+
+### Tools
+
+- **Search** writes the text for the search box of the stash and of vendors, which nobody wants to type with a finger. Tap what you look for, like boots with movement speed, waystones without the mods that kill you, or tablets with more loot. **Search in the game** puts it into the box that is open. Save your own searches, or start with a ready-made one. It works with the game in English.
+- **Chat** has buttons for commands like your hideout, and the last players who wrote to you: invite them, trade, or say thanks. One tap sends one message.
+- **Notes** is a page to write on. The time and the battery are at the top, since the game covers the taskbar.
+- Do you use them a lot? Settings > Touchscreen has a small button for them.
 
 ### Follow a build (PoE 2)
 

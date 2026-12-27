@@ -1,5 +1,7 @@
 ﻿@using Sidekick.Apis.PoeNinja.Exchange
+@using Sidekick.Game.Parser.Items
 @using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Exchange
 @using Sidekick.Modules.Items.PoeNinja.Localization
 
 <div class="bg-stone-950 rounded-lg px-2 py-1">
@@ -12,7 +14,7 @@
             <div class="flex items-center w-1/2 justify-center">
                 <PriceDisplay Value="1" Currency="@trade.ExchangeId" Small="true"/>
                 <Icon Svg="@Lucide.ArrowRight" Class="mx-1 text-[#a38d6d]"/>
-                <PriceDisplay Value="(1 / trade.Value)" Currency="@Currency.Id" Small="true"/>
+                <PriceDisplay Value="@(trade.Value == 0 ? 0 : 1 / trade.Value)" Currency="@Currency.Id" Small="true"/>
             </div>
 
             @if (trade.Volume != null)
@@ -21,6 +23,14 @@
                     <TextCaption Class="text-center">@trade.Volume @Resources.VolumeTraded</TextCaption>
                 </div>
             }
+        </div>
+    }
+
+    @if (Stack > 1 && Currency.Trades.Count > 0)
+    {
+        <div class="mb-2 flex items-center justify-center gap-2 rounded-md bg-stone-900 py-1.5">
+            <TextBase>Your @Stack are worth</TextBase>
+            <PriceDisplay Value="@(Currency.Trades[0].Value * Stack)" Currency="@Currency.Trades[0].ExchangeId"/>
         </div>
     }
 
@@ -33,7 +43,12 @@
 
 @code {
 
+    [CascadingParameter]
+    public Item? Item { get; set; }
+
     [Parameter]
     public required NinjaCurrency Currency { get; set; }
+
+    private int Stack => Item == null ? 1 : StackSize.Read(Item.Text.Text);
 
 }

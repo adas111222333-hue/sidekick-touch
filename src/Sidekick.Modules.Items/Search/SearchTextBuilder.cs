@@ -77,27 +77,23 @@ public static class SearchTextBuilder
             best = text.Length < best.Length ? text : best;
         }
 
-        // The start that saves the most isn't always the one all of them share, so each start of each text is tried.
-        foreach (var start in ends.SelectMany(GetStarts).Distinct())
+        // Trying every way to group them takes forever with many texts, so the start that saves the most is taken first.
+        var (start, sharing) = ends.SelectMany(GetStarts).Distinct()
+            .Select(candidate => (Start: candidate, Sharing: ends.Where(end => end.StartsWith(candidate, StringComparison.Ordinal)).ToList()))
+            .Where(x => x.Sharing.Count > 1)
+            .OrderByDescending(x => (x.Sharing.Count - 1) * x.Start.Length)
+            .FirstOrDefault();
+        if (start != null)
         {
-            var sharing = ends.Where(end => end.StartsWith(start, StringComparison.Ordinal)).ToList();
-            if (sharing.Count < 2)
-            {
-                continue;
-            }
-
-            var shared = $"{start}({string.Join('|', sharing.Select(end => end[start.Length..]))})";
+            var rests = JoinEnds([.. sharing.Select(end => end[start.Length..])], hasStart: true);
             var others = ends.Except(sharing).ToList();
-            var text = others.Count == 0 ? shared : $"{shared}|{JoinEnds(others, hasStart: false)}";
+            var text = others.Count == 0 ? start + rests : $"{start}{rests}|{JoinEnds(others, hasStart: false)}";
             if (hasStart && others.Count > 0)
             {
                 text = $"({text})";
             }
 
-            if (text.Length < best.Length)
-            {
-                best = text;
-            }
+            best = text.Length < best.Length ? text : best;
         }
 
         return best;
