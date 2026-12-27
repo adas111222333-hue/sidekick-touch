@@ -14,10 +14,14 @@ internal static class MobalyticsPageScript
                                (function () {
                                  try {
                                    var tabs = {};
+                                   var tabOrder = [];
                                    document.querySelectorAll('[data-key]').forEach(function (e) {
                                      var key = e.getAttribute('data-key');
                                      var text = (e.innerText || e.textContent || '').trim().split('\n')[0].trim();
-                                     if (key && text && text.length <= 80 && !tabs[key]) tabs[key] = text;
+                                     if (key && text && text.length <= 80 && !tabs[key]) {
+                                       tabs[key] = text;
+                                       tabOrder.push(key);
+                                     }
                                    });
                                    var cards = [];
                                    document.querySelectorAll('button, [role=button]').forEach(function (e) {
@@ -33,6 +37,7 @@ internal static class MobalyticsPageScript
                                      loaded: navigation ? navigation.name : null,
                                      title: heading ? heading.textContent.trim() : document.title,
                                      tabs: tabs,
+                                     tabOrder: tabOrder,
                                      cards: cards,
                                      state: window.__PRELOADED_STATE__ || null
                                    });

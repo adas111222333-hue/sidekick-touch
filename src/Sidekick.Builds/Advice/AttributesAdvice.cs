@@ -25,6 +25,12 @@ public sealed record AttributesAdvice
     /// <summary>Needed within the next levels.</summary>
     public AttributeValues NeededSoon { get; init; }
 
+    /// <summary>Needed for all support gems of the stage together, also those that come later. The guide calls it the support gem capacity.</summary>
+    public AttributeValues Supports { get; init; }
+
+    /// <summary>Needed for everything in the stage, with the gems at the level the guide shows.</summary>
+    public AttributeValues NeededForStage { get; init; }
+
     /// <summary>What asks for the most, the highest first.</summary>
     public IReadOnlyList<AttributeNeed> Needs { get; init; } = [];
 }

@@ -24,4 +24,28 @@ public interface IBuildAdvisor
     /// <param name="to">The stage after.</param>
     /// <param name="character">The character, to only list passives to give back that it has. Can be null.</param>
     StageChange Compare(BuildStage from, BuildStage to, CharacterState? character = null);
+
+    /// <summary>
+    /// Everything a stage wants that comes from drops or shops, in the order to get it: gear with both weapon sets, flasks, charms, jewels, and gems that can't
+    /// be cut. For the current stage it is also in <see cref="BuildAdvice.WantedItems"/>.
+    /// </summary>
+    /// <param name="guide">The guide.</param>
+    /// <param name="character">The character, to know what it has already.</param>
+    /// <param name="stage">Any stage of the guide, or null for the current one.</param>
+    IReadOnlyList<WantedItem> GetWantedItems(BuildGuide guide, CharacterState character, BuildStage? stage = null);
+
+    /// <summary>
+    /// How far the character is with every stage of the guide, in the order of the guide. This works out the advice for each one, so don't call it on the thread
+    /// of a UI.
+    /// </summary>
+    /// <param name="guide">The guide.</param>
+    /// <param name="character">The character.</param>
+    IReadOnlyList<StageOverview> GetStages(BuildGuide guide, CharacterState character);
+
+    /// <summary>What the character needs to go from its stage to another one. As slow as <see cref="GetStages"/> with two stages.</summary>
+    /// <param name="guide">The guide.</param>
+    /// <param name="character">The character.</param>
+    /// <param name="stageId">The other stage.</param>
+    /// <returns>The comparison, or null when the guide has no such stage.</returns>
+    StageComparison? CompareWith(BuildGuide guide, CharacterState character, string stageId);
 }

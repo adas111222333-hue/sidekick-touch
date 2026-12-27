@@ -35,6 +35,8 @@ internal sealed class StepsAdvisor
         StepKind.GemUpgrade,
         StepKind.Resistance,
         StepKind.Gear,
+        StepKind.Runes,
+        StepKind.Anoint,
     ];
 
     /// <summary>Makes the list of all steps, the most important first.</summary>
@@ -54,6 +56,8 @@ internal sealed class StepsAdvisor
         AddAttributes(steps, advice, facts, options);
         AddStage(steps, advice, facts, options);
         AddGear(steps, advice);
+        AddRunes(steps, advice, facts);
+        AddAnointment(steps, advice);
         AddResistances(steps, advice, facts);
         AddAreaLevel(steps, facts);
 
@@ -162,8 +166,12 @@ internal sealed class StepsAdvisor
 
     private static void AddSkills(List<NextStep> steps, BuildAdvice advice, CharacterFacts facts, AdviceOptions options)
     {
+        // The author's list says which gem to level first. It is only used for that, the skills themselves keep the order of the page.
+        var priority = advice.Stage.GemPriority.Where(x => x.ForSkill == null).Select(x => x.GemId).ToList();
+        var skills = advice.Skills.All.OrderBy(x => priority.IndexOf(x.Skill.GemId) is >= 0 and var place ? place : int.MaxValue);
+
         var upgrades = 0;
-        foreach (var skill in advice.Skills.All)
+        foreach (var skill in skills)
         {
             var id = skill.Skill.GemId ?? skill.Skill.Name;
             var isPersistent = skill.Spirit > 0;
@@ -246,15 +254,15 @@ internal sealed class StepsAdvisor
             };
             if (orbLevel > facts.Level + options.LookAheadLevels) continue;
 
-            var isLineage = support.Gem?.IsLineage == true;
+            var onlyDrops = support.Gem is { IsLineage: true } or { Kind: GemKind.Support, UncutLevel: 0 };
             steps.Add(new NextStep
             {
                 Id = StepIds.Support(skill.Skill.GemId ?? skill.Skill.Name, support.Support.GemId ?? support.Support.Name),
                 Kind = StepKind.SupportGem,
                 Title = $"Add {support.Support.Name}",
-                Detail = $"To {skill.Skill.Name}{(support.Gem is { UncutLevel: > 0 } gem && support.Gem.Kind == GemKind.Support ? $", {GetUncut(gem)} level {gem.UncutLevel}+" : isLineage ? ", it only drops or is traded" : "")}{(orb == null ? "" : $", {place} sockets ({orb})")}",
+                Detail = $"To {skill.Skill.Name}{(support.Gem is { UncutLevel: > 0 } gem && support.Gem.Kind == GemKind.Support ? $", {GetUncut(gem)} level {gem.UncutLevel}+" : onlyDrops ? ", it only drops or is traded" : "")}{(orb == null ? "" : $", {place} sockets ({orb})")}",
                 When = support.State == AdviceState.Later ? $"Level {support.FromLevel}" : null,
-                Urgency = support.State == AdviceState.Later ? StepUrgency.Soon : isLineage ? StepUrgency.Later : place <= 2 ? StepUrgency.Now : StepUrgency.Soon,
+                Urgency = support.State == AdviceState.Later ? StepUrgency.Soon : onlyDrops ? StepUrgency.Later : place <= 2 ? StepUrgency.Now : StepUrgency.Soon,
                 CanTick = true,
                 IsDone = support.State == AdviceState.Done,
                 Level = support.FromLevel,
@@ -395,10 +403,7 @@ internal sealed class StepsAdvisor
     {
         if (advice.StageReason == StageReason.Pinned)
         {
-            var (byLevel, _) = StagePicker.Pick(facts.Guide, facts.Character with
-            {
-                PinnedStageId = null,
-            });
+            var byLevel = StagePicker.PickByLevel(facts.Guide, facts.Character);
             if (byLevel.Id != facts.Stage.Id && byLevel.MinLevel > facts.Stage.MinLevel)
             {
                 steps.Add(new NextStep
@@ -451,6 +456,46 @@ internal sealed class StepsAdvisor
                 Slot = slot,
             });
         }
+    }
+
+    /// <summary>
+    /// Runes are for items that stay. In one that goes at the next upgrade they would be wasted, so only items that are good enough count.
+    /// </summary>
+    private static void AddRunes(List<NextStep> steps, BuildAdvice advice, CharacterFacts facts)
+    {
+        const int MostItems = 2;
+        foreach (var item in advice.WantedItems.Where(x => x is { Runes.Count: > 0, Slot: not null, Equipped: not null, Score: >= GearAdvisor.GoodScore }).DistinctBy(x => x.Slot).OrderBy(x => facts.Character.DoneSteps.Contains(StepIds.Runes(x.Slot!.Value, x.Equipped!.Name))).Take(MostItems))
+        {
+            steps.Add(new NextStep
+            {
+                Id = StepIds.Runes(item.Slot!.Value, item.Equipped!.Name),
+                Kind = StepKind.Runes,
+                Title = $"Put runes in your {item.Slot.Value.GetName().ToLowerInvariant()}",
+                Detail = string.Join(", ", item.Runes.Select(x => x.Count == 1 ? x.Name : $"{x.Count}x {x.Name}")),
+                Urgency = StepUrgency.Later,
+                CanTick = true,
+                Slot = item.Slot,
+            });
+        }
+    }
+
+    private static void AddAnointment(List<NextStep> steps, BuildAdvice advice)
+    {
+        if (advice.WantedItems.FirstOrDefault(x => x is { Anointment: not null, IsAlternative: false }) is not { Anointment: { } notable } item) return;
+
+        // The amulet shows it by itself. It can still be read with an old one, so the player can tick it too.
+        var isDone = item.Equipped?.Stats.Any(x => x.StartsWith($"Allocates {notable}", StringComparison.OrdinalIgnoreCase)) == true;
+        steps.Add(new NextStep
+        {
+            Id = StepIds.Anoint(notable),
+            Kind = StepKind.Anoint,
+            Title = $"Anoint {notable}",
+            Detail = $"On your {item.Slot!.Value.GetName().ToLowerInvariant()}{(item.Emotions.Count > 0 ? $", with {string.Join(", ", item.Emotions)}" : "")}.",
+            Urgency = StepUrgency.Later,
+            CanTick = true,
+            IsDone = isDone,
+            Slot = item.Slot,
+        });
     }
 
     private static void AddResistances(List<NextStep> steps, BuildAdvice advice, CharacterFacts facts)

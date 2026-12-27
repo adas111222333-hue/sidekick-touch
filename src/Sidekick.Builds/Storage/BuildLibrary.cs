@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Sidekick.Builds.Guides;
+using Sidekick.Builds.Import;
 
 namespace Sidekick.Builds.Storage;
 
@@ -37,7 +38,14 @@ internal sealed class BuildLibrary(BuildsOptions options, ILogger<BuildLibrary> 
                 {
                     try
                     {
-                        if (await JsonFile.ReadAsync<BuildGuide>(file) is { Id.Length: > 0, Stages.Count: > 0 } guide) result.Add(guide);
+                        if (await JsonFile.ReadAsync<BuildGuide>(file) is { Id.Length: > 0, Stages.Count: > 0 } guide)
+                        {
+                            // Saved before the app knew such stages.
+                            result.Add(guide with
+                            {
+                                Stages = GuideFinisher.MarkOptional(guide.Stages),
+                            });
+                        }
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                     {

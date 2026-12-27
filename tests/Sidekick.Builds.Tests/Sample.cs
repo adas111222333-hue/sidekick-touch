@@ -67,7 +67,7 @@ internal static class Sample
 
     public static int GetStart(string className) => GameData.FindClass(className)!.StartNodeId;
 
-    private static List<int> GetNearest(string className, int count)
+    public static List<int> GetNearest(string className, int count)
     {
         var start = GetStart(className);
         var result = new List<int>();

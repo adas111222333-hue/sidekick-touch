@@ -26,6 +26,12 @@ public sealed record BuildStage
     /// <summary>True when the guide gives no levels or acts for this stage, so the range is only a guess. The player can pin a stage instead.</summary>
     public bool LevelsAreGuessed { get; init; }
 
+    /// <summary>
+    /// True for a stage such as "Overkill" or "Expensive", which comes after the last step for those who have everything already. It is never chosen by
+    /// level, only by hand.
+    /// </summary>
+    public bool IsOptional { get; init; }
+
     /// <summary>First act of the stage when its name has one, else null.</summary>
     public int? MinAct { get; init; }
 
@@ -37,6 +43,9 @@ public sealed record BuildStage
 
     /// <summary>The skills in the author's order, the most important first when the guide gives an order.</summary>
     public IReadOnlyList<StageSkill> Skills { get; init; } = [];
+
+    /// <summary>The gems in the order the author says to level or get them. Empty when the guide has no such list.</summary>
+    public IReadOnlyList<PriorityGem> GemPriority { get; init; } = [];
 
     /// <summary>Passives of the main tree and the weapon sets, in the order to take them. See <see cref="PassiveOrderIsGuessed"/>.</summary>
     public IReadOnlyList<StagePassive> Passives { get; init; } = [];
@@ -62,9 +71,9 @@ public sealed record BuildStage
     /// <summary>The spirit the author expects to have, when the guide says so.</summary>
     public int? SpiritBudget { get; init; }
 
-    /// <summary>"Level 1-23", for a label.</summary>
+    /// <summary>"Level 1-23", for a label. Stages that aren't chosen by level say so.</summary>
     [JsonIgnore]
-    public string LevelText => MinLevel >= MaxLevel ? $"Level {MinLevel}" : MaxLevel >= 100 ? $"Level {MinLevel}+" : $"Level {MinLevel}-{MaxLevel}";
+    public string LevelText => IsOptional ? "Nice to have" : MinLevel >= MaxLevel ? $"Level {MinLevel}" : MaxLevel >= 100 ? $"Level {MinLevel}+" : $"Level {MinLevel}-{MaxLevel}";
 
     /// <summary>All wanted items for a slot, the author's first choice first.</summary>
     /// <param name="slot">The slot.</param>

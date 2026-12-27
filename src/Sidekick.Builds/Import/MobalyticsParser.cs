@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Logging;
 using Sidekick.Builds.Data;
 using Sidekick.Builds.Guides;
 using Sidekick.Builds.Models;
@@ -17,7 +18,7 @@ namespace Sidekick.Builds.Import;
 /// and "content" (the texts, and the names of the variants). The site has no documented format and changes it, so every part is optional here
 /// and a part that can't be read ends up as a warning, not as an error.
 /// </remarks>
-internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMatcher rewards)
+internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMatcher rewards, ILogger<MobalyticsParser> logger)
 {
     /// <summary>Reads a page.</summary>
     /// <param name="url">The address of the page.</param>
@@ -27,6 +28,7 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
     {
         content = Unwrap(content.Trim());
         var tabs = new Dictionary<string, string>(StringComparer.Ordinal);
+        var tabOrder = new List<string>();
         string? title = null;
         if (!content.StartsWith('{'))
         {
@@ -36,7 +38,8 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
             foreach (Match match in TabExpression().Matches(content))
             {
                 var name = RichText.FromHtml(match.Groups[2].Value).Split('\n')[0].Trim();
-                if (name.Length is > 0 and <= 80) tabs.TryAdd(WebUtility.HtmlDecode(match.Groups[1].Value), name);
+                var key = WebUtility.HtmlDecode(match.Groups[1].Value);
+                if (name.Length is > 0 and <= 80 && tabs.TryAdd(key, name)) tabOrder.Add(key);
             }
 
             content = state;
@@ -61,12 +64,15 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
                 {
                     foreach (var tab in names.EnumerateObject().Where(x => x.Value.ValueKind == JsonValueKind.String)) tabs.TryAdd(tab.Name, tab.Value.GetString()!);
                 }
+
+                // Objects in a browser put names that are numbers first, so the order is a list of its own.
+                tabOrder.AddRange(root.Items("tabOrder").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
             }
 
             if (FindDocument(root) is not { } found) return (null, ImportStatus.NoGuideOnPage);
 
             var cards = root.Items("cards").Where(x => x.Text("name") != null).DistinctBy(x => NameKey.Of(x.Text("name"))).ToDictionary(x => NameKey.Of(x.Text("name")), MobalyticsValues.ReadWeaponSets);
-            return (WithWeaponSets(Read(url, title, found.Document, found.Data, tabs, new References(root)), cards), ImportStatus.Success);
+            return (WithWeaponSets(Read(url, title, found.Document, found.Data, tabs, tabOrder, new References(root)), cards), ImportStatus.Success);
         }
         catch (JsonException)
         {
@@ -148,32 +154,68 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
         return best;
     }
 
-    private BuildGuide Read(string url, string? title, JsonElement document, JsonElement data, Dictionary<string, string> tabs, References references)
+    private BuildGuide Read(string url, string? title, JsonElement document, JsonElement data, Dictionary<string, string> tabs, List<string> tabOrder, References references)
     {
         var warnings = new List<string>();
-        var widgets = document.Items("content").Select(references.Resolve).Where(x => x.Text("id") != null).DistinctBy(x => x.Text("id")).ToDictionary(x => x.Text("id")!);
-        var infos = widgets.Values.SelectMany(x => x.Items("data", "childrenVariants")).Select(references.Resolve).Where(x => x.Text("id") != null).DistinctBy(x => x.Text("id")).ToDictionary(x => x.Text("id")!);
-        var usedWidgets = new HashSet<string>();
+        var widgets = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var widget in document.Items("content").Select(references.Resolve))
+        {
+            if (widget.Id() is { } key) widgets.TryAdd(key, widget);
+        }
 
+        var values = data.Items("buildVariants", "values").Select(references.Resolve).ToList();
+        var ids = values.Select(x => x.Id()).OfType<string>().ToHashSet();
+
+        // Other tabs on the page can have the same ids, they are often only 0, 1 and 2. The tabs of the builds are those with the most in common.
+        var infos = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var item in widgets.Values
+                     .Select(x => x.Items("data", "childrenVariants").Select(references.Resolve).ToList())
+                     .OrderByDescending(x => x.Count(item => item.Id() is { } key && ids.Contains(key)))
+                     .SelectMany(x => x))
+        {
+            if (item.Id() is { } key) infos.TryAdd(key, item);
+        }
+
+        // The builds are kept in the order they were made. The one the author chose is that of the tabs.
+        var order = infos.Keys.Concat(tabOrder).Distinct().ToList();
+        var known = ids.Where(order.Contains).ToHashSet();
+
+        // A build without a known id gets the tab that is left over, when there is one for each.
+        var leftOver = new Queue<string>((infos.Count > 0 ? infos.Keys : order.AsEnumerable()).Where(x => !known.Contains(x)));
+        if (leftOver.Count != values.Count(x => x.Id() is not { } key || !known.Contains(key))) leftOver.Clear();
+        var variants = values
+            .Select((variant, index) => (Variant: variant, Id: variant.Id(), Index: index))
+            .Select(x => (x.Variant, x.Id, x.Index, Tab: x.Id != null && known.Contains(x.Id) ? x.Id : leftOver.TryDequeue(out var tab) ? tab : null))
+            .Select(x => (x.Variant, Id: x.Id ?? x.Tab ?? (x.Index + 1).ToString(CultureInfo.InvariantCulture), x.Tab))
+            .OrderBy(x => x.Tab != null ? order.IndexOf(x.Tab) : int.MaxValue);
+
+        var usedWidgets = new HashSet<string>();
         var stages = new List<BuildStage>();
-        foreach (var variant in data.Items("buildVariants", "values").Select(references.Resolve))
+        foreach (var (variant, id, tab) in variants)
         {
             var number = stages.Count + 1;
-            var id = variant.Text("id") ?? number.ToString(CultureInfo.InvariantCulture);
-            var info = infos.TryGetValue(id, out var value) ? value : default;
-            var name = info.Text("title") ?? variant.Text("name") ?? variant.Text("title") ?? tabs.GetValueOrDefault(id) ?? $"Stage {number}";
-
+            var info = tab == null ? default : infos.GetValueOrDefault(tab);
+            var name = info.Text("title") ?? variant.Text("name") ?? variant.Text("title") ?? (tab == null ? null : tabs.GetValueOrDefault(tab)) ?? $"Stage {number}";
+            var stageId = stages.Any(x => x.Id == id) ? $"{id}-{number}" : id;
             var texts = new List<GuideNote>();
-            if (RichText.FromJson(info.At("description")) is { Length: > 0 } text) texts.Add(new GuideNote(name, text));
-            foreach (var child in info.Items("childrenIds").Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!))
+            try
             {
-                if (!widgets.TryGetValue(child, out var widget)) continue;
-
-                usedWidgets.Add(child);
-                texts.AddRange(ReadWidget(widget));
+                if (RichText.ReadJson(info.At("description")) is { Text.Length: > 0 } text) texts.Add(text.ToNote(name));
+                texts.AddRange(ReadWidgets(info, widgets, usedWidgets));
+                stages.Add(ReadStage(variant, stageId, name, texts, warnings));
             }
-
-            stages.Add(ReadStage(variant, stages.Any(x => x.Id == id) ? $"{id}-{number}" : id, name, texts, warnings));
+            catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or KeyNotFoundException or IndexOutOfRangeException)
+            {
+                // One strange variant must not take the others away. It stays in the list with its texts, so nobody wonders where it is.
+                logger.LogError(e, "[Builds] The variant {Name} could not be read.", name);
+                warnings.Add($"{name}: this stage could not be read, only its texts are here.");
+                stages.Add(new BuildStage
+                {
+                    Id = stageId,
+                    Name = name,
+                    Notes = texts,
+                });
+            }
         }
 
         if (stages.All(x => x.Skills.Count == 0)) warnings.Add("No skill gems were found in this guide.");
@@ -222,31 +264,56 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
 
     private static string? CleanTitle(string? title) => title != null && TitleExpression().Replace(title, "").Trim() is { Length: > 0 } text ? text : null;
 
+    /// <summary>The texts of all parts inside another one. Boxes can hold more boxes.</summary>
+    private static List<GuideNote> ReadWidgets(JsonElement box, Dictionary<string, JsonElement> widgets, HashSet<string> used)
+    {
+        var result = new List<GuideNote>();
+        foreach (var child in box.Items("childrenIds").Where(x => x.ValueKind is JsonValueKind.String or JsonValueKind.Number).Select(x => x.ToString()))
+        {
+            if (!widgets.TryGetValue(child, out var widget) || !used.Add(child)) continue;
+
+            result.AddRange(ReadWidget(widget));
+            if (widget.At("data") is not { } data) continue;
+
+            result.AddRange(ReadWidgets(data, widgets, used));
+            foreach (var part in data.Items("childrenVariants"))
+            {
+                // Tabs inside a stage, like one for each kind of item.
+                if (RichText.ReadJson(part.At("description")) is { Text.Length: > 0 } text) result.Add(text.ToNote(part.Text("title") ?? "Notes"));
+                result.AddRange(ReadWidgets(part, widgets, used));
+            }
+        }
+
+        return result;
+    }
+
     /// <summary>The texts of a part of the page. Every kind of part has its own names for them.</summary>
     private static IEnumerable<GuideNote> ReadWidget(JsonElement widget)
     {
         if (widget.At("data") is not { ValueKind: JsonValueKind.Object } data) yield break;
 
         var type = widget.Text("__typename") ?? "";
+        var (topic, name) = type.Contains("SkillGems", StringComparison.Ordinal) ? (GuideTopic.Skills, "Skills")
+            : type.Contains("PassiveTree", StringComparison.Ordinal) ? (GuideTopic.Passives, "Passives")
+            : type.Contains("Equipment", StringComparison.Ordinal) ? (GuideTopic.Gear, "Gear")
+            : (GuideTopic.General, "Notes");
         var title = data.Text("title");
-        if (title == null)
-        {
-            title = type.Contains("SkillGems", StringComparison.Ordinal) ? "Skills"
-                : type.Contains("PassiveTree", StringComparison.Ordinal) ? "Passives"
-                : type.Contains("Equipment", StringComparison.Ordinal) ? "Gear"
-                : "Notes";
-        }
 
         var hasSimple = data.At("simplifiedContent") != null;
         foreach (var property in data.EnumerateObject())
         {
-            var name = property.Name.ToLowerInvariant();
-            if (name == "content" && hasSimple) continue;
-            if (!name.Contains("description") && !name.Contains("content") && name is not ("strengths" or "weaknesses")) continue;
-            if (property.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.String)) continue;
+            var field = property.Name.ToLowerInvariant();
+            if (field == "content" && hasSimple) continue;
+            if (!field.Contains("description") && !field.Contains("content") && field is not ("strengths" or "weaknesses")) continue;
 
-            var text = RichText.FromJson(property.Value);
-            if (text.Length > 0) yield return new GuideNote(name is "strengths" or "weaknesses" ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name) : title, text);
+            // Strengths and weaknesses can be a list of texts.
+            var text = property.Value.ValueKind switch
+            {
+                JsonValueKind.Object or JsonValueKind.String => RichText.ReadJson(property.Value),
+                JsonValueKind.Array when field is "strengths" or "weaknesses" => RichText.FindLinks(string.Join('\n', property.Value.EnumerateArray().Select(x => RichText.FromJson(x.ValueKind == JsonValueKind.Object && x.Text("text") is not null ? x.At("text") : x)).Where(x => x.Length > 0).Select(x => $"- {x}"))),
+                _ => null,
+            };
+            if (text is { Text.Length: > 0 }) yield return text.ToNote(field is "strengths" or "weaknesses" ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(field) : title ?? name, topic);
         }
     }
 
@@ -262,6 +329,7 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
 
         var gear = new MobalyticsGear(gameData);
         var equipment = variant.At("equipment") ?? default;
+        var items = gear.Read(equipment);
         return new BuildStage
         {
             Id = id,
@@ -271,11 +339,29 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
             Passives = passives.Passives,
             AscendancyPassives = passives.AscendancyPassives,
             OtherTrees = passives.OtherTrees,
-            Gear = GearText.AddStatsFromNotes(gear.Read(equipment), texts),
-            GearPriority = MobalyticsGear.ReadPriority(equipment),
-            Jewels = variant.Items("passiveTree", "jewels").Select(gear.ReadJewel).ToList(),
+            GemPriority = ReadGemPriority(variant),
+            Gear = GearText.AddNotesFromTexts(GearText.AddStatsFromNotes(items, texts), texts),
+            GearPriority = MobalyticsGear.ReadPriority(equipment, items),
+            Jewels = GearText.AddNotesFromTexts(variant.Items("passiveTree", "jewels").Select(gear.ReadJewel).ToList(), texts),
             SpiritBudget = variant.At("skillGems") is { } gems ? MobalyticsValues.ReadSpirit(gems) : null,
         };
+    }
+
+    private List<PriorityGem> ReadGemPriority(JsonElement variant)
+    {
+        var result = new List<PriorityGem>();
+        foreach (var item in variant.Items("skillGems", "priorityGems"))
+        {
+            var slug = item.Text("gemSlug") ?? item.Text("slug");
+            var name = item.Text("name");
+            if (slug == null && name == null) continue;
+
+            var gem = gameData.FindGem(slug) ?? gameData.FindGem(name);
+            var parent = item.Text("parentActiveSkillGemSlug");
+            result.Add(new PriorityGem(gem?.Id, gem?.Name ?? name ?? MobalyticsValues.ToName(slug!), parent == null || parent == slug ? null : gameData.FindGem(parent)?.Name ?? MobalyticsValues.ToName(parent)));
+        }
+
+        return result.DistinctBy(x => (x.Name, x.ForSkill)).ToList();
     }
 
     private StageSkill? ReadSkill(JsonElement group, JsonElement variant)

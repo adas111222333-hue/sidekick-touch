@@ -292,8 +292,8 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
         return result;
     }
 
-    /// <summary>Another guide has other supports in the same skill, but the gems the player has stay the same.</summary>
-    private static HashSet<string> KeepSteps(IReadOnlySet<string> steps) => steps.Where(x => x.StartsWith("gem:", StringComparison.Ordinal) || x.StartsWith("support:", StringComparison.Ordinal) || x.StartsWith("skipped:", StringComparison.Ordinal)).ToHashSet();
+    /// <summary>Another guide has other supports in the same skill, but the gems and items the player has stay the same.</summary>
+    private static HashSet<string> KeepSteps(IReadOnlySet<string> steps) => steps.Where(x => x.StartsWith("gem:", StringComparison.Ordinal) || x.StartsWith("support:", StringComparison.Ordinal) || x.StartsWith("skipped:", StringComparison.Ordinal) || x.StartsWith("item:", StringComparison.Ordinal)).ToHashSet();
 
     /// <summary>
     /// The slot for an item that fits into more than one: where it is worn already, else an empty one, except when the guide clearly wants it in another.
