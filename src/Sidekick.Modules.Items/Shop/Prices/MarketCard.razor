@@ -1,16 +1,13 @@
 @using System.Globalization
 
-@* What poe.ninja knows about something, in all three currencies. *@
+@* What poe.ninja knows about something, in every orb players pay with. *@
 <div class="rounded-xl bg-stone-950/60 p-3">
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
         @if (Entry.Price is { } price)
         {
-            @foreach (var currency in Currencies)
+            @foreach (var (amount, currency) in Rates.GetAll(price))
             {
-                if (Rates.Convert(price, ShopRates.Exalted, currency) is { } amount)
-                {
-                    <Money @key="currency" Amount="amount" Currency="@currency" Class="text-xl text-white"/>
-                }
+                <Money @key="currency" Amount="amount" Currency="@currency" Class="text-xl text-white"/>
             }
         }
         else
@@ -38,14 +35,12 @@
         }
         @if (Entry.Price != null)
         {
-            <span>Updated @AgeText.Get(Entry.UpdatedAt).</span>
+            <span> Updated @AgeText.Get(Entry.UpdatedAt).</span>
         }
     </div>
 </div>
 
 @code {
-
-    private static readonly string[] Currencies = [ShopRates.Divine, ShopRates.Chaos, ShopRates.Exalted];
 
     [Parameter]
     public required MarketEntry Entry { get; set; }

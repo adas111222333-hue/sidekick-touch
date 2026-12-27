@@ -1,5 +1,6 @@
 @page "/update"
 @page "/"
+@implements IDisposable
 @using Sidekick.Common.Debugging
 @using Sidekick.Common.Exceptions
 @using Sidekick.Common.Ui.Extensions
@@ -48,6 +49,8 @@ else
 
     private bool NoUpdates { get; set; }
 
+    private bool isLeft;
+
     private bool IsInitialization => string.IsNullOrEmpty(NavigationManager.QueryString("back"));
 
     private static UpdateInfo CreateFakeUpdateInfo()
@@ -90,6 +93,10 @@ else
             {
                 var checkTask = AutoUpdater.CheckForUpdates();
                 var completedTask = await Task.WhenAny(checkTask, Task.Delay(TimeSpan.FromSeconds(10)));
+
+                // Somebody who doesn't wait for it is already further. Going to the next page now would start everything a second time.
+                if (isLeft) return;
+
                 if (completedTask == checkTask)
                 {
                     UpdateInfo = await checkTask;
@@ -126,6 +133,9 @@ else
             StateHasChanged();
         }
     }
+
+    /// <inheritdoc/>
+    public void Dispose() => isLeft = true;
 
     private void ShowNoUpdates()
     {

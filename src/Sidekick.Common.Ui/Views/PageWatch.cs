@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
+using Sidekick.Common.Crashes;
 
 namespace Sidekick.Common.Ui.Views;
 
@@ -26,6 +27,24 @@ public sealed class PageWatch(IJSRuntime jsRuntime, IViewLocator viewLocator, Cu
     /// The watch of the last page in each kind of window.
     /// </summary>
     private static readonly Dictionary<SidekickViewType, PageWatch> Latest = [];
+
+    /// <summary>
+    /// A page that crashes again right after it came back would do that forever.
+    /// </summary>
+    private static readonly TimeSpan CrashMemory = TimeSpan.FromMinutes(1);
+
+    private const int CrashesOfOnePage = 3;
+
+    private const int MostCrashes = 6;
+
+    private const string SafePage = "/item";
+
+    /// <summary>
+    /// The name of the part of an address that says in which window a page comes back.
+    /// </summary>
+    public const string ViewParameter = "sidekick-view";
+
+    private static readonly List<DateTime> Crashes = [];
 
     private readonly CancellationTokenSource cancellation = new();
 
@@ -61,6 +80,29 @@ public sealed class PageWatch(IJSRuntime jsRuntime, IViewLocator viewLocator, Cu
     }
 
     /// <summary>
+    /// Decides how to go on after the browser of a page crashed.
+    /// </summary>
+    /// <param name="type">The kind of window.</param>
+    /// <returns>The page that crashed, and the one to show now, or null to give up.</returns>
+    public static (string Page, string? Next) GetPageAfterCrash(SidekickViewType type)
+    {
+        lock (Latest)
+        {
+            var now = DateTime.UtcNow;
+            Crashes.RemoveAll(x => now - x > CrashMemory);
+            Crashes.Add(now);
+
+            var page = Latest.GetValueOrDefault(type)?.page ?? (type == SidekickViewType.Splash ? "/" : SafePage);
+            return Crashes.Count switch
+            {
+                > MostCrashes => (page, null),
+                > CrashesOfOnePage => (page, type == SidekickViewType.Splash ? page : SafePage),
+                _ => (page, Stuck?.Invoke(page) ?? page),
+            };
+        }
+    }
+
+    /// <summary>
     /// Starts to watch, once the page is there.
     /// </summary>
     public void Start()
@@ -82,7 +124,19 @@ public sealed class PageWatch(IJSRuntime jsRuntime, IViewLocator viewLocator, Cu
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) => page = GetPage(e.Location);
 
-    private static string GetPage(string uri) => new Uri(uri).PathAndQuery;
+    private static string GetPage(string uri)
+    {
+        var address = new Uri(uri);
+        var query = string.Join('&', address.Query.TrimStart('?').Split('&').Where(x => x.Length > 0 && !x.StartsWith($"{ViewParameter}=", StringComparison.Ordinal)));
+        return query.Length == 0 ? address.AbsolutePath : $"{address.AbsolutePath}?{query}";
+    }
+
+    /// <summary>
+    /// Adds the window to the address of a page.
+    /// </summary>
+    /// <param name="page">The page.</param>
+    /// <param name="type">The kind of window.</param>
+    public static string WithView(string page, SidekickViewType type) => $"{page}{(page.Contains('?') ? '&' : '?')}{ViewParameter}={type}";
 
     private async Task WatchAsync()
     {
@@ -124,7 +178,9 @@ public sealed class PageWatch(IJSRuntime jsRuntime, IViewLocator viewLocator, Cu
 
     private void Restart(string what)
     {
-        logger.LogError("[PageWatch] The browser of the page {Page} {What}. {Processes}", page, what, Describe());
+        var processes = Describe();
+        logger.LogError("[PageWatch] The browser of the page {Page} {What}. {Processes}", page, what, processes);
+        CrashLog.Write($"The page {page} {(what == "hangs" ? "stopped answering" : "stopped")}", processes);
         viewLocator.Restart(currentView.CurrentViewType, Stuck?.Invoke(page) ?? page);
     }
 

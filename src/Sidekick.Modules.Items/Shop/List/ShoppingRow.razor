@@ -29,7 +29,7 @@
     <div class="shrink-0 flex flex-col items-end justify-center px-1 text-right leading-tight">
         @if (Price != null)
         {
-            <Money Exalted="Price * Item.Count" Rates="Rates" Prefix="@(IsFound ? "~" : null)" Class="@(IsAffordable ? "text-lg text-emerald-300" : "text-lg text-white")"/>
+            <Money Exalted="Price * Item.Count" Rates="Rates" Prefix="@(IsFound ? "about" : null)" ShowsOthers="true" Class="@(IsAffordable ? "text-lg text-emerald-300" : "text-lg text-white")"/>
             <span class="text-xs text-stone-400">@Hint</span>
         }
         else if (IsOwned)

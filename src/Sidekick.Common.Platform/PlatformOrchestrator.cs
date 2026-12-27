@@ -5,7 +5,9 @@ using SharpHook.Providers;
 using Sidekick.Common.Platform.Clipboard;
 using Sidekick.Common.Platform.GameLogs;
 using Sidekick.Common.Platform.Input;
+using Sidekick.Common.Crashes;
 using Sidekick.Common.Platform.Linux;
+using Sidekick.Common.Platform.Linux.Crashes;
 using Sidekick.Common.Platform.Linux.Dependencies;
 using Sidekick.Common.Platform.Linux.Touch;
 using Sidekick.Common.Platform.Linux.Wayland;
@@ -37,6 +39,17 @@ public static class PlatformOrchestrator
     /// True only on KDE Wayland when wl-clipboard is installed.
     /// </summary>
     private static bool UseWaylandClipboard => IsLinux && WaylandClipboard.IsUsed;
+
+    /// <summary>
+    /// Finds out whether the last run crashed, and gets ready to notice when this one does. Call this before everything else.
+    /// </summary>
+    public static void WatchForCrashes()
+    {
+        if (!IsLinux) return;
+
+        CrashLog.DescribeSystem = CrashDetails.DescribeSystem;
+        RunWatch.Start();
+    }
 
     /// <summary>
     /// Performs platform-specific initialization before the application starts.

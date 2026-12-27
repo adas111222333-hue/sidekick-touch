@@ -84,10 +84,8 @@
     </ChildContent>
     <BottomContent>
         <div class="px-2 py-1 border-t border-stone-700 flex flex-wrap items-center gap-2 justify-end mt-1">
-            <SignInButton/>
+            <Sidekick.Modules.Items.Shop.SearchesLeft/>
             <button type="button" class="inline-flex items-center gap-2 h-11 px-3 rounded-md text-sm bg-stone-800 text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/item/recent"))"><Icon Svg="Lucide.Clock"/> Checked lately</button>
-            <div class="grow"></div>
-            <ApiStatusAndLimits ApiClientName="@TradeApiHandler.ClientName"/>
         </div>
     </BottomContent>
 </LayoutItem>

@@ -18,11 +18,11 @@ else if (Service.Estimate is { } estimate)
         {
             <div class="flex items-center flex-wrap gap-x-3 gap-y-1">
                 <span class="text-violet-200">@(estimate.IsLoose ? "Roughly like yours:" : "Like yours:")</span>
-                <PriceDisplay Value="cheapest.Amount" Currency="@cheapest.Currency"/>
+                <span class="inline-flex flex-col items-center"><PriceDisplay Value="cheapest.Amount" Currency="@cheapest.Currency"/><PriceInOrbs Amount="cheapest.Amount" Currency="@cheapest.Currency" Class="text-violet-200!"/></span>
                 @if (estimate.Usual is { } usual)
                 {
                     <span class="text-violet-200">up to</span>
-                    <PriceDisplay Value="usual.Amount" Currency="@usual.Currency"/>
+                    <span class="inline-flex flex-col items-center"><PriceDisplay Value="usual.Amount" Currency="@usual.Currency"/><PriceInOrbs Amount="usual.Amount" Currency="@usual.Currency" Class="text-violet-200!"/></span>
                 }
             </div>
             <div class="mt-1 text-sm text-violet-200">@Hint(estimate)</div>

@@ -8,6 +8,11 @@ public class ApiStashLine
     public string? Name { get; set; }
     public string? Variant { get; set; }
 
+    /// <summary>
+    /// The price in the main currency of the overview. Path of Exile 2 only has this one.
+    /// </summary>
+    public decimal PrimaryValue { get; set; }
+
     public decimal ChaosValue { get; set; }
     public decimal DivineValue { get; set; }
     public decimal ExaltedValue { get; set; }

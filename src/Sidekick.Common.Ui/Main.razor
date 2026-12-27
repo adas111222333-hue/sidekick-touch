@@ -1,5 +1,6 @@
 @using Microsoft.Extensions.Options
 @using Sidekick.Common.Platform
+@using Sidekick.Common.Ui.Extensions
 
 <AppWrapper>
     <Router AppAssembly="@typeof(Main).Assembly"
@@ -25,7 +26,8 @@
 
     protected override async Task OnInitializedAsync()
     {
-        CurrentView.SetViewType(ViewLocator.LastOpenedType);
+        // After its browser crashed, a page comes back in its own window, and that isn't always the one that was opened last.
+        CurrentView.SetViewType(Enum.TryParse<SidekickViewType>(NavigationManager.QueryString(PageWatch.ViewParameter), out var type) ? type : ViewLocator.LastOpenedType);
 
         if (!ApplicationService.HasInitialized && !IsInitializePath())
         {

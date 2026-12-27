@@ -20,7 +20,7 @@
         {
             <span class="shrink-0 flex items-center gap-1.5"><Trend Days="Entry.Days" Change="change"/><span class="w-13 text-right text-sm @(change >= 0 ? "text-emerald-300" : "text-rose-300")">@change.ToString("+0;-0;0", CultureInfo.InvariantCulture)%</span></span>
         }
-        <span class="shrink-0 min-w-24 text-right"><Money Exalted="Entry.Price" Rates="Rates" Class="@(Entry.IsUncertain ? "text-lg text-stone-300" : "text-lg text-white")"/></span>
+        <span class="shrink-0 min-w-24 text-right leading-tight"><Money Exalted="Entry.Price" Rates="Rates" ShowsOthers="true" Class="@(Entry.IsUncertain ? "text-lg text-stone-300" : "text-lg text-white")"/></span>
     </button>
     @if (IsOpen)
     {

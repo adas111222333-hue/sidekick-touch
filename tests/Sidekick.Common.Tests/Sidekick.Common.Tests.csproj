@@ -26,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Sidekick.Apis.Common\Sidekick.Apis.Common.csproj" />
     <ProjectReference Include="..\..\src\Sidekick.Common\Sidekick.Common.csproj" />
     <ProjectReference Include="..\..\src\Sidekick.Modules.Logs\Sidekick.Modules.Logs.csproj" />
   </ItemGroup>

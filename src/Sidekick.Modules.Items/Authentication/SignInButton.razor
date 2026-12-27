@@ -6,18 +6,18 @@
 @if (State == AuthenticationState.Authenticated)
 {
     <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-11 px-2 text-sm text-emerald-400" @onclick="SignInAsync">
-        <span class="size-2 rounded-full bg-emerald-500"></span> Signed in to Path of Exile
+        <span class="size-2 rounded-full bg-emerald-500"></span> Signed in
     </button>
 }
 else if (IsBlocked && State != AuthenticationState.InProgress)
 {
     @* Still there to try it again, but it doesn't look like something is missing. *@
-    <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center h-11 px-2 text-sm text-stone-400" @onclick="SignInAsync">Prices work without signing in</button>
+    <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-11 px-3 rounded-md text-sm text-stone-300 border border-stone-700" @onclick="SignInAsync"><Icon Svg="Lucide.LogIn"/> Try signing in again</button>
 }
 else
 {
     <button type="button" class="shrink-0 whitespace-nowrap inline-flex items-center gap-2 h-11 px-3 rounded-md text-sm bg-stone-800 text-stone-200 disabled:opacity-60" disabled="@(State == AuthenticationState.InProgress)" @onclick="SignInAsync">
-        <Icon Svg="Lucide.LogIn"/> @(State == AuthenticationState.InProgress ? "Signing in..." : "Sign in to Path of Exile")
+        <Icon Svg="Lucide.LogIn"/> @(State == AuthenticationState.InProgress ? "Signing in..." : "Sign in for more searches")
     </button>
 }
 

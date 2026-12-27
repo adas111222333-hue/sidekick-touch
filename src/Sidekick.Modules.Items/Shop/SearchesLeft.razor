@@ -1,0 +1,58 @@
+@using Sidekick.Apis.Common.Limiter
+@using Sidekick.Apis.Poe.Trade.Clients
+@using Sidekick.Modules.Items.Authentication
+@implements IDisposable
+
+@* How often the trade site can still be asked, and the way to get more. *@
+<div class="flex items-center gap-2 whitespace-nowrap">
+    @if (Searches.Max(x => x.BlockedUntil) is { } until)
+    {
+        <span class="inline-flex items-center gap-2 px-2 text-sm text-amber-300"><span class="size-2 rounded-full bg-red-500"></span> The site wants a break until @until.ToLocalTime().ToString("t")</span>
+    }
+    else if (Left is { } left)
+    {
+        <span class="inline-flex items-center gap-2 px-2 text-sm @(left > 5 ? "text-stone-300" : "text-amber-300")">
+            <span class="size-2 rounded-full @(left > 5 ? "bg-emerald-500" : left > 0 ? "bg-amber-500" : "bg-red-500")"></span>
+            @(left == 1 ? "1 search" : $"{left} searches") left now
+        </span>
+    }
+    <SignInButton/>
+</div>
+
+@inject ApiLimiterProvider Limits
+
+@code {
+
+    /// <summary>
+    /// The policy of the site for searches. Loading the found items has its own, which is never used up first.
+    /// </summary>
+    private const string SearchPolicy = "trade-search";
+
+    /// <summary>
+    /// Limits that are over sooner than this are not worth a thought.
+    /// </summary>
+    private const int ShortestPeriod = 60;
+
+    private LimitHandler? Handler { get; set; }
+
+    /// <summary>
+    /// Gets how many searches all of the limits still allow, or null before the first search.
+    /// </summary>
+    private int? Left => Searches.Where(x => x.TimePeriod >= ShortestPeriod).Min(x => (int?)(x.MaxHitCount - x.Used));
+
+    private IEnumerable<LimitRule> Searches => (Handler?.Rules ?? []).Where(x => x.Policy.StartsWith(SearchPolicy, StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnInitialized()
+    {
+        Handler = Limits.Get(TradeApiHandler.ClientName);
+        Handler.OnChange += OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        if (Handler != null) Handler.OnChange -= OnChanged;
+    }
+
+}

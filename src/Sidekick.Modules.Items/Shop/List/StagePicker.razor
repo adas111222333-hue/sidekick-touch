@@ -36,7 +36,7 @@
                         </span>
                         @if (Costs?.GetValueOrDefault(stage.Id) is { Price: > 0 } cost)
                         {
-                            <span class="shrink-0 text-right leading-tight"><Money Exalted="cost.Price" Rates="Rates" Prefix="@(cost.IsComplete ? null : "over ")" Class="text-lg text-white"/><span class="block text-xs text-stone-400">still to buy</span></span>
+                            <span class="shrink-0 text-right leading-tight"><Money Exalted="cost.Price" Rates="Rates" Prefix="@(cost.IsComplete ? null : "over")" Class="text-lg text-white"/><span class="block text-xs text-stone-400">still to buy</span></span>
                         }
                     </button>
                 }

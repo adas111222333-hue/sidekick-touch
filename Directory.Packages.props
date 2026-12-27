@@ -50,7 +50,6 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <PackageVersion Include="SharpHook" Version="8.0.3" />
     <PackageVersion Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
-    <PackageVersion Include="System.Threading.RateLimiting" Version="10.0.16" />
     <PackageVersion Include="TextCopy" Version="6.2.1" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageVersion Include="Velopack" Version="1.2.161" />

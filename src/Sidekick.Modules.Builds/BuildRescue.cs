@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using Sidekick.Common;
+using Sidekick.Common.Crashes;
 
 namespace Sidekick.Modules.Builds;
 
@@ -104,7 +105,7 @@ public static class BuildRescue
         var builds = folder.EnumerateDirectories().Where(x => x.Name == "builds" || x.Name.StartsWith("backup-", StringComparison.Ordinal))
             .OrderByDescending(x => x.Name).Take(4)
             .SelectMany(x => x.EnumerateFiles("*.json", SearchOption.AllDirectories)).Where(x => x.Name != "recent-items.json");
-        foreach (var file in logs.Concat(builds))
+        foreach (var file in logs.Concat(CrashLog.GetAll().Select(x => new FileInfo(x.Path))).Concat(builds))
         {
             // The log is still being written.
             using var source = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

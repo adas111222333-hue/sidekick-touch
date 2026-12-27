@@ -69,6 +69,7 @@
             <div class="w-1/4 min-w-33.75 p-2">
                 <div class="flex flex-col w-full items-center">
                     <PriceDisplay Value="Result.Listing.Price.Amount" Currency="@Result.Listing.Price.Currency"/>
+                    <PriceInOrbs Amount="Result.Listing.Price.Amount" Currency="@Result.Listing.Price.Currency" Class="text-center"/>
                     <TextBase
                         Class="text-ellipsis w-full overflow-hidden text-center">@Result.Listing.Account.Name</TextBase>
                     <TextAge Date="Result.Listing.Indexed"/>
@@ -98,6 +99,7 @@ else
         </div>
         <div class="w-1/4 p-2 self-center">
             <PriceDisplay Value="Result.Listing.Price.Amount" Currency="@Result.Listing.Price.Currency"/>
+            <PriceInOrbs Amount="Result.Listing.Price.Amount" Currency="@Result.Listing.Price.Currency" Class="text-right"/>
         </div>
     </div>
 }

@@ -18,6 +18,11 @@ public sealed record ShopFile
     public string MoneyCurrency { get; init; } = Prices.ShopRates.Exalted;
 
     /// <summary>
+    /// The currency the player wants to see prices in, by its id on the trade site, or null for the one players use for it.
+    /// </summary>
+    public string? ShownCurrency { get; init; }
+
+    /// <summary>
     /// The things of the shopping lists the player says to have, by the id of the guide.
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Owned { get; init; } = new Dictionary<string, IReadOnlyList<string>>();

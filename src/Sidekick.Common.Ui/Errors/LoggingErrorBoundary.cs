@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging;
+using Sidekick.Common.Crashes;
+using Sidekick.Common.Exceptions;
 using Sidekick.Common.Ui.Utilities;
 
 namespace Sidekick.Common.Ui.Errors;
@@ -29,6 +31,12 @@ public class LoggingErrorBoundary : ErrorBoundary
         if (exception is AggregateException aggregateException && aggregateException.InnerException != null)
         {
             exception = aggregateException.InnerException;
+        }
+
+        // Those are messages for the player, like an item that can't be read.
+        if (exception is not SidekickException)
+        {
+            CrashLog.Write("A page failed", exception);
         }
 
         await JsRuntime.InvokeVoidAsync("console.error", exception.ToString());

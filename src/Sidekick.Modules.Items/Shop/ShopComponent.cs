@@ -70,7 +70,7 @@ public abstract class ShopComponent : BuildComponent
         await LoadAsync(async () =>
         {
             IsSupported = await Market.IsSupportedAsync();
-            if (IsSupported) Rates = await Market.GetRatesAsync(Closed);
+            if (IsSupported) Rates = await Market.GetRatesAsync(Closed) with { Shown = Book.Current.ShownCurrency };
         });
     }
 
@@ -95,7 +95,11 @@ public abstract class ShopComponent : BuildComponent
     /// </summary>
     protected void Refresh() => _ = InvokeAsync(StateHasChanged);
 
-    private void OnBookChanged() => Refresh();
+    private void OnBookChanged() => _ = InvokeAsync(() =>
+    {
+        Rates = Rates with { Shown = Book.Current.ShownCurrency };
+        StateHasChanged();
+    });
 
     /// <inheritdoc/>
     public override void Dispose()

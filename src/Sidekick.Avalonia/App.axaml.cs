@@ -1,20 +1,25 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Localization;
+using Microsoft.JSInterop;
 using Sidekick.Avalonia.Controls;
 using Sidekick.Avalonia.Localization;
 using Sidekick.Avalonia.Services;
 using Sidekick.Avalonia.Touch;
 using Sidekick.Common;
+using Sidekick.Common.Crashes;
 using Sidekick.Common.Dialogs;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Platform.Linux;
+using Sidekick.Common.Platform.Linux.Crashes;
 using Sidekick.Common.Platform.Linux.Dependencies;
 using Sidekick.Common.Settings.Localization;
 using Sidekick.Common.Ui.Localization;
@@ -27,6 +32,15 @@ public partial class App : Application
 {
     public static ServerAppHost? ServerAppHost { get; private set; }
     public static ServerAppHost RequiredServerAppHost => ServerAppHost ?? throw new Exception("ServerAppHost not initialized.");
+
+    /// <summary>
+    /// More errors than this in a short time mean that nothing works any more.
+    /// </summary>
+    private const int MostErrors = 20;
+
+    private static readonly TimeSpan ErrorMemory = TimeSpan.FromSeconds(10);
+
+    private readonly Queue<DateTime> errors = new();
 
     private int isHandlingFatalException;
     private volatile bool isShuttingDown;
@@ -44,6 +58,10 @@ public partial class App : Application
             {
                 throw new Exception("Unsupported application type.");
             }
+
+            // One failed button or one failed background task is no reason to close the whole app in the middle of a game.
+            Dispatcher.UIThread.UnhandledException += (_, e) => e.Handled |= Survive(e.Exception);
+            ExceptionHandling.SetUnhandledExceptionHandler(Survive);
 
             AppDomain.CurrentDomain.UnhandledException += (_, e)
                 => HandleException(e.ExceptionObject as Exception ?? new Exception("Unknown exception"));
@@ -97,6 +115,10 @@ public partial class App : Application
             }
 
             _ = CheckIsAlreadyRunning();
+            if (OperatingSystem.IsLinux())
+            {
+                _ = Task.Run(RunWatch.ReportLostAsync);
+            }
 
             // Triggers the constructor of specific handler
             _ = RequiredServerAppHost.Application.Services.GetRequiredService<AvaloniaCultureHandler>();
@@ -253,12 +275,54 @@ public partial class App : Application
         TrayIcon.SetIcons(Current!, tray);
     }
 
+    /// <summary>
+    /// Writes an error down and lets the app go on.
+    /// </summary>
+    /// <returns>False when it can't go on: it didn't get to the start yet, or everything fails.</returns>
+    private bool Survive(Exception ex)
+    {
+        try
+        {
+            if (ServerAppHost?.Application.Services.GetService<IApplicationService>()?.HasInitialized != true)
+            {
+                return false;
+            }
+
+            var logger = ServerAppHost.Application.Services.GetRequiredService<ILogger<App>>();
+            if (ex is JSDisconnectedException or ObjectDisposedException or OperationCanceledException)
+            {
+                logger.LogDebug(ex, "[App] Something came too late for a page that is closed.");
+                return true;
+            }
+
+            lock (errors)
+            {
+                var now = DateTime.UtcNow;
+                while (errors.TryPeek(out var first) && now - first > ErrorMemory) errors.Dequeue();
+                errors.Enqueue(now);
+                if (errors.Count > MostErrors) return false;
+            }
+
+            logger.LogError(ex, "[App] Unexpected error, Sidekick goes on.");
+            CrashLog.Write("Something failed, but Sidekick goes on", ex);
+            return true;
+        }
+        catch (Exception)
+        {
+            // The app is just closing.
+            return false;
+        }
+    }
+
     private void HandleException(Exception ex)
     {
         if (Interlocked.Exchange(ref isHandlingFatalException, 1) == 1)
         {
             return;
         }
+
+        // Right now, since the window below may never come.
+        CrashLog.Write("Sidekick had to close", ex);
 
         _ = Dispatcher.InvokeAsync(async () =>
         {

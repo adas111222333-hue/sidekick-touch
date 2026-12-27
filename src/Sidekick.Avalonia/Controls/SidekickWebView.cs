@@ -2,10 +2,19 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
+using Sidekick.Common.Platform.Linux.WebKit;
+
 namespace Sidekick.Avalonia.Controls;
 
 public class SidekickWebView : NativeWebView
 {
+    private nint watched;
+
+    /// <summary>
+    /// Raised on the UI thread with the reason when the process of the page ended, which leaves an empty window.
+    /// </summary>
+    public event Action<string>? Crashed;
+
     public SidekickWebView()
     {
         // Force the native window container to occupy 0 space initially
@@ -51,6 +60,8 @@ public class SidekickWebView : NativeWebView
         // Reveal the control on the UI thread safely.
         Dispatcher.UIThread.Post(() =>
         {
+            WatchForCrashes();
+
             Width = double.NaN;
             Height = double.NaN;
 
@@ -62,6 +73,28 @@ public class SidekickWebView : NativeWebView
             IsVisible = false;
             IsVisible = currentVisibility;
         }, DispatcherPriority.Render);
+    }
+
+    private void WatchForCrashes()
+    {
+        if (!OperatingSystem.IsLinux() || TryGetPlatformHandle() is not IGtkWebViewPlatformHandle { WebKitWebView: not 0 } handle || handle.WebKitWebView == watched)
+        {
+            return;
+        }
+
+        watched = handle.WebKitWebView;
+        WebKitGtkCrashes.Watch(watched, reason => Dispatcher.UIThread.Post(() => Crashed?.Invoke(reason)));
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (OperatingSystem.IsLinux() && watched != 0)
+        {
+            WebKitGtkCrashes.Forget(watched);
+            watched = 0;
+        }
+
+        base.OnDetachedFromVisualTree(e);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

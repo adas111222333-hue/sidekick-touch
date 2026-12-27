@@ -60,6 +60,19 @@ internal static class Libc
     [DllImport(LibraryName, SetLastError = true)]
     public static extern int close(int fd);
 
+    /// <summary>
+    /// Makes a file descriptor stand for another open file, for <see cref="Crashes.RunWatch"/>.
+    /// </summary>
+    [DllImport(LibraryName, SetLastError = true)]
+    public static extern int dup2(int oldFd, int newFd);
+
+    /// <summary>
+    /// Checks whether a file descriptor is a terminal.
+    /// </summary>
+    /// <returns>1 when it is.</returns>
+    [DllImport(LibraryName, SetLastError = true)]
+    public static extern int isatty(int fd);
+
     public const short POLLIN = 1;
 
     [StructLayout(LayoutKind.Sequential)]

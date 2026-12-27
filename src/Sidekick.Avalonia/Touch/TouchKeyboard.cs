@@ -405,5 +405,12 @@ public sealed class TouchKeyboard(
     #endregion
 
     /// <inheritdoc/>
-    public void Dispose() => window?.ReleaseAll();
+    public void Dispose()
+    {
+        // The services are closed from the background when the system asks Sidekick to quit. The window belongs to the thread of the UI.
+        if (window is not { } keyboard) return;
+
+        if (Dispatcher.UIThread.CheckAccess()) keyboard.ReleaseAll();
+        else Dispatcher.UIThread.Post(keyboard.ReleaseAll);
+    }
 }

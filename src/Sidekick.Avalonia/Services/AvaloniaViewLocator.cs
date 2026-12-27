@@ -1,9 +1,12 @@
+using System.Runtime.Versioning;
 using Sidekick.Avalonia.Controls;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Platform;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.Extensions.Options;
+using Sidekick.Common.Crashes;
+using Sidekick.Common.Platform.Linux.Crashes;
 using Sidekick.Common.Platform.Linux.WebKit;
 using Sidekick.Common.Ui.Views;
 
@@ -58,17 +61,17 @@ public class AvaloniaViewLocator(
             switch (type)
             {
                 case SidekickViewType.Overlay:
-                    OverlayWindow ??= Track(new OverlayWindow(), window => OverlayWindow = window, visible => isOverlayVisible = visible, active => isOverlayActive = active);
+                    OverlayWindow ??= Track(new OverlayWindow(), window => OverlayWindow = window, visible => isOverlayVisible = visible, active => isOverlayActive = active, SidekickViewType.Overlay, window => window.WebView);
                     OverlayWindow.CancelRelease();
                     await OverlayWindow.OpenView(uri.ToString());
                     break;
                 case SidekickViewType.Splash:
-                    SplashWindow ??= Track(new SplashWindow(), window => SplashWindow = window, visible => isSplashVisible = visible, active => isSplashActive = active);
+                    SplashWindow ??= Track(new SplashWindow(), window => SplashWindow = window, visible => isSplashVisible = visible, active => isSplashActive = active, SidekickViewType.Splash, window => window.WebView);
                     SplashWindow.CancelRelease();
                     await SplashWindow.OpenView(uri.ToString());
                     break;
                 default:
-                    StandardWindow ??= Track(new StandardWindow(), window => StandardWindow = window, visible => isStandardVisible = visible, active => isStandardActive = active);
+                    StandardWindow ??= Track(new StandardWindow(), window => StandardWindow = window, visible => isStandardVisible = visible, active => isStandardActive = active, SidekickViewType.Standard, window => window.WebView);
                     StandardWindow.CancelRelease();
                     await StandardWindow.OpenView(uri.ToString());
                     break;
@@ -79,7 +82,7 @@ public class AvaloniaViewLocator(
     /// <summary>
     /// Follows the window's visibility and focus, and forgets the window once it is released, so that the next open creates a new one.
     /// </summary>
-    private TWindow Track<TWindow>(TWindow window, Action<TWindow?> setWindow, Action<bool> setVisible, Action<bool> setActive)
+    private TWindow Track<TWindow>(TWindow window, Action<TWindow?> setWindow, Action<bool> setVisible, Action<bool> setActive, SidekickViewType type, Func<TWindow, SidekickWebView> getWebView)
         where TWindow : BaseWindow
     {
         window.PropertyChanged += (_, e) =>
@@ -93,6 +96,7 @@ public class AvaloniaViewLocator(
                 setActive(window.IsActive);
             }
         };
+        getWebView(window).Crashed += reason => OnCrashed(type, getWebView(window), reason);
         window.Closed += (_, _) =>
         {
             setVisible(false);
@@ -101,6 +105,39 @@ public class AvaloniaViewLocator(
             ScheduleMemoryTrim();
         };
         return window;
+    }
+
+    /// <summary>
+    /// Shows the page again in a new process, and writes down why the old one ended.
+    /// </summary>
+    private void OnCrashed(SidekickViewType type, SidekickWebView webView, string reason)
+    {
+        var (page, next) = PageWatch.GetPageAfterCrash(type);
+        logger.LogError("[AvaloniaViewLocator] The browser of the page {Page} ended: {Reason}.", page, reason);
+        if (OperatingSystem.IsLinux())
+        {
+            _ = WriteCrashAsync(page, reason, DateTime.Now);
+        }
+
+        if (next != null && App.RequiredServerAppHost.Application.Urls.FirstOrDefault() is { } host)
+        {
+            webView.Navigate(new Uri(new Uri(host), PageWatch.WithView(next, type)));
+        }
+    }
+
+    [SupportedOSPlatform("linux")]
+    private async Task WriteCrashAsync(string page, string reason, DateTime time)
+    {
+        try
+        {
+            // The system cuts the names of processes.
+            var details = await CrashDetails.FindAsync("COREDUMP_COMM=WebKitWebProces", time.AddSeconds(-10)).ConfigureAwait(false);
+            CrashLog.Write($"The page {page} stopped: {reason}", $"{details ?? "The system knows nothing about it."}\n\n--- What its libraries said last ---\n{RunWatch.GetLastOutput()}", time);
+        }
+        catch (Exception e)
+        {
+            logger.LogWarning(e, "[AvaloniaViewLocator] Could not write down a crash.");
+        }
     }
 
     private CancellationTokenSource? trimCancellation;
@@ -187,7 +224,7 @@ public class AvaloniaViewLocator(
                 return;
             }
 
-            WebKitGtkInput.EndPage(handle.WebKitWebView, () => GetApplication().Dispatcher.Post(() => webView.Navigate(new Uri(new Uri(host), url))));
+            WebKitGtkInput.EndPage(handle.WebKitWebView, () => GetApplication().Dispatcher.Post(() => webView.Navigate(new Uri(new Uri(host), PageWatch.WithView(url, type)))));
         });
     }
 

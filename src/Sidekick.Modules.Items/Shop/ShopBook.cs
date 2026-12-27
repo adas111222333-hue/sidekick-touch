@@ -85,6 +85,20 @@ public sealed class ShopBook
     });
 
     /// <summary>
+    /// Shows prices in the next currency: the usual one, Exalted, Chaos and Divine Orbs.
+    /// </summary>
+    public void ShowNextCurrency() => Update(x => x with
+    {
+        ShownCurrency = x.ShownCurrency switch
+        {
+            null => ShopRates.Exalted,
+            ShopRates.Exalted => ShopRates.Chaos,
+            ShopRates.Chaos => ShopRates.Divine,
+            _ => null,
+        },
+    });
+
+    /// <summary>
     /// Whether the player said to have something.
     /// </summary>
     /// <param name="guideId">The guide.</param>

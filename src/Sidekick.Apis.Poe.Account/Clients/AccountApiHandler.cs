@@ -23,8 +23,10 @@ public class AccountApiHandler
     {
         apiStateProvider.Update(AccountApiClient.ClientName, ApiState.Throttled);
 
+        // A redirect changes the address of the request.
+        var uri = request.RequestUri;
         var limitHandler = limitProvider.Get(AccountApiClient.ClientName);
-        using var lease = await limitHandler.Lease(cancellationToken: cancellationToken);
+        using var lease = await limitHandler.Lease(uri, cancellationToken);
         apiStateProvider.Update(AccountApiClient.ClientName, ApiState.Working);
 
         request.Headers.TryAddWithoutValidation("X-Powered-By", "Sidekick");
@@ -35,12 +37,13 @@ public class AccountApiHandler
         response = await HandleRedirect(request, response, cancellationToken);
         response = await HandleForbidden(request, response, cancellationToken);
 
+        // Before anything else, since a refused request counts as well.
+        limitHandler.HandleResponse(response, uri);
+
         await LogRequest(request, response, cancellationToken);
         HandleTooManyRequests(response);
         await HandleUnauthorized(response);
         HandleBadRequest(response);
-
-        limitHandler.HandleResponse(response);
 
         if (response.IsSuccessStatusCode) return response;
 

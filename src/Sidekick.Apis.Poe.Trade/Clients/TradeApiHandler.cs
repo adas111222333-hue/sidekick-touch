@@ -38,20 +38,23 @@ public class TradeApiHandler
 
         apiStateProvider.Update(ClientName, ApiState.Throttled);
 
+        // A redirect changes the address of the request.
+        var uri = request.RequestUri;
         var limitHandler = limitProvider.Get(ClientName);
-        using var lease = await limitHandler.Lease(cancellationToken: cancellationToken);
+        using var lease = await limitHandler.Lease(uri, cancellationToken);
         apiStateProvider.Update(ClientName, ApiState.Working);
 
         var response = await base.SendAsync(request, cancellationToken);
         response = await HandleRedirect(request, response, cancellationToken);
         response = await HandleForbidden(request, response, cancellationToken);
 
+        // Before anything else, since a refused request counts as well.
+        limitHandler.HandleResponse(response, uri);
+
         await LogRequest(request, response, cancellationToken);
         await HandleTooManyRequests(response, cancellationToken);
         HandleUnauthorized(response);
         await HandleBadRequest(response, cancellationToken);
-
-        limitHandler.HandleResponse(response);
 
         if (response.IsSuccessStatusCode) return response;
 

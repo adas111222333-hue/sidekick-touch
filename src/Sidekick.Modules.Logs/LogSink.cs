@@ -2,6 +2,8 @@ using Serilog.Core;
 using Serilog.Events;
 using Serilog.Formatting;
 using Serilog.Formatting.Display;
+using Sidekick.Common.Crashes;
+
 namespace Sidekick.Modules.Logs;
 
 public class LogSink : ILogEventSink
@@ -23,6 +25,12 @@ public class LogSink : ILogEventSink
         var logMessage = writer.ToString();
         Entries.Enqueue(logMessage);
         LogEventEmitted?.Invoke(logEvent.Level, logMessage);
+
+        // ASP.NET only tells the log that it gave up on a page.
+        if (logEvent is { Level: >= LogEventLevel.Error, Exception: { } exception } && logEvent.MessageTemplate.Text.StartsWith("Unhandled exception in circuit", StringComparison.Ordinal))
+        {
+            CrashLog.Write("A page crashed", exception);
+        }
     }
 
     public event Action<LogEventLevel, string>? LogEventEmitted;

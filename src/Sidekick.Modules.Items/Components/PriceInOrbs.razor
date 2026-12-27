@@ -1,0 +1,50 @@
+@using Sidekick.Modules.Items.Shop.Prices
+
+@* What a price is in the other main currencies, below it. Empty when the exchange rates aren't known. *@
+@if (Text != null)
+{
+    <div class="text-sm text-stone-400 @Class">@Text</div>
+}
+
+@inject MarketPrices Market
+@inject ILogger<PriceInOrbs> Logger
+
+@code {
+
+    [Parameter]
+    public decimal Amount { get; set; }
+
+    /// <summary>
+    /// The currency of the amount, by its id on the trade site.
+    /// </summary>
+    [Parameter]
+    public string? Currency { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private string? Text { get; set; }
+
+    private (decimal Amount, string? Currency)? Shown { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Shown == (Amount, Currency)) return;
+
+        Shown = (Amount, Currency);
+        Text = null;
+        try
+        {
+            if (!await Market.IsSupportedAsync()) return;
+
+            var rates = await Market.GetRatesAsync();
+            Text = rates.Convert(Amount, Currency, ShopRates.Exalted) is { } worth ? rates.DescribeOthers(worth, Currency) : null;
+        }
+        catch (Exception e)
+        {
+            // It is only an extra line.
+            Logger.LogWarning(e, "[Shop] The price could not be converted.");
+        }
+    }
+
+}

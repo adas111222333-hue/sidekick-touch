@@ -25,6 +25,21 @@ public sealed record ShopRates(IReadOnlyDictionary<string, decimal> Values, Date
     public const string Chaos = "chaos";
 
     /// <summary>
+    /// The orbs a price is written in when somebody wants to know it in all of them.
+    /// </summary>
+    private static readonly string[] Orbs = [Divine, Chaos, Exalted, "annul", "vaal", "regal", "alch", "mirror"];
+
+    /// <summary>
+    /// Less than this of an orb is nothing anybody could pay with.
+    /// </summary>
+    private const decimal Least = 0.01m;
+
+    /// <summary>
+    /// Gets the currency the player wants to see prices in, or null for the one players use for it.
+    /// </summary>
+    public string? Shown { get; init; }
+
+    /// <summary>
     /// Nothing is known but that an Exalted Orb is worth one.
     /// </summary>
     public static ShopRates Unknown { get; } = new(new Dictionary<string, decimal> { [Exalted] = 1 }, DateTimeOffset.MinValue);
@@ -49,10 +64,36 @@ public sealed record ShopRates(IReadOnlyDictionary<string, decimal> Values, Date
     public decimal? Convert(decimal amount, string? from, string? to) => Get(from) is { } start && Get(to) is { } end ? amount * start / end : null;
 
     /// <summary>
-    /// Gets a price in the currency players use for it: Divine Orbs from one on, and Exalted Orbs below.
+    /// Gets a price in the currency the player chose, or else in the one players use for it: Divine Orbs from one on, and Exalted Orbs below.
     /// </summary>
     /// <param name="exalted">The price in Exalted Orbs.</param>
-    public (decimal Amount, string Currency) GetUsual(decimal exalted) => Get(Divine) is { } divine && exalted >= divine ? (exalted / divine, Divine) : (exalted, Exalted);
+    public (decimal Amount, string Currency) GetUsual(decimal exalted) => Get(Shown) is { } shown
+        ? (exalted / shown, Shown!)
+        : Get(Divine) is { } divine && exalted >= divine ? (exalted / divine, Divine) : (exalted, Exalted);
+
+    /// <summary>
+    /// Writes a price in the other main currencies, e.g. "0.6 div · 15 chaos".
+    /// </summary>
+    /// <param name="exalted">The price in Exalted Orbs.</param>
+    /// <param name="except">The currency that is written already.</param>
+    /// <returns>The text, or null when there is no other currency to compare with.</returns>
+    public string? DescribeOthers(decimal exalted, string? except)
+    {
+        var others = new[] { Divine, Chaos, Exalted }.Where(x => x != except && !(x == Exalted && except == "exalt"))
+            .Select(x => (Id: x, Value: Get(x)))
+            .Where(x => x.Value != null && exalted / x.Value >= Least)
+            .Select(x => $"{Format(exalted / x.Value!.Value)} {GetShortName(x.Id)}")
+            .ToList();
+        return IsKnown && others.Count > 0 ? string.Join(" · ", others) : null;
+    }
+
+    /// <summary>
+    /// Gets a price in every orb players pay with.
+    /// </summary>
+    /// <param name="exalted">The price in Exalted Orbs.</param>
+    public IEnumerable<(decimal Amount, string Currency)> GetAll(decimal exalted) => Orbs
+        .Where(x => Get(x) is { } value && exalted / value >= Least)
+        .Select(x => (exalted / Get(x)!.Value, x));
 
     /// <summary>
     /// Writes an amount with as many digits as anybody cares about: "0.04", "2.5", "340", "12,500".

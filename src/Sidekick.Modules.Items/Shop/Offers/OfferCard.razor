@@ -43,10 +43,16 @@
         }
         <button type="button" class="shrink-0 size-12 rounded-xl bg-stone-950/60 flex items-center justify-center @(IsSaved ? "text-amber-300" : "text-stone-300")" aria-label="@(IsSaved ? "Forget this offer" : "Save this offer")" @onclick="SaveAsync"><Icon Svg="@(IsSaved ? Lucide.BookmarkCheck : Lucide.Bookmark)"/></button>
     </div>
-    @if (Offer.Result.Listing.Indexed is var time && time > DateTimeOffset.UnixEpoch)
-    {
-        <div class="-mt-1 mb-1.5 text-xs text-stone-400">Put on sale @AgeText.Get(time)</div>
-    }
+    <div class="-mt-1 mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-stone-400">
+        @if (Offer.Result.Listing.Price is { } asked)
+        {
+            <PriceInOrbs Amount="asked.Amount" Currency="@asked.Currency"/>
+        }
+        @if (Offer.Result.Listing.Indexed is var time && time > DateTimeOffset.UnixEpoch)
+        {
+            <span>Put on sale @AgeText.Get(time)</span>
+        }
+    </div>
     @ChildContent
     @if (Offer.Item is { } details)
     {

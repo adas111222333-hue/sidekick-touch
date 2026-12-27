@@ -17,9 +17,10 @@ public static class XdgOpen
     /// <summary>
     /// Variables the AppImage runtime and its GTK hook set for Sidekick only. The hook overwrites GDK_BACKEND and GTK_THEME,
     /// so the user's own values are already lost, and passing them on would force the opened program to X11 and Adwaita.
-    /// The fonts are set by <see cref="WebKit.EmojiFont"/>, for the bundled browser only.
+    /// The fonts are set by <see cref="WebKit.EmojiFont"/>, and the others keep the bundled browser away from the graphics card. The player's
+    /// own browser would be slow with them.
     /// </summary>
-    private static readonly string[] AppImageOnlyVariables = ["APPIMAGE", "ARGV0", "OWD", "GDK_BACKEND", "GTK_THEME", "FONTCONFIG_FILE"];
+    private static readonly string[] AppImageOnlyVariables = ["APPIMAGE", "ARGV0", "OWD", "GDK_BACKEND", "GTK_THEME", "FONTCONFIG_FILE", "LIBGL_ALWAYS_SOFTWARE", "WEBKIT_DISABLE_COMPOSITING_MODE", "WEBKIT_DISABLE_DMABUF_RENDERER"];
 
     /// <summary>
     /// Opens the target with the default program, from the home folder and with the real WAYLAND_DISPLAY when it is known.

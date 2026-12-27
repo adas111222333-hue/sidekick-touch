@@ -1,20 +1,16 @@
-using System.Threading.RateLimiting;
-
 namespace Sidekick.Apis.Common.Limiter;
 
-public class LimitLease :IDisposable
+/// <summary>
+/// Allows one request. The next one waits until this is disposed.
+/// </summary>
+/// <param name="requests">Lets one request through at a time.</param>
+public sealed class LimitLease(SemaphoreSlim requests) : IDisposable
 {
-    public required List<RateLimitLease> Leases { get; init;  }
+    private int isDisposed;
 
-    public required RateLimitLease ConcurrencyLease { get; init; }
-
+    /// <inheritdoc/>
     public void Dispose()
     {
-        foreach (var lease in Leases)
-        {
-            lease.Dispose();
-        }
-
-        ConcurrencyLease.Dispose();
+        if (Interlocked.Exchange(ref isDisposed, 1) == 0) requests.Release();
     }
 }

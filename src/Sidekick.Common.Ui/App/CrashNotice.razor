@@ -1,0 +1,54 @@
+@using Sidekick.Common.Crashes
+@implements IDisposable
+
+@* Says that something was written down in the crash log, until it is closed. *@
+@if (Latest is { } crash)
+{
+    <div class="flex items-center gap-2 bg-amber-950 border-b border-amber-700 pl-3 pr-1 py-1 text-sm text-amber-100">
+        <span class="grow min-w-0 leading-snug line-clamp-2 break-words">@crash.Title</span>
+        <button type="button" class="shrink-0 h-11 px-3 rounded-lg bg-amber-800 text-white" @onclick="Show">Show why</button>
+        <button type="button" class="shrink-0 size-11 flex items-center justify-center rounded-lg" aria-label="Close" @onclick="Close"><Icon Svg="Lucide.X"/></button>
+    </div>
+}
+
+@inject NavigationManager NavigationManager
+
+@code {
+
+    /// <summary>
+    /// For all windows, so it is closed only once.
+    /// </summary>
+    private static CrashEntry? Latest { get; set; }
+
+    private static event Action? Changed;
+
+    static CrashNotice()
+    {
+        // The crash of the last run is found before there is any page.
+        Latest = CrashLog.Latest;
+        CrashLog.Written += entry =>
+        {
+            Latest = entry;
+            Changed?.Invoke();
+        };
+    }
+
+    protected override void OnInitialized() => Changed += OnChanged;
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void Show()
+    {
+        Close();
+        NavigationManager.NavigateTo("/help/logs");
+    }
+
+    private static void Close()
+    {
+        Latest = null;
+        Changed?.Invoke();
+    }
+
+    public void Dispose() => Changed -= OnChanged;
+
+}

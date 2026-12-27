@@ -1,112 +1,204 @@
-using System.Threading.RateLimiting;
-using Microsoft.Extensions.Logging;
+using System.Collections.Concurrent;
+using Sidekick.Common.Exceptions;
 
 namespace Sidekick.Apis.Common.Limiter;
 
-public class LimitHandler(ILogger logger)
+/// <summary>
+/// Keeps the requests to a site within the limits it tells with every answer.
+/// </summary>
+/// <param name="timeProvider">The clock, or null for the real one.</param>
+public sealed class LimitHandler(TimeProvider? timeProvider = null)
 {
+    /// <summary>
+    /// A request that waits longer than this looks like it hangs, and gives up soon after.
+    /// </summary>
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(65);
+
+    /// <summary>
+    /// Timers can be a bit early.
+    /// </summary>
+    private static readonly TimeSpan Margin = TimeSpan.FromMilliseconds(50);
+
+    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(1);
+
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
+    private readonly Lock rulesLock = new();
+
+    private readonly SemaphoreSlim requests = new(1, 1);
+
+    /// <summary>
+    /// The policy each part of the site answered with. Loading items has other limits than searching.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, string> policies = new();
+
+    private ITimer? timer;
+
+    private int shownHits;
+
+    /// <summary>
+    /// Raised when the limits or the counts changed, also when requests get too old to count.
+    /// </summary>
     public event Action? OnChange;
 
-    private ConcurrencyLimiter ConcurrencyLimiter { get; } = new(new ConcurrencyLimiterOptions()
+    /// <summary>
+    /// Gets the limits the site told about. Replaced instead of changed, since requests and pages go through it at the same time.
+    /// </summary>
+    public IReadOnlyList<LimitRule> Rules { get; private set; } = [];
+
+    /// <summary>
+    /// Gets whether the site may have other limits by now, which only its next answer tells.
+    /// </summary>
+    public bool MayHaveChanged { get; private set; }
+
+    /// <summary>
+    /// Called when the player signed in. The known limits stay until the next answer, so that they are never exceeded.
+    /// </summary>
+    public void ExpectChange()
     {
-        PermitLimit = 1,
-        QueueLimit = int.MaxValue,
-        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-    });
-
-    public List<LimitRule> Rules { get; } = [];
-
-    public async ValueTask<LimitLease> Lease(CancellationToken cancellationToken = default)
-    {
-        var leases = new List<RateLimitLease>();
-        foreach (var limitRule in Rules)
-        {
-            logger.LogDebug($"Acquiring limit for {limitRule}");
-            leases.Add(await limitRule.Limiter.AcquireAsync(cancellationToken: cancellationToken));
-            logger.LogDebug($"Acquired limit for {limitRule}");
-        }
-
-        return new LimitLease()
-        {
-            Leases = leases,
-            ConcurrencyLease = await ConcurrencyLimiter.AcquireAsync(cancellationToken: cancellationToken),
-        };
+        MayHaveChanged = true;
+        OnChange?.Invoke();
     }
 
-    public void HandleResponse(HttpResponseMessage response)
+    /// <summary>
+    /// Waits until a request is allowed, and counts it.
+    /// </summary>
+    /// <param name="uri">Where it goes. Without it, or for a new part of the site, all of the limits count.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>Has to be disposed after the answer was handled.</returns>
+    /// <exception cref="SidekickException">When it would take too long.</exception>
+    public async Task<LimitLease> Lease(Uri? uri = null, CancellationToken cancellationToken = default)
     {
-        var headerRules = GetRulesFromHeader().ToList();
+        while (true)
+        {
+            var wait = GetWait(uri);
+            if (wait > LongestWait)
+            {
+                throw new SidekickException($"The site only allows a few requests and wants a break. Try again in {(int)Math.Ceiling(wait.TotalMinutes)} minutes.");
+            }
+
+            if (wait > TimeSpan.Zero)
+            {
+                await Task.Delay(wait + Margin, clock, cancellationToken);
+                continue;
+            }
+
+            // The request before this one can use up what was left.
+            await requests.WaitAsync(cancellationToken);
+            if (GetWait(uri) > TimeSpan.Zero)
+            {
+                requests.Release();
+                continue;
+            }
+
+            if (policies.TryGetValue(GetPart(uri), out var policy))
+            {
+                foreach (var rule in Rules.Where(x => x.Policy == policy)) rule.Add();
+                Show();
+            }
+
+            return new LimitLease(requests);
+        }
+    }
+
+    /// <summary>
+    /// Takes over the limits from an answer. Also for the ones that refuse, since those tell how long to wait.
+    /// </summary>
+    /// <param name="response">The answer.</param>
+    /// <param name="uri">Where the request went.</param>
+    public void HandleResponse(HttpResponseMessage response, Uri? uri = null)
+    {
+        var headerRules = Read(response);
+        if (headerRules.Count == 0) return;
+
+        policies[GetPart(uri)] = headerRules[0].Policy;
+        lock (rulesLock)
+        {
+            // The site has other limits for players who signed in. The ones from before would still hold the requests back.
+            var known = Rules.Where(x => headerRules.All(y => y.Policy != x.Policy) || headerRules.Any(y => y.IsFor(x))).ToList();
+            known.AddRange(headerRules.Where(x => !known.Any(x.IsFor)).Select(x => new LimitRule(x.Policy, x.Name, x.MaxHitCount, x.TimePeriod, clock)));
+            Rules = known;
+            MayHaveChanged = false;
+        }
+
         foreach (var headerRule in headerRules)
         {
-            var rule = Rules.FirstOrDefault(r => r.Name == headerRule.Name
-                                                 && r.Policy == headerRule.Policy
-                                                 && r.TimePeriod == headerRule.TimePeriod
-                                                 && r.MaxHitCount == headerRule.MaxHitCount);
-            if (rule == null)
-            {
-                rule = new LimitRule(headerRule.Policy, headerRule.Name, headerRule.MaxHitCount, headerRule.TimePeriod);
-                Rules.Add(rule);
-                // Bubble limiter changes (like timer-based replenishment) to UI listeners
-                rule.Limiter.OnChange += () => OnChange?.Invoke();
-            }
-
-            rule.Limiter.UpdateFromServer(headerRule.CurrentHitCount, DateTimeOffset.UtcNow);
+            Rules.FirstOrDefault(headerRule.IsFor)?.Synchronize(headerRule.CurrentHitCount, TimeSpan.FromSeconds(headerRule.Penalty));
         }
 
-        foreach (var rule in Rules)
+        Show();
+    }
+
+    /// <summary>
+    /// Gets how long a request has to wait.
+    /// </summary>
+    private TimeSpan GetWait(Uri? uri)
+    {
+        var isKnown = policies.TryGetValue(GetPart(uri), out var policy);
+        return Rules.Where(x => !isKnown || x.Policy == policy).Select(x => x.GetWait()).DefaultIfEmpty(TimeSpan.Zero).Max();
+    }
+
+    /// <summary>
+    /// Gets the part of the site, like /api/trade2/search. The league or the items come after it.
+    /// </summary>
+    private static string GetPart(Uri? uri) => uri is not { IsAbsoluteUri: true } ? string.Empty : string.Concat(uri.Segments.Take(4)).TrimEnd('/');
+
+    private static List<HeaderRule> Read(HttpResponseMessage response)
+    {
+        var result = new List<HeaderRule>();
+        var policy = GetHeader("X-Rate-Limit-Policy") ?? "default";
+        foreach (var name in (GetHeader("X-Rate-Limit-Rules") ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var headerRule = headerRules.FirstOrDefault(r => r.Name == rule.Name
-                                                             && r.Policy == rule.Policy
-                                                             && r.TimePeriod == rule.TimePeriod
-                                                             && r.MaxHitCount == rule.MaxHitCount);
-            if (headerRule == null)
+            var limits = (GetHeader($"X-Rate-Limit-{name}") ?? string.Empty).Split(',');
+            var states = (GetHeader($"X-Rate-Limit-{name}-State") ?? string.Empty).Split(',');
+            foreach (var (limit, state) in limits.Zip(states))
             {
-                rule.Limiter.UpdateFromServer(rule.CurrentHitCount - 1, DateTimeOffset.UtcNow);
-            }
-        }
-
-        // Notify listeners that snapshot may have changed due to new response headers
-        OnChange?.Invoke();
-
-        return;
-
-        IEnumerable<HeaderRule> GetRulesFromHeader()
-        {
-            // Determine policy for this response. If absent, group under a default policy key.
-            var policy = response.Headers.TryGetValues("X-Rate-Limit-Policy", out var policyHeader)
-                ? policyHeader.FirstOrDefault() ?? "default"
-                : "default";
-
-            if (response.Headers.TryGetValues("X-Rate-Limit-Rules", out var headerRuleNames))
-            {
-                var ruleNames = headerRuleNames.First().Split(',');
-                foreach (var ruleName in ruleNames)
+                // Requests, seconds and the penalty in seconds. The state has the same order, with the penalty that is still left.
+                if (limit.Split(':') is [var max, var period, _]
+                    && state.Split(':') is [var current, _, var left]
+                    && int.TryParse(max, out var maxHitCount)
+                    && maxHitCount > 0
+                    && int.TryParse(period, out var timePeriod)
+                    && int.TryParse(current, out var hitCount)
+                    && int.TryParse(left, out var penalty))
                 {
-                    if (!response.Headers.TryGetValues($"X-Rate-Limit-{ruleName}", out var headerRule)
-                        || !response.Headers.TryGetValues($"X-Rate-Limit-{ruleName}-State", out var headerRuleState))
-                    {
-                        continue;
-                    }
-
-                    var definitions = headerRule.First().Split(',');
-                    var states = headerRuleState.First().Split(',');
-                    for (var i = 0; i < definitions.Length; i++)
-                    {
-                        var definitionParts = definitions[i].Split(':');
-                        var stateParts = states[i].Split(':');
-                        if (definitionParts.Length != 3
-                            || !int.TryParse(definitionParts[0], out var maxHitCount)
-                            || !int.TryParse(definitionParts[1], out var timePeriod)
-                            || stateParts.Length != 3
-                            || !int.TryParse(stateParts[0], out var currentHitCount))
-                        {
-                            continue;
-                        }
-
-                        yield return new HeaderRule(policy, ruleName, currentHitCount, maxHitCount, timePeriod);
-                    }
+                    result.Add(new HeaderRule(policy, name, hitCount, maxHitCount, timePeriod, penalty));
                 }
             }
         }
+
+        return result;
+
+        string? GetHeader(string key) => response.Headers.TryGetValues(key, out var values) ? values.FirstOrDefault() : null;
+    }
+
+    /// <summary>
+    /// Tells the pages about new counts, and looks every second if they went down until nothing is left to count.
+    /// </summary>
+    private void Show()
+    {
+        lock (rulesLock)
+        {
+            timer ??= clock.CreateTimer(_ => ShowOlder(), null, Tick, Tick);
+            timer.Change(Tick, Tick);
+            shownHits = Rules.Sum(x => x.Used);
+        }
+
+        OnChange?.Invoke();
+    }
+
+    private void ShowOlder()
+    {
+        lock (rulesLock)
+        {
+            var hits = Rules.Sum(x => x.Used);
+            if (hits == 0) timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            if (hits == shownHits) return;
+
+            shownHits = hits;
+        }
+
+        // Never with the lock: the pages read the counts while they draw.
+        OnChange?.Invoke();
     }
 }

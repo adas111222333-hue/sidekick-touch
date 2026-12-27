@@ -19,7 +19,8 @@
 - **Tiers**: the line below the price says how many prefixes and suffixes an item has, how well they rolled and whether there is room for more. Tap it to see the tier of each mod and what it could have been.
 - **Waystones** say if they are safe to run. Tap the mods your build can't handle, and every waystone with one of them is marked from then on.
 - **Checked lately** at the bottom has your last 30 price checks.
-- **Sign in to Path of Exile** at the bottom opens the trade site in the app. The trade site allows bigger searches then. You don't need it: prices and upgrades work without it, and when the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
+- Every price is also shown in the other orbs: divine, chaos and exalted. In the Shop, **Prices in ...** at the bottom picks the one that comes first.
+- **Sign in for more searches** at the bottom (also in the Shop) opens the trade site in the app. The trade site usually allows more and bigger searches then. Next to it is how many searches are left now; the count goes up again by itself. You don't need it: prices and upgrades work without it. When the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
 
 ### Keyboard
 
@@ -53,6 +54,7 @@ What it knows:
 - **Weapon sets**: the Tree tab shows passives that are in the wrong weapon set, and whether the right weapons are in each set. The Gems tab lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
 - The build pages open where you left them, also the same part of the passive tree.
 - When a page crashes or stops answering, Sidekick says so and helps you out of it. **Settings → Reset** removes your builds, or resets the whole app. The old files stay in a backup folder. The build page no longer crashes on emoji in the name of a stage, like 💀Overkill: Sidekick brings its own emoji font. A page whose browser froze is restarted within seconds, and **Save a report** puts the logs and builds into one file.
+- **Crash log**: what went wrong is written down, also when Sidekick was gone at once. **Help → Logs** lists the crashes, and **Copy Logs** takes them along for a bug report.
 - The floating buttons stay where you put them, and the windows of Sidekick open next to them.
 - A minimized game stays away when another window opens, like an on-screen keyboard.
 - Mobalytics opens in your own browser. Save the page there, and Sidekick picks the build up from your downloads.

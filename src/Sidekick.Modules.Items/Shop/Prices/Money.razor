@@ -4,7 +4,7 @@
 @if (Text != null)
 {
     <span class="inline-flex items-center gap-1 whitespace-nowrap @Class">
-        <span>@Prefix@Text</span>
+        <span>@if (Prefix != null) {<span class="mr-1 text-[0.75em] font-normal opacity-70">@Prefix</span>}@Text</span>
         @if (Image != null && Broken != Image)
         {
             <img src="@Image" alt="@Name" draggable="false" class="size-5 object-contain" @onerror="@(() => Broken = Image)"/>
@@ -14,6 +14,10 @@
             <span class="text-[#a38d6d]">@Name</span>
         }
     </span>
+    @if (Others != null)
+    {
+        <span class="block whitespace-nowrap text-xs font-normal text-stone-400">@Others</span>
+    }
 }
 else
 {
@@ -63,6 +67,14 @@ else
     [Parameter]
     public string? Class { get; set; }
 
+    /// <summary>
+    /// Whether the price in the other main currencies is written below it.
+    /// </summary>
+    [Parameter]
+    public bool ShowsOthers { get; set; }
+
+    private string? Others { get; set; }
+
     private string? Text { get; set; }
 
     private string? Name { get; set; }
@@ -77,6 +89,7 @@ else
         if (amount == null && Exalted is { } price) (amount, currency) = Rates.GetUsual(price);
 
         Text = amount is { } value ? ShopRates.Format(value) : null;
+        Others = ShowsOthers && (Exalted ?? (amount is { } own ? Rates.Convert(own, currency, ShopRates.Exalted) : null)) is { } worth ? Rates.DescribeOthers(worth, currency) : null;
         Name = ShopRates.GetShortName(currency);
         Image = currency == null ? null : Definitions.GetInvariant(currency)?.Image;
     }

@@ -10,6 +10,7 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        PlatformOrchestrator.WatchForCrashes();
         PlatformOrchestrator.Initialize();
         VelopackApp.Build().Run();
 

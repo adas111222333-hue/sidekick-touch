@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.Extensions.Logging;
 using Sidekick.Apis.Common.Extensions;
+using Sidekick.Apis.Common.Limiter;
 using Sidekick.Apis.Poe.Trade.Clients;
 using Sidekick.Common.Dialogs;
 using Sidekick.Common.Settings;
@@ -18,7 +19,8 @@ internal class AuthenticationService
     ISettingsService settingsService,
     ILogger<AuthenticationService> logger,
     BrowserDialogProvider browserDialogProvider,
-    ICurrentGameLanguage currentGameLanguage
+    ICurrentGameLanguage currentGameLanguage,
+    ApiLimiterProvider apiLimiterProvider
 ) : IAuthenticationService
 {
     private const string CookieTokenName = "POETOKEN";
@@ -84,6 +86,7 @@ internal class AuthenticationService
 
             await browserDialogProvider.SaveCookies(TradeApiHandler.ClientName, result, cancellationToken);
             await settingsService.SetAsync(SettingsTokenName, result.Cookies.GetValueOrDefault(CookieTokenName));
+            apiLimiterProvider.Get(TradeApiHandler.ClientName).ExpectChange();
         }
         finally
         {

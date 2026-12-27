@@ -21,9 +21,17 @@ public sealed class TradePace(ApiLimiterProvider limits)
     /// Whether there is room for more requests now.
     /// </summary>
     /// <param name="requests">How many are needed.</param>
-    public bool HasRoom(int requests) => limits.Get(TradeApiHandler.ClientName).Rules.ToArray()
-        .Where(x => x.TimePeriod > LongPeriod)
-        .All(x => x.MaxHitCount - x.CurrentHitCount >= Math.Min(requests, x.MaxHitCount));
+    public bool HasRoom(int requests)
+    {
+        var handler = limits.Get(TradeApiHandler.ClientName);
+
+        // One answer is enough to know the limits after signing in, so it doesn't wait for more room than that.
+        if (handler.MayHaveChanged) requests = 1;
+
+        return handler.Rules
+            .Where(x => x.TimePeriod > LongPeriod)
+            .All(x => x.MaxHitCount - x.CurrentHitCount >= Math.Min(requests, x.MaxHitCount));
+    }
 
     /// <summary>
     /// Waits until there is room.

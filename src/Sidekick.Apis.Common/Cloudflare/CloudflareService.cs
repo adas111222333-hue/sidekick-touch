@@ -11,7 +11,14 @@ public class CloudflareService
     ILogger<CloudflareService> logger
 ) : ICloudflareService
 {
+    /// <summary>
+    /// How long the site isn't asked again after a check that the player closed or that didn't work.
+    /// </summary>
+    private static readonly TimeSpan RetryInterval = TimeSpan.FromMinutes(5);
+
     private Dictionary<string, Task<bool>> PendingChallenges { get; } = [];
+
+    private DateTime LastTry { get; set; }
 
     public Task<bool> Challenge(string clientName, Uri? uri = null, CancellationToken cancellationToken = default)
     {
@@ -23,13 +30,19 @@ public class CloudflareService
             return Task.FromResult(false);
         }
 
-        if (PendingChallenges.TryGetValue(clientName, out var challenge))
+        lock (PendingChallenges)
         {
-            return challenge;
+            // An answer is only good for the requests that waited for it. After a no, the window doesn't come back for a while.
+            if (PendingChallenges.TryGetValue(clientName, out var challenge) && (!challenge.IsCompleted || (!IsSolved(challenge) && DateTime.UtcNow - LastTry < RetryInterval)))
+            {
+                return challenge;
+            }
+
+            LastTry = DateTime.UtcNow;
+            return PendingChallenges[clientName] = OpenBrowser(clientName, uri, cancellationToken);
         }
 
-        PendingChallenges.Add(clientName, OpenBrowser(clientName, uri, cancellationToken));
-        return PendingChallenges[clientName];
+        static bool IsSolved(Task<bool> challenge) => challenge is { IsCompletedSuccessfully: true, Result: true };
     }
 
     private bool ShouldComplete(BrowserDialogProvider.ShouldCompleteArgs args)

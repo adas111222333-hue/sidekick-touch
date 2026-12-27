@@ -1,0 +1,68 @@
+@using System.Globalization
+@using Sidekick.Common.Crashes
+@using Sidekick.Common.Ui.Icons
+@using Microsoft.AspNetCore.Components.Web
+@implements IDisposable
+
+@* What went wrong lately, also before the last start. *@
+@if (Crashes.Count > 0)
+{
+    <div class="mb-3 rounded-xl border border-amber-700/60 bg-stone-950/60 p-3">
+        <div class="flex items-center gap-2 mb-2">
+            <span class="grow font-caps text-lg text-amber-100">Crashes</span>
+            <button type="button" class="h-11 px-3 rounded-lg bg-stone-800 text-sm text-stone-200" @onclick="Clear">Clear</button>
+        </div>
+        <div class="space-y-1.5">
+            @foreach (var crash in Crashes.Take(Shown))
+            {
+                <button type="button" @key="crash.Path" class="w-full rounded-lg bg-stone-800 px-3 py-2 text-left leading-snug" @onclick="() => Toggle(crash)">
+                    <span class="block text-xs text-stone-400">@crash.Time.ToString("ddd d MMM, HH:mm:ss", CultureInfo.InvariantCulture)</span>
+                    <span class="block text-stone-100 break-words">@crash.Title</span>
+                </button>
+                @if (Opened == crash.Path)
+                {
+                    <pre class="max-h-80 overflow-auto rounded-lg bg-stone-950 p-3 text-xs text-stone-300 whitespace-pre-wrap break-words">@Text</pre>
+                }
+            }
+        </div>
+        <div class="mt-2 text-sm text-stone-400">&quot;Copy Logs&quot; at the top takes these along, so you can paste everything at once.</div>
+    </div>
+}
+
+@code {
+
+    private const int Shown = 8;
+
+    private IReadOnlyList<CrashEntry> Crashes { get; set; } = [];
+
+    private string? Opened { get; set; }
+
+    private string? Text { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Crashes = CrashLog.GetAll();
+        CrashLog.Written += OnWritten;
+    }
+
+    private void OnWritten(CrashEntry entry) => _ = InvokeAsync(() =>
+    {
+        Crashes = CrashLog.GetAll();
+        StateHasChanged();
+    });
+
+    private void Toggle(CrashEntry crash)
+    {
+        Opened = Opened == crash.Path ? null : crash.Path;
+        Text = Opened == null ? null : CrashLog.Read(crash);
+    }
+
+    private void Clear()
+    {
+        CrashLog.Clear();
+        Crashes = [];
+    }
+
+    public void Dispose() => CrashLog.Written -= OnWritten;
+
+}
