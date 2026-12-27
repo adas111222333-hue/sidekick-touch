@@ -1,8 +1,10 @@
 using Sidekick.Avalonia.Controls;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Platform;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.Extensions.Options;
+using Sidekick.Common.Platform.Linux.WebKit;
 using Sidekick.Common.Ui.Views;
 
 namespace Sidekick.Avalonia.Services;
@@ -157,6 +159,35 @@ public class AvaloniaViewLocator(
                     StandardWindow?.CloseView();
                     break;
             }
+        });
+    }
+
+    /// <inheritdoc/>
+    public bool CanRestart => OperatingSystem.IsLinux();
+
+    /// <inheritdoc/>
+    public void Restart(SidekickViewType type, string url)
+    {
+        GetApplication().Dispatcher.InvokeAsync(() =>
+        {
+            if (!OperatingSystem.IsLinux())
+            {
+                return;
+            }
+
+            var webView = GetWindow(type) switch
+            {
+                OverlayWindow { IsVisible: true } window => window.WebView,
+                StandardWindow { IsVisible: true } window => window.WebView,
+                _ => null,
+            };
+            var host = App.RequiredServerAppHost.Application.Urls.FirstOrDefault();
+            if (host == null || webView?.TryGetPlatformHandle() is not IGtkWebViewPlatformHandle { WebKitWebView: not 0 } handle)
+            {
+                return;
+            }
+
+            WebKitGtkInput.EndPage(handle.WebKitWebView, () => GetApplication().Dispatcher.Post(() => webView.Navigate(new Uri(new Uri(host), url))));
         });
     }
 

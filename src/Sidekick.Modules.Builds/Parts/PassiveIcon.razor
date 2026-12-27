@@ -23,7 +23,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (painted == (NodeId, IsBig)) return;
+        if (painted == (NodeId, IsBig) || BuildRescue.IsSimple) return;
 
         painted = (NodeId, IsBig);
         await JsRuntime.InvokeVoidAsync("sidekick.app.passiveTree.paintIcon", Element, NodeId);

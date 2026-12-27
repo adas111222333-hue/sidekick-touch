@@ -44,4 +44,16 @@ public interface IViewLocator
     /// Restores the default size of a view, when the size was requested by the same owner.
     /// </summary>
     void ResetSize(SidekickViewType type, object owner);
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="Restart"/> does anything.
+    /// </summary>
+    bool CanRestart => false;
+
+    /// <summary>
+    /// Ends the browser process of an open view that doesn't answer any more, and loads a page in a new one.
+    /// </summary>
+    /// <param name="type">The type of view.</param>
+    /// <param name="url">The page to load.</param>
+    void Restart(SidekickViewType type, string url) { }
 }

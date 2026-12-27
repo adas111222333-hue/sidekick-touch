@@ -17,6 +17,7 @@
 @inject IViewLocator ViewLocator
 @inject CurrentView CurrentView
 @inject SafeJsRuntime JsRuntime
+@inject PageWatch PageWatch
 
 @code {
 
@@ -40,6 +41,7 @@
         {
             Reference = DotNetObjectReference.Create(this);
             await JsRuntime.InvokeVoidAsync("sidekick.app.navigationManager.register", Reference);
+            PageWatch.Start();
         }
 
         await base.OnAfterRenderAsync(firstRender);

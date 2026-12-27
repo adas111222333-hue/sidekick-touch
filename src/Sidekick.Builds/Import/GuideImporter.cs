@@ -53,7 +53,7 @@ internal sealed class GuideImporter(
                 return await ImportMobalyticsAsync(MobalyticsUrl.Normalize(TextDetector.GetUrl(text)!), cancellationToken);
 
             case PastedTextKind.MobalyticsPage:
-                return ImportPage("", text);
+                return ImportPage(MobalyticsParser.FindAddress(text) ?? "", text);
 
             case PastedTextKind.MobalyticsCharacterUrl:
                 return Fail(ImportStatus.NotSupported, "This is a character, not a build. If it is yours, load it as your character.", TextDetector.GetUrl(text));

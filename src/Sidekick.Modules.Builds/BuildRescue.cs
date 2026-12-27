@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using Sidekick.Common;
 
@@ -27,6 +28,70 @@ public static class BuildRescue
     /// Is there as long as a build page opens, so the next start knows when that never finished.
     /// </summary>
     private static string OpeningPath => SidekickPaths.GetDataFilePath("build-opening");
+
+    /// <summary>
+    /// Is there while the pages are shown in the simple way.
+    /// </summary>
+    private static string SimplePath => SidekickPaths.GetDataFilePath("build-simple");
+
+    /// <summary>
+    /// Gets a value indicating whether the build pages leave out pictures and motion, because the browser got stuck with them.
+    /// </summary>
+    public static bool IsSimple { get; private set; } = File.Exists(SimplePath);
+
+    /// <summary>
+    /// Turns the simple way on or off, also for the next start.
+    /// </summary>
+    /// <param name="isSimple">Whether to leave out pictures and motion.</param>
+    public static void SetSimple(bool isSimple)
+    {
+        IsSimple = isSimple;
+        Try(() =>
+        {
+            if (isSimple) File.WriteAllText(SimplePath, string.Empty);
+            else File.Delete(SimplePath);
+        });
+    }
+
+    /// <summary>
+    /// Decides how to go on after a page was stuck: first the same page in the simple way, and then the help.
+    /// </summary>
+    /// <param name="page">The address of the page.</param>
+    /// <returns>The page to show now.</returns>
+    public static string OnStuck(string page)
+    {
+        if (!page.StartsWith("/build", StringComparison.Ordinal)) return page;
+
+        if (IsSimple) return "/build-help";
+
+        SetSimple(true);
+        Finish();
+        return page;
+    }
+
+    /// <summary>
+    /// Puts what is needed to find a problem into one file: the logs and the builds. The settings stay out, the sign-in is in there.
+    /// </summary>
+    /// <returns>The path of the file.</returns>
+    public static string SaveReport()
+    {
+        var folder = new DirectoryInfo(SidekickPaths.GetDataFilePath());
+        var path = Path.Combine(Downloads.Folder, $"Sidekick-report-{DateTime.Now:yyyyMMdd-HHmmss}.zip");
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
+        var logs = folder.EnumerateFiles("Sidekick_log*.log").OrderByDescending(x => x.LastWriteTimeUtc).Take(2);
+        var builds = folder.EnumerateDirectories().Where(x => x.Name == "builds" || x.Name.StartsWith("backup-", StringComparison.Ordinal))
+            .OrderByDescending(x => x.Name).Take(4)
+            .SelectMany(x => x.EnumerateFiles("*.json", SearchOption.AllDirectories)).Where(x => x.Name != "recent-items.json");
+        foreach (var file in logs.Concat(builds))
+        {
+            // The log is still being written.
+            using var source = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var target = zip.CreateEntry(Path.GetRelativePath(folder.FullName, file.FullName)).Open();
+            source.CopyTo(target);
+        }
+
+        return path;
+    }
 
     /// <summary>
     /// Whether the last try to open a build page never finished.

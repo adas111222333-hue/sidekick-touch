@@ -3,22 +3,46 @@
 <div class="grid grid-cols-2 gap-3 pt-1">
     <div class="space-y-3">
         <BuildCard Title="Get a build" Icon="Lucide.Download">
-            @if (Follower.CanBrowse)
+            @if (GuideWatcher.IsWaiting)
             {
-                <ButtonPrimary Class="w-full h-14 text-lg" Disabled="IsBusy" OnClick="() => Import(Follower.BrowseAsync)"><Icon Svg="Lucide.Globe"/> Find a build on Mobalytics</ButtonPrimary>
-                <div class="text-sm text-stone-400 mt-1 mb-3">Open any PoE 2 build there and tap "Follow this build".</div>
+                <div class="mb-3 rounded-lg border border-violet-600 bg-violet-950 p-3">
+                    <div class="text-white mb-2">Mobalytics is open in your browser. There:</div>
+                    <ol class="list-decimal pl-5 space-y-1 text-sm text-stone-200">
+                        <li>Open the build you want.</li>
+                        <li>Open the menu of the browser (≡ at the top right) and tap <b>Save Page As</b>, then <b>Save</b>.</li>
+                    </ol>
+                    <div class="text-sm text-violet-300 mt-2">I pick it up from your Downloads by myself. A downloaded Build Planner file works too.</div>
+                    @if (GuideWatcher.Result is { IsSuccess: false } failed)
+                    {
+                        <div class="text-sm text-amber-300 mt-2">@failed.Message Reload the page there once, then save it again.</div>
+                    }
+                    <div class="flex gap-2 mt-3">
+                        <ButtonSecondary OnClick="() => RunAsync(GuideWatcher.OpenAsync)"><Icon Svg="Lucide.ExternalLink"/> Open it again</ButtonSecondary>
+                        <ButtonSecondary OnClick="GuideWatcher.Stop">Stop waiting</ButtonSecondary>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <ButtonPrimary Class="w-full h-14 text-lg" Disabled="IsBusy" OnClick="() => WatchGuideAsync(Importer.BrowseUrl)"><Icon Svg="Lucide.Globe"/> Find a build on Mobalytics</ButtonPrimary>
+                <div class="text-sm text-stone-400 mt-1 mb-3">Opens in your own browser, where its security check works.</div>
             }
 
             <div class="text-sm mb-1">Or paste a link, a Path of Building code or a pobb.in link:</div>
             <div class="flex gap-2">
                 <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="https://mobalytics.gg/poe-2/builds/..." @bind="Text" @bind:event="oninput"/>
-                <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(Text))" OnClick="() => Import(() => Follower.FollowTextAsync(Text!))">Follow</ButtonPrimary>
+                <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(Text))" OnClick="FollowText">Follow</ButtonPrimary>
             </div>
 
             <label class="mt-3 flex items-center justify-center gap-2 h-11 rounded-md bg-stone-800 cursor-pointer">
                 <Icon Svg="Lucide.FolderOpen"/> Open a downloaded build file
                 <InputFile class="hidden" multiple accept=".build,.zip,.json,.txt,.html" OnChange="ImportFiles"/>
             </label>
+
+            @if (Follower.CanBrowse && !GuideWatcher.IsWaiting)
+            {
+                <button type="button" class="h-11 text-sm text-violet-300" disabled="@IsBusy" @onclick="() => Import(Follower.BrowseAsync)">Try Mobalytics inside the app</button>
+            }
 
             @if (IsBusy)
             {
@@ -195,6 +219,7 @@
 @inject IGamePlanner Planner
 @inject GuideFollower Follower
 @inject CharacterCodeWatcher Watcher
+@inject GuidePageWatcher GuideWatcher
 @inject Sidekick.Common.Settings.ISettingsService Settings
 @inject IGuideImporter Importer
 
@@ -228,6 +253,7 @@
         Tracker.StatusChanged += OnStatusChanged;
         Library.Changed += OnStatusChanged;
         Watcher.Changed += OnWatcherChanged;
+        GuideWatcher.Changed += OnGuideWatcherChanged;
         ShowWatched();
         await LoadAccount();
         await base.OnInitializedAsync();
@@ -280,6 +306,30 @@
     private Task LoadCharacterText() => Importer.Detect(CharacterText) == PastedTextKind.NinjaUrl
         ? WatchAsync(CharacterText)
         : LoadCharacter(() => Follower.LoadCharacterAsync(CharacterText!));
+
+    private void OnGuideWatcherChanged() => InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (!GuideWatcher.IsWaiting && GuideWatcher.Result is { IsSuccess: true })
+        {
+            await OnFollowed.InvokeAsync();
+        }
+    });
+
+    private Task WatchGuideAsync(string page)
+    {
+        Message = null;
+        return RunAsync(() => GuideWatcher.StartAsync(page));
+    }
+
+    /// <summary>
+    /// Mobalytics only answers real browsers, and its check rarely accepts the one in the app. So its links go to the player's own.
+    /// </summary>
+    private Task FollowText() => Importer.Detect(Text) == PastedTextKind.MobalyticsGuideUrl
+        ? WatchGuideAsync(GetAddress(Text!))
+        : Import(() => Follower.FollowTextAsync(Text!));
+
+    private static string GetAddress(string text) => text.Trim() is var link && link.Contains("://", StringComparison.Ordinal) ? link : $"https://{link}";
 
     private async Task ImportFiles(InputFileChangeEventArgs e) => await Import(async () =>
     {
@@ -388,6 +438,7 @@
     public override void Dispose()
     {
         Watcher.Changed -= OnWatcherChanged;
+        GuideWatcher.Changed -= OnGuideWatcherChanged;
         Tracker.StatusChanged -= OnStatusChanged;
         Library.Changed -= OnStatusChanged;
         base.Dispose();

@@ -12,6 +12,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddSidekickCommonUi(this IServiceCollection services)
     {
         services.TryAddScoped<CurrentView>();
+        services.TryAddScoped<PageWatch>();
 
         services.TryAddSingleton<SectionService>();
         services.TryAddScoped<SafeJsRuntime>();

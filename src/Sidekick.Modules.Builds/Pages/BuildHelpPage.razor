@@ -16,6 +16,7 @@
                 <button type="button" class="w-full h-14 rounded-xl bg-violet-700 text-white text-lg" @onclick="ResetAsync">Start fresh and close Sidekick</button>
                 <div class="text-sm text-stone-400">Your prices and settings stay. After that, follow your build again and tap "Update my character". The old files are kept as a backup.</div>
                 <button type="button" class="w-full h-12 rounded-xl bg-stone-800" @onclick="TryAgain">Try to open it again</button>
+                <button type="button" class="w-full h-12 rounded-xl bg-stone-800" @onclick="SaveReport">@(ReportMessage ?? "Save a report to send to Claude")</button>
                 @if (Errors != null)
                 {
                     <button type="button" class="w-full h-12 rounded-xl bg-stone-800" @onclick="CopyAsync">@(IsCopied ? "Copied" : "Copy the error, to report it")</button>
@@ -46,6 +47,20 @@
     {
         BuildRescue.Finish();
         NavigationManager.NavigateTo("/build/next");
+    }
+
+    private string? ReportMessage { get; set; }
+
+    private void SaveReport()
+    {
+        try
+        {
+            ReportMessage = $"Saved in Downloads: {Path.GetFileName(BuildRescue.SaveReport())}";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ReportMessage = "Could not save it";
+        }
     }
 
     private async Task CopyAsync()

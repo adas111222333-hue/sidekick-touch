@@ -49,7 +49,7 @@ public partial class GuideBrowserWindow : BaseWindow
     /// <summary>
     /// After this time, the check probably doesn't accept a browser inside of an app.
     /// </summary>
-    private static readonly TimeSpan CheckPatience = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan CheckPatience = TimeSpan.FromSeconds(8);
 
     private readonly Uri start;
 
@@ -224,7 +224,8 @@ public partial class GuideBrowserWindow : BaseWindow
             return;
         }
 
-        Finish(new BrowsedPage(new GuideImportResult(ImportStatus.Failed, null, "The security check of the site didn't accept the browser in the app. Open the build in your normal browser, download it there as a file for the Build Planner, and open that file here.", start.AbsoluteUri), null));
+        _ = ServiceProvider.GetRequiredService<GuidePageWatcher>().StartAsync(start.AbsoluteUri);
+        Close();
     }
 
     private static string GetButtonText(bool isCharacter) => isCharacter ? "This is my character" : "Follow this build";

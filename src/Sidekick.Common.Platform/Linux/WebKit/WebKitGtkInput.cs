@@ -78,6 +78,17 @@ public static class WebKitGtkInput
     });
 
     /// <summary>
+    /// Ends the process that runs the page of a web view. It works when that process hangs. The next page gets a new one.
+    /// </summary>
+    /// <param name="webView">The WebKitWebView.</param>
+    /// <param name="onEnded">Called on the GLib thread afterwards.</param>
+    public static void EndPage(nint webView, Action onEnded) => Invoke(() =>
+    {
+        webkit_web_view_terminate_web_process(webView);
+        onEnded();
+    });
+
+    /// <summary>
     /// Looks whether a list of choices is open, for <see cref="HasPopup"/>.
     /// </summary>
     public static void CheckPopup() => Invoke(() =>
@@ -158,6 +169,9 @@ public static class WebKitGtkInput
 
     [DllImport(LibGObject)]
     private static extern nint g_object_ref(nint instance);
+
+    [DllImport("libwebkit2gtk-4.1.so.0")]
+    private static extern void webkit_web_view_terminate_web_process(nint webView);
 
     [DllImport(LibGtk)]
     private static extern nint gtk_widget_get_window(nint widget);

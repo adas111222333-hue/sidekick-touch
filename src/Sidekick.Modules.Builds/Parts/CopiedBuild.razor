@@ -45,6 +45,8 @@
 @inject ICharacterTracker Tracker
 @inject GuideFollower Follower
 @inject CharacterCodeWatcher Watcher
+@inject GuidePageWatcher GuideWatcher
+@inject NavigationManager NavigationManager
 
 @code {
 
@@ -97,7 +99,7 @@
     /// </summary>
     private bool IsLoadedCharacter(string link) => Tracker.Characters.Any(x => string.Equals(x.ProfileUrl, link.Split('?', '#')[0].TrimEnd('/'), StringComparison.OrdinalIgnoreCase));
 
-    private Task Follow() => Use(async () =>
+    private Task Follow() => Kind == PastedTextKind.MobalyticsGuideUrl ? FollowInBrowser() : Use(async () =>
     {
         var result = await Follower.FollowTextAsync(Text!);
         if (result is { IsSuccess: true, IsCharacter: false })
@@ -108,6 +110,17 @@
 
         return result;
     });
+
+    /// <summary>
+    /// The player just copied the link in the own browser, where the page works.
+    /// </summary>
+    private async Task FollowInBrowser()
+    {
+        var page = Text!;
+        Dismiss();
+        await RunAsync(() => GuideWatcher.StartAsync(page.Contains("://", StringComparison.Ordinal) ? page : $"https://{page}"));
+        NavigationManager.NavigateTo("/build/builds");
+    }
 
     private async Task Watch()
     {

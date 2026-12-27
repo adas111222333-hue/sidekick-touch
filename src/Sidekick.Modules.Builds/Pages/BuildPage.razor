@@ -13,6 +13,15 @@
                 <BuildHeader Advice="advice"/>
             }
 
+            @if (BuildRescue.IsSimple)
+            {
+                <div class="mx-3 mt-2 flex items-center gap-2 rounded-lg bg-stone-800 py-1 pl-3 pr-1 text-sm text-stone-300">
+                    <span class="grow">This page froze, so I left out the small pictures.</span>
+                    <button type="button" class="h-11 px-3 rounded-md text-violet-300" @onclick="SaveReport">@(ReportMessage ?? "Save a report")</button>
+                    <button type="button" class="h-11 px-3 rounded-md text-violet-300" @onclick="() => BuildRescue.SetSimple(false)">Bring them back</button>
+                </div>
+            }
+
             <CopiedBuild OnFollowed="@(() => Open("next"))"/>
 
             <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-6">
@@ -28,7 +37,7 @@
                 }
             </div></div>
 
-            <div class="page-in grow px-3 pb-3 min-h-0" @key="Current">
+            <div class="@(BuildRescue.IsSimple ? "" : "page-in") grow px-3 pb-3 min-h-0" @key="Current">
                 @if (Advice is { } current && Current != "builds")
                 {
                     @switch (Current)
@@ -60,6 +69,7 @@
 @inject NavigationManager NavigationManager
 @inject SafeJsRuntime JsRuntime
 @inject BuildPlace Place
+@inject IJSRuntime BrowserScripts
 
 @code {
 
@@ -97,6 +107,8 @@
     /// </summary>
     private static readonly TimeSpan OpenedAfter = TimeSpan.FromSeconds(2);
 
+    private static readonly TimeSpan AnswerTime = TimeSpan.FromSeconds(20);
+
     protected override async Task OnInitializedAsync()
     {
         if (BuildRescue.HasFailed())
@@ -120,9 +132,8 @@
             return;
         }
 
-        // A page that was closed meanwhile was fine, and one that hangs never gets to this.
-        if (isDisposed) BuildRescue.Finish();
-        else await InvokeAsync(BuildRescue.Finish);
+        // The browser can hang while everything here works, so only an answer from there counts. A page that was closed meanwhile was fine.
+        if (isDisposed || await PageWatch.AnswersAsync(BrowserScripts, AnswerTime) != false) BuildRescue.Finish();
     }
 
     /// <summary>
@@ -179,9 +190,24 @@
         // Each tab is where it was left. A step scrolls to its own place.
         shown = Current;
         reference ??= DotNetObjectReference.Create(this);
-        if (Target == null)
+        if (Target == null && !BuildRescue.IsSimple)
         {
             await JsRuntime.InvokeVoidAsync("sidekick.app.followScroll.start", Top, reference, Place.GetScroll(Page));
+        }
+    }
+
+    private string? ReportMessage { get; set; }
+
+    private void SaveReport()
+    {
+        try
+        {
+            BuildRescue.SaveReport();
+            ReportMessage = "Saved in Downloads";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ReportMessage = "Could not save it";
         }
     }
 

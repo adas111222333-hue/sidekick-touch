@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Sidekick.Builds.Data;
@@ -98,8 +99,31 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
 
         start = html.IndexOf('{', start);
         var end = start < 0 ? -1 : html.IndexOf("</script>", start, StringComparison.OrdinalIgnoreCase);
-        return end < 0 ? null : html[start..end].TrimEnd().TrimEnd(';');
+        if (end < 0) return null;
+
+        // More code can follow in the same script, so only the first value counts.
+        var bytes = Encoding.UTF8.GetBytes(html[start..end]);
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions
+        {
+            MaxDepth = 512,
+        });
+        try
+        {
+            reader.Read();
+            reader.Skip();
+            return Encoding.UTF8.GetString(bytes.AsSpan(0, (int)reader.BytesConsumed));
+        }
+        catch (JsonException)
+        {
+            return html[start..end].TrimEnd().TrimEnd(';');
+        }
     }
+
+    /// <summary>The address that a saved page says it has, or null.</summary>
+    /// <param name="html">The HTML.</param>
+    internal static string? FindAddress(string html) => AddressExpression().Match(html) is { Success: true } match && MobalyticsUrl.IsGuide(WebUtility.HtmlDecode(match.Groups[1].Value))
+        ? WebUtility.HtmlDecode(match.Groups[1].Value)
+        : null;
 
     /// <summary>
     /// Finds the document of the page. Lists of similar guides are documents too, so the one with texts and the most variants is it.
@@ -324,6 +348,9 @@ internal sealed partial class MobalyticsParser(BuildGameData gameData, RewardMat
 
     [GeneratedRegex("data-key=\"([^\"]+)\"[^>]*>(.{0,2000}?)</(?:button|div|a|li)>", RegexOptions.Singleline)]
     private static partial Regex TabExpression();
+
+    [GeneratedRegex("<(?:link[^>]*?rel=\"canonical\"[^>]*?href|meta[^>]*?property=\"og:url\"[^>]*?content)=\"([^\"]+)\"", RegexOptions.IgnoreCase)]
+    private static partial Regex AddressExpression();
 
     [GeneratedRegex("<h1[^>]*>(.*?)</h1>", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
     private static partial Regex HeadingExpression();

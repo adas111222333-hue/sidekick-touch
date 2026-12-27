@@ -250,6 +250,21 @@ public class MobalyticsTests
         Assert.Contains(guide.Warnings, x => x.Contains("No passive tree"));
     }
 
+    [Fact]
+    public async Task ASavedPageKnowsItsAddress()
+    {
+        var html = Html
+            .Replace("<title>", $"<link data-rh=\"true\" rel=\"canonical\" href=\"{Url}\"><title>")
+            .Replace("}}}};</script>", "}}}};window.OTHER=[1,{\"a\":2}];</script>");
+        var path = Path.Combine(Directory.CreateTempSubdirectory().FullName, "Test - Mobalytics.html");
+        await File.WriteAllTextAsync(path, html);
+
+        var result = await Fakes.CreateImporter().ImportFilesAsync([path]);
+
+        Assert.True(result.IsSuccess, result.Message);
+        Assert.Equal(Import().Id, result.Guide!.Id);
+    }
+
     [Theory]
     [InlineData("<html><body>Nothing</body></html>", ImportStatus.NoGuideOnPage)]
     [InlineData("<script>window.__PRELOADED_STATE__={bad};</script>", ImportStatus.Failed)]

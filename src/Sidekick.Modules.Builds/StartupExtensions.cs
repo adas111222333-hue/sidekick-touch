@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Sidekick.Builds;
 using Sidekick.Common;
+using Sidekick.Common.Ui.Views;
 using Sidekick.Modules.Builds.Art;
 using Sidekick.Modules.Builds.Characters;
 
@@ -23,8 +24,10 @@ public static class StartupExtensions
         services.AddSingleton<BuildPlace>();
         services.AddSingleton<OutsideBrowser>();
         services.AddSingleton<CharacterCodeWatcher>();
+        services.AddSingleton<GuidePageWatcher>();
         services.AddSingleton<GameArtCache>();
         services.AddTransient<IStartupFilter, GameArtStartupFilter>();
+        PageWatch.Stuck = BuildRescue.OnStuck;
         return services;
     }
 }
