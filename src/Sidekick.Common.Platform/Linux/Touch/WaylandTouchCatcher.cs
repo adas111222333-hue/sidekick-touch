@@ -359,6 +359,25 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
     }
 
     /// <summary>
+    /// The desktop gives all fingers to the area the first one landed on. As soon as the last one is lifted, the next one could land in a
+    /// hole, and would be a click in the game.
+    /// </summary>
+    private void CloseHoles()
+    {
+        foreach (var surface in surfaces.Values.Where(surface => surface.Hole != null))
+        {
+            surface.Hole = null;
+            if (surface.Id != 0)
+            {
+                CutHole(connection!, surface);
+                connection!.Request(surface.Id, 6);
+            }
+        }
+
+        connection!.Flush();
+    }
+
+    /// <summary>
     /// Tells the desktop which part of a surface gets the mouse and new touches. Applied with the next commit.
     /// </summary>
     private void CutHole(WaylandConnection wayland, Surface surface)
@@ -425,7 +444,9 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
         surface.IsMapped = false;
         foreach (var id in fingers.Where(finger => finger.Value.Surface == surface).Select(finger => finger.Key).ToList())
         {
-            fingers.Remove(id);
+            // The rest of this touch never comes, and whoever got the first part must not wait for it.
+            fingers.Remove(id, out var finger);
+            Raise(TouchPhase.Cancel, id, finger!);
         }
 
         if (hovered == surface)
@@ -503,6 +524,11 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
                     Raise(TouchPhase.Up, id, lifted);
                 }
 
+                if (fingers.Count == 0)
+                {
+                    CloseHoles();
+                }
+
                 break;
             case 2:
                 reader.ReadUInt();
@@ -521,6 +547,7 @@ internal sealed class WaylandTouchCatcher(ILogger logger) : IDisposable
                 }
 
                 fingers.Clear();
+                CloseHoles();
                 break;
         }
     }

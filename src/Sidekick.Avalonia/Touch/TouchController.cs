@@ -39,7 +39,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     /// <summary>
     /// How long the button waits for an item before it gives up.
     /// </summary>
-    private static readonly TimeSpan PickTimeout = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PickTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// How long to wait for the game to get the focus back after the prices close.
@@ -133,6 +133,26 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     private Task? slidingStart;
     private PixelPoint slidingTarget;
 
+    /// <summary>
+    /// Since when the sheet stays until the prices are there, or 0. Without it, the next tap would be a click in the game.
+    /// </summary>
+    private long coveringSince;
+
+    /// <summary>
+    /// Whether the sheet is there because a finger is on the button.
+    /// </summary>
+    private bool isGuarding;
+
+    /// <summary>
+    /// Whether the game was seen copying an item while the mouse couldn't reach it.
+    /// </summary>
+    private bool copiesFromAfar;
+
+    /// <summary>
+    /// Whether something is being typed in the game.
+    /// </summary>
+    private bool isTyping;
+
     private Task clipboardReady = Task.CompletedTask;
     private string? clipboardBefore;
 
@@ -214,6 +234,12 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             FollowOverlay();
             RefreshShield();
             gameSwitcher?.Refresh();
+            RefreshCover();
+            if (state == TouchButtonState.Ready && !button.IsTouched && !keyboard.IsOpen && !isTyping)
+            {
+                platform?.Rest();
+            }
+
             var isPlaying = processProvider.IsPathOfExileInFocus || processProvider.IsSidekickInFocus;
             if (state == TouchButtonState.Picking && !isPreparing && (!processProvider.IsPathOfExileInFocus || Stopwatch.GetElapsedTime(pickingSince) > PickTimeout))
             {
@@ -308,8 +334,6 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         try
         {
             await LoadSettingsAsync();
-            touchPlatform.Prepare();
-
             sheet = new TouchSheetWindow(touchPlatform);
             sheet.Aimed += OnAimed;
             sheet.Picked += position => _ = CheckAsync(position);
@@ -323,8 +347,17 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
                 shield.Pressed += FocusPage;
             }
 
-            var window = new TouchButtonWindow(touchPlatform);
-            window.Pressed += () => wasOpenWhenPressed = IsOverlayVisible || Stopwatch.GetElapsedTime(overlayClosedAt) < JustClosedTime;
+            var window = new TouchButtonWindow(touchPlatform) { CanHold = true };
+            window.Pressed += () =>
+            {
+                wasOpenWhenPressed = IsOverlayVisible || Stopwatch.GetElapsedTime(overlayClosedAt) < JustClosedTime;
+                if (!wasOpenWhenPressed && !IsGameAway)
+                {
+                    // The finger still has to get to the item, which is about as long as the desktop needs.
+                    touchPlatform.Prepare();
+                    Guard();
+                }
+            };
             window.ButtonTapped += () => _ = OnTappedAsync();
 
             // In the window of the prices, since the game covers the regular one.
@@ -510,13 +543,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             return;
         }
 
-        if (!await WaitForGameAsync())
-        {
-            collector = null;
-            ShowHint("Tap into Path of Exile first, then try again.");
-            return;
-        }
-
+        var area = GetArea(screen);
         keyboard.Close();
         state = TouchButtonState.Picking;
         pickingSince = Stopwatch.GetTimestamp();
@@ -528,14 +555,27 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             button.State = state;
             hint?.Dismiss();
             clipboardReady = PrepareClipboardAsync();
+            if (platform.CanCatchTouches)
+            {
+                // Before anything else, since the next tap would be a click in the game until the sheet is there.
+                ShowSheet();
+            }
+
+            if (!await WaitForGameAsync())
+            {
+                collector = null;
+                StopPicking();
+                ShowHint("Tap into Path of Exile first, then try again.");
+                return;
+            }
 
             // With a controller, the game only shows and copies items after it switched to the mouse, and that rearranges its
-            // windows. Moving the mouse now lets the player pick the item where it really is.
-            var area = GetArea(screen);
-            var center = new PixelPoint(area.X + area.Width / 2, area.Y + area.Height / 2);
+            // windows. Moving the mouse now lets the player pick the item where it really is. It only trembles where it already is, so
+            // it doesn't carry anything through the game.
+            var start = GetRestingPlace(area);
             if (!platform.CanCatchTouches)
             {
-                await platform.MovePointerAsync(center.X, center.Y, GetDesktopArea());
+                await platform.MovePointerAsync(start.X, start.Y, GetDesktopArea());
                 await Task.Delay(platform.HasVirtualInput ? 150 : 500);
                 if (state != TouchButtonState.Picking)
                 {
@@ -552,28 +592,102 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
 
                     return;
                 }
+
+                ShowSheet();
+                return;
             }
 
-            sheet.ShowPicking(area, collector is { } waiting ? $"Tap {waiting.Items}, one after the other" : PickingHint, IsHintAtBottom, GetSlotSize(area));
-            sheet.Raise();
-            RaiseControls();
-            pickingSince = Stopwatch.GetTimestamp();
-            if (platform.CanCatchTouches)
+            // The player can be faster than the game.
+            if (state == TouchButtonState.Picking)
             {
-                aimTarget ??= isSliding ? null : center;
+                pickingSince = Stopwatch.GetTimestamp();
+                aimTarget ??= isSliding ? null : start;
                 _ = FollowAimAsync();
-                await Task.Delay(250);
-                if (state == TouchButtonState.Picking && aimTarget == center)
-                {
-                    sheet.OpenHole(null);
-                }
             }
         }
         finally
         {
             isPreparing = false;
         }
+
+        void ShowSheet()
+        {
+            coveringSince = 0;
+            isGuarding = false;
+            sheet.ShowPicking(area, collector is { } waiting ? $"Tap {waiting.Items}, one after the other" : PickingHint, IsHintAtBottom, GetSlotSize(area));
+            sheet.Raise();
+            RaiseControls();
+            pickingSince = Stopwatch.GetTimestamp();
+        }
     }
+
+    /// <summary>
+    /// Gets where the mouse is, or the middle of the screen when that is unknown or below one of the buttons, where the game wouldn't see it.
+    /// </summary>
+    private PixelPoint GetRestingPlace(TouchArea screen)
+    {
+        const int edge = 12;
+        var isUsable = platform?.GetPointer() is { } pointer
+            && pointer.X > screen.X + edge && pointer.X < screen.Right - edge && pointer.Y > screen.Y + edge && pointer.Y < screen.Bottom - edge
+            && !new[] { button, nextButton, buildButton, keyboardButton, minimizeButton, toolsButton }.Any(x => x is { IsVisible: true } && Math.Abs(x.Area.X + x.Area.Width / 2 - pointer.X) < x.Area.Width && Math.Abs(x.Area.Y + x.Area.Height / 2 - pointer.Y) < x.Area.Height);
+        return isUsable && platform?.GetPointer() is { } place
+            ? new PixelPoint(place.X, place.Y)
+            : new PixelPoint(screen.X + screen.Width / 2, screen.Y + screen.Height / 2);
+    }
+
+    /// <summary>
+    /// Covers the game while the finger is still on the button, since players tap the item faster than the desktop shows the sheet.
+    /// </summary>
+    private void Guard()
+    {
+        if (state != TouchButtonState.Ready || coveringSince != 0 || sheet == null || platform is not { CanCatchTouches: true } || GetScreen() is not { } screen)
+        {
+            return;
+        }
+
+        isGuarding = true;
+        sheet.ShowEmpty(GetArea(screen));
+        sheet.Raise();
+        RaiseControls();
+    }
+
+    /// <summary>
+    /// Takes the sheet away once the prices are there, with their own guard against taps next to them.
+    /// </summary>
+    private void RefreshCover()
+    {
+        if (isGuarding && state == TouchButtonState.Ready && button is { IsTouched: false })
+        {
+            // The touch on the button ended in another way than a tap.
+            isGuarding = false;
+            sheet?.Hide();
+        }
+
+        if (coveringSince == 0 || sheet == null)
+        {
+            return;
+        }
+
+        if (!(IsOverlayVisible && OperatingSystem.IsLinux() && shield is { IsCovering: true }) && Stopwatch.GetElapsedTime(coveringSince) < CoverTimeout)
+        {
+            return;
+        }
+
+        var since = coveringSince;
+        DispatcherTimer.RunOnce(() =>
+        {
+            if (coveringSince == since)
+            {
+                coveringSince = 0;
+                sheet.Hide();
+            }
+        }, TimeSpan.FromMilliseconds(120));
+    }
+
+    /// <summary>
+    /// How long to wait for the prices before the game can be touched again.
+    /// </summary>
+    private static readonly TimeSpan CoverTimeout = TimeSpan.FromSeconds(3);
 
     private const string PickingHint = "Tap an item, or slide until the game shows it";
 
@@ -592,6 +706,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
 
         if (sheet is { IsVisible: true })
         {
+            coveringSince = 0;
             sheet.OpenHole(null);
             sheet.Hide();
         }
@@ -621,11 +736,21 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         isFollowingAim = true;
         try
         {
+            if (platform != null)
+            {
+                await platform.PrepareAsync();
+            }
+
             while (state == TouchButtonState.Picking)
             {
                 if (aimTarget is { } target && target != aimedAt)
                 {
                     await PointAtAsync(target);
+                    if (!IsFingerDown && sheet != null)
+                    {
+                        // The game has seen the mouse. No finger holds the other ones on the sheet now, so nothing stays open.
+                        sheet.OpenHole(null);
+                    }
                 }
                 else
                 {
@@ -643,6 +768,8 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         }
     }
 
+    private bool IsFingerDown => sheet is { IsTouched: true } || button is { IsTouched: true };
+
     private async Task PointAtAsync(PixelPoint target)
     {
         if (aim == null || GetScreen() is not { } screen)
@@ -650,7 +777,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             return;
         }
 
-        if (!await aim.PointAtAsync(target, GetSlotSize(GetArea(screen)) * 3 / 2, GetDesktopArea()))
+        if (!await aim.PointAtAsync(target, GetSlotSize(GetArea(screen)) * 3 / 2, () => IsFingerDown, GetDesktopArea()))
         {
             aimedAt = null;
             return;
@@ -686,7 +813,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             if (platform.CanCatchTouches)
             {
                 sheet.ShowChecking(position);
-                text = await CopyNearAsync(platform, position, GetSlotSize(GetArea(screen)));
+                text = await CopyTappedAsync(platform, sheet, position);
             }
             else
             {
@@ -705,7 +832,11 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             {
                 logger.LogInformation("[Touch] Copied an item.");
                 sheet.OpenHole(null);
-                sheet.Hide();
+                if (sheet.IsVisible)
+                {
+                    coveringSince = Stopwatch.GetTimestamp();
+                }
+
                 scopedCacheProvider.Clear();
                 OpenFromTouch($"/item/{text.EncodeBase64Url()}");
                 _ = RestoreClipboardAsync();
@@ -740,7 +871,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     /// <summary>
     /// After a miss, the player can tap again without going back to the button.
     /// </summary>
-    private void PickAgain(TouchArea screen, string message = "No item found there, tap it again. Items on the ground don't work.")
+    private void PickAgain(TouchArea screen, string message = "The game shows no item there. Tap its middle, or slide until you see it.")
     {
         state = TouchButtonState.Picking;
         pickingSince = Stopwatch.GetTimestamp();
@@ -751,11 +882,15 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     }
 
     /// <summary>
-    /// Copies the item a finger tapped. A slot is smaller than a fingertip, so when there is nothing right there, it also
-    /// looks at the slots around it. Above first: a finger lands lower than it looks.
+    /// Copies the item a finger tapped, and only that one: the slot next to it would be the price of something else.
     /// </summary>
-    private async Task<string?> CopyNearAsync(ITouchPlatform touchPlatform, PixelPoint position, int slotSize)
+    /// <remarks>
+    /// The game takes a click with Ctrl as an order to sell or move the item. So before Ctrl goes down, the sheet closes over the mouse.
+    /// The game keeps showing the item, since it never hears that the mouse left.
+    /// </remarks>
+    private async Task<string?> CopyTappedAsync(ITouchPlatform touchPlatform, TouchSheetWindow cover, PixelPoint target)
     {
+        await touchPlatform.PrepareAsync();
         while (isFollowingAim)
         {
             await Task.Delay(5);
@@ -768,27 +903,35 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         }
 
         using var copying = touchPlatform.BeginTouchCopy();
-        foreach (var (x, y, hover, wait) in Attempts)
+        foreach (var (hover, wait, isOpen) in Attempts)
         {
-            var target = new PixelPoint(position.X + (int)(x * slotSize), position.Y + (int)(y * slotSize));
-            for (var retry = 0; retry < 3 && (retry == 0 ? target != aimedAt || wait == SecondTryWait : aimedAt == null); retry++)
+            if (isOpen && copiesFromAfar)
             {
+                break;
+            }
+
+            for (var retry = 0; retry < 3 && (retry == 0 ? target != aimedAt || hover != FirstHover : aimedAt == null); retry++)
+            {
+                await WaitForQuietAsync(cover);
                 await PointAtAsync(target);
             }
 
-            var rest = TimeSpan.FromMilliseconds(hover) - Stopwatch.GetElapsedTime(aimedSince);
-            if (rest > TimeSpan.Zero)
+            if (!isOpen)
             {
-                await Task.Delay(rest);
+                cover.OpenHole(null);
             }
 
+            var rest = TimeSpan.FromMilliseconds(hover) - Stopwatch.GetElapsedTime(aimedSince);
+            await Task.Delay(rest > HoleDelay ? rest : HoleDelay);
+
             // With Alt, the game also writes down the tiers. The second try is without it, for players who use these keys for something else.
-            var isDetailed = IsCopyingDetails && wait != SecondTryWait;
+            var isDetailed = IsCopyingDetails && hover == FirstHover;
 
             // On another thread, since it holds the keys for a moment.
             await Task.Run(() => inputProvider.PressKey(isDetailed ? "Ctrl+Alt+C" : "Ctrl+C"));
             if (await WaitForItemAsync(TimeSpan.FromMilliseconds(wait)) is { } text)
             {
+                copiesFromAfar |= !isOpen;
                 missedDetails = isDetailed || text.Contains('{') ? 0 : missedDetails + 1;
                 return text;
             }
@@ -797,7 +940,27 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         return await WaitForItemAsync(TimeSpan.FromMilliseconds(300));
     }
 
-    private const int SecondTryWait = 380;
+    /// <summary>
+    /// Waits until a hasty player stops tapping. Usually the mouse is on the item before the finger is lifted, and this isn't needed. When it
+    /// isn't, the sheet has to open for it for a moment, and the next tap could go through there.
+    /// </summary>
+    private static async Task WaitForQuietAsync(TouchSheetWindow cover)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(cover.TouchedAt) < QuietTime && Stopwatch.GetElapsedTime(start) < QuietTime * 6)
+        {
+            await Task.Delay(10);
+        }
+    }
+
+    private static readonly TimeSpan QuietTime = TimeSpan.FromMilliseconds(320);
+
+    private const int FirstHover = 130;
+
+    /// <summary>
+    /// How long the desktop gets to close the sheet over the mouse before Ctrl goes down.
+    /// </summary>
+    private static readonly TimeSpan HoleDelay = TimeSpan.FromMilliseconds(20);
 
     /// <summary>
     /// How many items in a row only came without their tiers. After a few, the game doesn't seem to know these keys, and trying them first only takes time.
@@ -809,16 +972,11 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     private bool IsCopyingDetails => hasDetailedCopy && missedDetails < 4;
 
     /// <summary>
-    /// Where to look, in slots from the finger, how long the mouse rests there and how long to wait for the item, in
-    /// milliseconds. The second and the last try are for a game that was too busy for the first.
+    /// How long the mouse rests on the item, and how long to wait for the copy, in milliseconds. The later tries are for a game that was
+    /// too busy for the first. The last one leaves the few pixels below the mouse open, for a game that doesn't copy otherwise. It is
+    /// skipped as soon as the game did.
     /// </summary>
-    private static readonly (double X, double Y, int Hover, int Wait)[] Attempts =
-    [
-        (0, 0, 130, 280), (0, 0, 240, SecondTryWait),
-        (0, -0.6, 75, 60), (-0.6, 0, 75, 60), (0.6, 0, 75, 60), (0, 0.6, 75, 60),
-        (-0.6, -0.6, 75, 60), (0.6, -0.6, 75, 60), (-0.6, 0.6, 75, 60), (0.6, 0.6, 75, 60),
-        (0, 0, 150, 60),
-    ];
+    private static readonly (int Hover, int Wait, bool IsOpen)[] Attempts = [(FirstHover, 280, false), (240, 380, false), (240, 380, true)];
 
     private async Task<string?> WaitForItemAsync(TimeSpan time)
     {
@@ -1084,7 +1242,8 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
 
             var before = await settingsService.GetBoolAsync(SettingKeys.RetainClipboard) ? await clipboardProvider.GetText() : null;
             await clipboardProvider.SetText(text);
-            platform.Prepare();
+            isTyping = true;
+            await platform.PrepareAsync();
 
             var wasOverlayOpen = IsOverlayVisible;
             if (IsGameAway && gameSwitcher != null)
@@ -1149,6 +1308,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         }
         finally
         {
+            isTyping = false;
             Refresh();
         }
     });
@@ -1474,6 +1634,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             StopPicking();
         }
 
+        coveringSince = 0;
         sheet.ShowDropTarget(GetArea(screen), Clamp(GetArea(screen), button.Area, moved));
     }
 

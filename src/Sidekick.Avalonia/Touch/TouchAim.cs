@@ -34,6 +34,12 @@ public class TouchAim(ITouchPlatform platform, TouchSheetWindow sheet)
     /// </summary>
     private const int MaximumFailures = 3;
 
+    /// <summary>
+    /// How much around the target the mouse gets through while no finger is on the sheet. Just enough for the steps of the mouse: a tap
+    /// that lands in there is a click in the game.
+    /// </summary>
+    private const int SmallestRadius = 5;
+
     private int failures;
 
     /// <summary>
@@ -60,13 +66,14 @@ public class TouchAim(ITouchPlatform platform, TouchSheetWindow sheet)
     /// Moves the mouse to a place and lets the game see it there.
     /// </summary>
     /// <param name="target">The place in screen pixels.</param>
-    /// <param name="radius">How much around it the mouse gets through to the game, in screen pixels.</param>
+    /// <param name="radius">How much around it the mouse gets through to the game while a finger is down, in screen pixels.</param>
+    /// <param name="isFingerDown">Whether a finger is down on one of Sidekick's windows. The desktop gives them all other fingers, too.</param>
     /// <param name="desktop">The area of all screens together, in the same pixels.</param>
     /// <returns>Whether the game saw the mouse there. False when it is worth another try.</returns>
-    public async Task<bool> PointAtAsync(PixelPoint target, int radius, TouchArea desktop)
+    public async Task<bool> PointAtAsync(PixelPoint target, int radius, Func<bool> isFingerDown, TouchArea desktop)
     {
-        var hole = new TouchArea(target.X - radius, target.Y - radius, radius * 2, radius * 2);
-        sheet.OpenHole(hole);
+        var wasDown = isFingerDown();
+        OpenHole();
         if (await MoveToAsync(target, desktop))
         {
             failures = 0;
@@ -80,12 +87,18 @@ public class TouchAim(ITouchPlatform platform, TouchSheetWindow sheet)
         for (var attempt = 0; attempt < (isBlind ? 1 : MaximumEntries); attempt++)
         {
             sheet.OpenHole(null);
+            if (wasDown && !isFingerDown())
+            {
+                // The next tap can follow right away, and must not find a hole.
+                return false;
+            }
+
             var entry = target.X + (attempt % 2 == 0 ? -EntryDistance : EntryDistance);
             platform.MovePointer(entry - 3, target.Y, desktop);
             await Task.Delay(Step);
             platform.MovePointer(entry, target.Y, desktop);
             await Task.Delay(Step);
-            sheet.OpenHole(hole);
+            OpenHole();
             if (await MoveToAsync(target, desktop))
             {
                 failures = 0;
@@ -95,6 +108,12 @@ public class TouchAim(ITouchPlatform platform, TouchSheetWindow sheet)
 
         failures++;
         return isBlind;
+
+        void OpenHole()
+        {
+            var around = isFingerDown() ? radius : SmallestRadius;
+            sheet.OpenHole(new TouchArea(target.X - around, target.Y - around, around * 2, around * 2));
+        }
     }
 
     /// <returns>Whether the game saw the mouse move. A mouse it holds in place can be at the target already.</returns>

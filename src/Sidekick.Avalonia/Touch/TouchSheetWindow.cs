@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Sidekick.Common.Platform;
 
@@ -33,6 +34,29 @@ public class TouchSheetWindow : FloatingWindow
     /// Raised when the finger is lifted, with the place it aimed at, in screen pixels.
     /// </summary>
     public event Action<PixelPoint>? Picked;
+
+    /// <summary>
+    /// Gets a value indicating whether a finger is on the sheet. The desktop then gives it every other finger, too, wherever they land.
+    /// </summary>
+    public bool IsTouched => finger != null;
+
+    /// <summary>
+    /// Shows the sheet without anything on it. It only keeps touches away from the game.
+    /// </summary>
+    /// <param name="screen">The screen to cover.</param>
+    public void ShowEmpty(TouchArea screen)
+    {
+        sheet.Hint = null;
+        sheet.IsShaded = false;
+        sheet.IsBusy = false;
+        sheet.Target = null;
+        sheet.DropTarget = null;
+        isPicking = false;
+        finger = null;
+        ShowAt(screen);
+        OpenHole(null);
+        sheet.InvalidateVisual();
+    }
 
     /// <summary>
     /// Shows the sheet to pick an item.
@@ -110,9 +134,15 @@ public class TouchSheetWindow : FloatingWindow
         }
     }
 
+    /// <summary>
+    /// Gets when a finger landed on the sheet or was lifted the last time.
+    /// </summary>
+    public long TouchedAt { get; private set; }
+
     /// <inheritdoc/>
     protected override void OnFingerDown(int id, Point position)
     {
+        TouchedAt = Stopwatch.GetTimestamp();
         if (isPicking && finger == null)
         {
             finger = (id, position, 0);
@@ -136,6 +166,7 @@ public class TouchSheetWindow : FloatingWindow
     /// <inheritdoc/>
     protected override void OnFingerUp(int id, Point position)
     {
+        TouchedAt = Stopwatch.GetTimestamp();
         if (!isPicking || finger is not { } current || current.Id != id)
         {
             return;

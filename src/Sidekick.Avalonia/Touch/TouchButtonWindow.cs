@@ -15,7 +15,12 @@ public class TouchButtonWindow : FloatingWindow
     /// </summary>
     private const double DragDistance = 14;
 
-    private static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(500);
+    /// <summary>
+    /// How far it slides before it aims at an item. Less is still a tap, since a thumb rolls a bit when it hits the button in a hurry.
+    /// </summary>
+    private const double AimDistance = 34;
+
+    private static readonly TimeSpan HoldTime = TimeSpan.FromMilliseconds(650);
 
     private readonly TouchButtonFace face = new();
 
@@ -114,8 +119,13 @@ public class TouchButtonWindow : FloatingWindow
     /// </summary>
     public bool CanAim { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the button can be held, to move it or open its settings. Otherwise a long press is a tap, too.
+    /// </summary>
+    public bool CanHold { get; set; }
+
     /// <inheritdoc/>
-    protected override double HitMargin => 8;
+    protected override double HitMargin => CanHold ? 14 : 8;
 
     /// <summary>
     /// Gets a value indicating whether a finger is on the button.
@@ -132,7 +142,11 @@ public class TouchButtonWindow : FloatingWindow
         slid = 0;
         face.IsPressed = true;
         UpdateOpacity();
-        holdTimer.Start();
+        if (CanHold)
+        {
+            holdTimer.Start();
+        }
+
         Pressed?.Invoke();
     }
 
@@ -154,8 +168,13 @@ public class TouchButtonWindow : FloatingWindow
         }
 
         holdTimer.Stop();
-        if (isAiming || (CanAim && !isHeld && !isDragging))
+        if (!isHeld)
         {
+            if (!isAiming && (!CanAim || slid < AimDistance))
+            {
+                return;
+            }
+
             isAiming = true;
             var pixels = ToPixels(position);
             Aiming?.Invoke(new PixelPoint(Area.X + pixels.X, Area.Y + pixels.Y), slid);
@@ -192,7 +211,7 @@ public class TouchButtonWindow : FloatingWindow
         {
             Held?.Invoke();
         }
-        else
+        else if (Math.Sqrt(moved.X * (double)moved.X + moved.Y * (double)moved.Y) < AimDistance * DesktopScaling)
         {
             ButtonTapped?.Invoke();
         }

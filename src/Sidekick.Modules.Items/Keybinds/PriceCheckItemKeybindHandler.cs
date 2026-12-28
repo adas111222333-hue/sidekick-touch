@@ -73,6 +73,7 @@ public class PriceCheckItemKeybindHandler
         if (text == null && touchPlatform is { HasVirtualInput: true })
         {
             // The desktop can refuse the keys, like KDE without its Remote Control permission. Sidekick's own keyboard doesn't need that.
+            await touchPlatform.PrepareAsync();
             using (touchPlatform.BeginTouchCopy())
             {
                 text = await clipboardProvider.Copy();

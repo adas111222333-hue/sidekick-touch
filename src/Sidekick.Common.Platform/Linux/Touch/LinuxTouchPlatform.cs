@@ -34,6 +34,16 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
 
     private long createdAt;
 
+    /// <summary>
+    /// When the mouse or the keyboard was needed the last time.
+    /// </summary>
+    private long usedAt;
+
+    /// <summary>
+    /// How long the mouse and the keyboard stay after that. The desktop still has to pass on what they did.
+    /// </summary>
+    private static readonly TimeSpan RestDelay = TimeSpan.FromSeconds(2);
+
     private bool hasFailed;
 
     private IEventSimulator? fallback;
@@ -56,7 +66,7 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
     public event Action<double, double, double>? Scrolled;
 
     /// <inheritdoc/>
-    public bool HasVirtualInput => mouse != null && keyboard != null;
+    public bool HasVirtualInput => (mouse != null && keyboard != null) || (!hasFailed && VirtualInputDevice.IsAllowed);
 
     /// <inheritdoc/>
     public bool HasTouchscreen => Touchscreens.IsConnected();
@@ -69,7 +79,8 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
     {
         lock (sync)
         {
-            if (HasVirtualInput || hasFailed)
+            usedAt = Stopwatch.GetTimestamp();
+            if ((mouse != null && keyboard != null) || hasFailed)
             {
                 return;
             }
@@ -86,7 +97,7 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
                 mouse = VirtualInputDevice.CreateMouse();
                 keyboard = VirtualInputDevice.CreateKeyboard();
                 createdAt = Stopwatch.GetTimestamp();
-                logger.LogInformation("[Touch] Created the virtual mouse and keyboard.");
+                logger.LogDebug("[Touch] Plugged the virtual mouse and keyboard in.");
             }
             catch (Exception e)
             {
@@ -96,6 +107,35 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
                 keyboard = null;
                 logger.LogWarning(e, "[Touch] Could not create the virtual mouse and keyboard.");
             }
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task PrepareAsync()
+    {
+        Prepare();
+        var wait = DeviceStartTime - Stopwatch.GetElapsedTime(createdAt);
+        if (mouse != null && wait > TimeSpan.Zero)
+        {
+            await Task.Delay(wait);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Rest()
+    {
+        lock (sync)
+        {
+            if (mouse == null || IsTouchCopyActive || Stopwatch.GetElapsedTime(usedAt) < RestDelay)
+            {
+                return;
+            }
+
+            mouse.Dispose();
+            keyboard?.Dispose();
+            mouse = null;
+            keyboard = null;
+            logger.LogDebug("[Touch] Pulled the virtual mouse and keyboard out.");
         }
     }
 
@@ -305,13 +345,7 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
 
     private async Task MoveOnceAsync(int x, int y, TouchArea desktop)
     {
-        Prepare();
-        var wait = DeviceStartTime - Stopwatch.GetElapsedTime(createdAt);
-        if (mouse != null && wait > TimeSpan.Zero)
-        {
-            await Task.Delay(wait);
-        }
-
+        await PrepareAsync();
         MovePointer(x, y, desktop);
     }
 
@@ -355,15 +389,22 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
             return false;
         }
 
-        foreach (var key in keys)
+        usedAt = Stopwatch.GetTimestamp();
+        try
         {
-            device.Key(key, isDown: true);
-            Thread.Sleep(StepDelay);
+            foreach (var key in keys)
+            {
+                device.Key(key, isDown: true);
+                Thread.Sleep(StepDelay);
+            }
         }
-
-        foreach (var key in keys.Reverse())
+        finally
         {
-            device.Key(key, isDown: false);
+            // Whatever happens, Ctrl must not stay down: a click with it sells an item.
+            foreach (var key in keys.Reverse())
+            {
+                device.Key(key, isDown: false);
+            }
         }
 
         return true;

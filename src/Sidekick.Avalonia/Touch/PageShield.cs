@@ -33,6 +33,11 @@ public sealed class PageShield(ITouchPlatform platform)
     public event Action? Pressed;
 
     /// <summary>
+    /// Gets a value indicating whether a page is shielded.
+    /// </summary>
+    public bool IsCovering => shielded != null;
+
+    /// <summary>
     /// Shields a page, or moves the shield to where the page is now.
     /// </summary>
     /// <param name="window">The window of the page.</param>

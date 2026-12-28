@@ -7,7 +7,7 @@ namespace Sidekick.Common.Platform;
 public interface ITouchPlatform
 {
     /// <summary>
-    /// Gets a value indicating whether Sidekick has its own virtual mouse and keyboard. Without them, the pointer and the
+    /// Gets a value indicating whether Sidekick can have its own virtual mouse and keyboard. Without them, the pointer and the
     /// copy keys go through the desktop, which may ask the user for a permission first.
     /// </summary>
     bool HasVirtualInput { get; }
@@ -73,9 +73,20 @@ public interface ITouchPlatform
     (int X, int Y)? GetPointer();
 
     /// <summary>
-    /// Creates the virtual mouse and keyboard. Called early, since the desktop needs a moment before it listens to them.
+    /// Plugs the virtual mouse and keyboard in. Called early, since the desktop needs a moment before it listens to them.
     /// </summary>
     void Prepare();
+
+    /// <summary>
+    /// Plugs the virtual mouse and keyboard in, and waits until the desktop listens to them.
+    /// </summary>
+    Task PrepareAsync();
+
+    /// <summary>
+    /// Pulls the virtual mouse and keyboard out when they weren't used for a moment. While a keyboard is plugged in, the
+    /// desktop, Steam and the game have no reason to show their own on-screen keyboard. Does nothing while they are in use.
+    /// </summary>
+    void Rest();
 
     /// <summary>
     /// Takes a window out of the window manager's hands: it stays above everything, exactly where it is placed, and never
