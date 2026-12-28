@@ -67,6 +67,13 @@ public interface IBuildGameData
     /// <param name="id">The id.</param>
     IReadOnlyList<string> FindJewelStat(string? id);
 
+    /// <summary>
+    /// The stats that rare items of a class can have: their texts in English with # for the numbers, by their number on the trade site.
+    /// Empty when the class isn't known.
+    /// </summary>
+    /// <param name="itemClass">The class, like "Daggers".</param>
+    IReadOnlyDictionary<long, string> GetRareStats(string? itemClass);
+
     /// <summary>Character level needed to use a gem at a gem level.</summary>
     /// <param name="gem">The gem.</param>
     /// <param name="gemLevel">The gem level.</param>

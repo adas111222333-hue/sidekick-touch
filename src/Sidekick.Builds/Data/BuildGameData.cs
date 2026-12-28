@@ -19,6 +19,8 @@ internal sealed class BuildGameData : IBuildGameData
 
     private readonly Lazy<ItemData> items = new(() => new ItemData());
 
+    private readonly Lazy<RollData> rolls = new(() => new RollData());
+
     private readonly Lazy<LanguageData> languages = new(() => new LanguageData());
 
     /// <inheritdoc/>
@@ -103,6 +105,9 @@ internal sealed class BuildGameData : IBuildGameData
 
     /// <inheritdoc/>
     public IReadOnlyList<string> FindJewelStat(string? id) => items.Value.FindJewelStat(id);
+
+    /// <inheritdoc/>
+    public IReadOnlyDictionary<long, string> GetRareStats(string? itemClass) => rolls.Value.Get(itemClass);
 
     /// <inheritdoc/>
     public int GetRequiredLevel(GemInfo gem, int gemLevel) => gem.LevelRequirements.Count == 0 ? 1 : gem.LevelRequirements[Math.Clamp(gemLevel - 1, 0, gem.LevelRequirements.Count - 1)];

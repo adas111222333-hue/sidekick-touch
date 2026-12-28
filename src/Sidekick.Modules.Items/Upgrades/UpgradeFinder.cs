@@ -288,7 +288,7 @@ public sealed partial class UpgradeFinder
         var worn = advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot)?.Equipped;
         var wanted = GetWanted(advice, slot, options);
         var need = GetNeed(slot, options, advice);
-        var itemClass = GetItemClass(wanted) ?? need.ItemClass ?? worn?.ItemClass ?? GetUsualClass(slot);
+        var itemClass = GetItemClass(wanted, need, worn, slot);
         if (itemClass == null || !ItemClasses.TryGetValue(itemClass, out var type))
         {
             return Fail("The guide doesn't say what kind of item goes here.");
@@ -386,6 +386,14 @@ public sealed partial class UpgradeFinder
 
         return wanted.FirstOrDefault(x => (x.FromLevel ?? 1) <= advice.Character.Level) ?? wanted.FirstOrDefault();
     }
+
+    private string? GetItemClass(StageItem? wanted, GearNeed need, CopiedItem? worn, GearSlot slot) => GetItemClass(wanted) ?? need.ItemClass ?? worn?.ItemClass ?? GetUsualClass(slot);
+
+    /// <summary>
+    /// The stats that the items of a search can have.
+    /// </summary>
+    private IReadOnlyDictionary<long, string> GetPossibleStats(StageItem? wanted, GearSlot slot, UpgradeOptions options, BuildAdvice advice) =>
+        gameData.GetRareStats(GetItemClass(wanted, GetNeed(slot, options, advice), advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot)?.Equipped, slot));
 
     private string? GetItemClass(StageItem? wanted) => wanted == null ? null : wanted.ItemClass ?? gameData.FindUnique(wanted.UniqueName)?.ItemClass ?? gameData.FindBase(wanted.BaseType)?.ItemClass;
 
@@ -554,7 +562,7 @@ public sealed partial class UpgradeFinder
     {
         Type = StatType.Count,
         Value = new StatFilterValue { Min = 1 },
-        Filters = stat.TradeIds.Select(id => new StatFilters
+        Filters = stat.AllIds.Select(id => new StatFilters
         {
             Id = id,
             Value = new StatFilterValue { Min = stat.Minimum },
@@ -674,7 +682,7 @@ public sealed partial class UpgradeFinder
         // The search asked for the stat of the base already, and it can be written in another way here.
         HashSet<GearNeedKind> ignored = [.. options.Ignored, GearNeedKind.Base];
         var offers = results.Select(x => CreateOffer(x, itemClass, slot, rates, advice)).Where(x => x.Item == null || (need with { ItemClass = null }).GetMisfit(x.Item, ignored) == null).ToList();
-        var wanted = stats.ToDictionary(x => new WantedStat { Text = x.Text });
+        var wanted = stats.ToDictionary(x => new WantedStat { Text = x.ItemText });
 
         // What good damage is depends on the kind of weapon and the level, so the best one here says it.
         var damage = slot.IsWeapon() ? offers.Max(x => x.Item?.Numbers.DamagePerSecond) ?? 0 : 0;
@@ -742,8 +750,11 @@ public sealed partial class UpgradeFinder
     /// Searches all stats of the trade site.
     /// </summary>
     /// <param name="search">Words of the stat. A number in front is the least the player wants, like in "+2 melee skills".</param>
+    /// <param name="slot">The slot.</param>
+    /// <param name="options">What the player chose.</param>
+    /// <param name="advice">The advice for another stage of the guide, or null for the one of the character.</param>
     /// <returns>The texts of the stats, and that number or null.</returns>
-    public (IReadOnlyList<string> Stats, double? Minimum) SearchStats(string search)
+    public (IReadOnlyList<string> Stats, double? Minimum) SearchStats(string search, GearSlot slot, UpgradeOptions options, BuildAdvice? advice = null)
     {
         var number = SearchedNumberExpression().Match(search);
         var words = (number.Success ? search[number.Length..] : search).Split([' ', '+', '%', '#'], StringSplitOptions.RemoveEmptyEntries);
@@ -753,13 +764,15 @@ public sealed partial class UpgradeFinder
         }
 
         double? minimum = number.Success && double.TryParse(number.Groups[1].Value, CultureInfo.InvariantCulture, out var value) ? value : null;
+        var possible = (advice ?? session.Advice) is { } current ? GetPossibleStats(GetWanted(current, slot, options), slot, options, current) : new Dictionary<long, string>();
         var found = statParser.SearchInvariant(words)
-            .Where(x => x.Text.Contains('#') && !x.Text.Contains('\n') && TradeStatIds.GetExplicit([x]).Count > 0)
-            .Select(x => x.Text)
+            .Where(x => x.Text.Contains('#') && !x.Text.Contains('\n') && !x.MatchedFuzzily && TradeStatIds.GetExplicit([x]).Count > 0)
+            .Select(x => TradeStatIds.FindOnItem(statParser, x.Text, possible).Text)
             .Distinct(StringComparer.OrdinalIgnoreCase)
 
             // Only levels of skills have such small numbers, and nobody looks for less of something.
             .OrderBy(x => minimum <= MostLevels && !IsLevel(x))
+            .ThenBy(x => !possible.Values.Contains(x, StringComparer.OrdinalIgnoreCase))
             .ThenBy(x => x.Contains("reduced", StringComparison.OrdinalIgnoreCase))
             .Take(MostFound)
             .ToList();
@@ -825,6 +838,7 @@ public sealed partial class UpgradeFinder
                 ? []
                 : (slot == GearSlot.Boots ? UsualStats.Prepend("#% increased Movement Speed") : UsualStats).Select(x => new WantedStat { Text = x }).ToList();
         var missing = ResistanceSwap.Create(advice, slot)?.Missing;
+        var possible = GetPossibleStats(wanted, slot, options, advice);
         var result = new List<WantedTradeStat>();
         foreach (var stat in fromGuide)
         {
@@ -855,6 +869,12 @@ public sealed partial class UpgradeFinder
             Add(text, 1, false);
         }
 
+        // "Adds # to # Physical Damage" and "#% increased Physical Damage" are both just physical damage in short.
+        foreach (var same in result.GroupBy(x => x.Name).Where(x => x.Count() > 1).SelectMany(x => x).ToList())
+        {
+            result[result.IndexOf(same)] = same with { Name = $"{same.Name} ({(same.ItemText.Contains('%') ? "%" : "flat")})" };
+        }
+
         return result;
 
         // The character knows better than the guide which resistances are missing. Null for everything else.
@@ -869,12 +889,13 @@ public sealed partial class UpgradeFinder
 
         void Add(string text, double importance, bool isFromGuide)
         {
-            if (TradeStatIds.Find(statParser, text) is not { Count: > 0 } ids || result.Any(x => x.TradeIds.Intersect(ids).Any()))
+            var (itemText, ids, isPossible) = TradeStatIds.FindOnItem(statParser, text, possible);
+            if (ids.Count == 0 || (!isPossible && !isFromGuide && !options.Wishes.ContainsKey(text)) || result.Any(x => x.TradeIds.Intersect(ids).Any()))
             {
                 return;
             }
 
-            var usual = UsualStatValues.Get(text);
+            var usual = UsualStatValues.Get(itemText);
 
             // What the player adds is as important as what the guide starts with, or adding it would change nothing.
             var weight = isFromGuide ? importance / (1 + (result.Count * WeightStep)) : importance;
@@ -885,7 +906,11 @@ public sealed partial class UpgradeFinder
             }
 
             var minimum = options.Minimums.TryGetValue(text, out var least) ? least : usual <= FewLevels ? usual : Math.Max(1, Math.Floor(usual * UsualShare));
-            result.Add(new WantedTradeStat(text, StatName.Get(TradeStatIds.OpenNumbers(text)), ids, usual, weight, wish, minimum, isFromGuide));
+            result.Add(new WantedTradeStat(text, StatName.Get(TradeStatIds.OpenNumbers(itemText)), ids, usual, weight, wish, minimum, isFromGuide)
+            {
+                ItemText = itemText,
+                AllIds = TradeStatIds.AddOtherOrigins(statParser, itemText, ids),
+            });
         }
     }
 

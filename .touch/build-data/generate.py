@@ -354,6 +354,43 @@ def make_items(data, export):
     print(f"            {len(uniques)} uniques, {len(jewel_mods)} jewel stats, {len(runes)} runes")
 
 
+# ------------------------------------------------------------------ stats
+
+def make_rolls(data):
+    """Which stats rare items of a class can have. The trade site has several stats with the same or almost the same text, and only one of them is on a class."""
+    tag_sets = {}
+    for path in sorted((data / "Bases").glob("*.lua")):
+        for block in re.findall(r'\nitemBases\["[^"]+"\] = \{(.*?)\n\}', read(path), re.S):
+            item_class = ITEM_CLASSES.get(text_of(block, "type"))
+            tags = re.search(r"\n\ttags = \{(.*?)\}", block)
+            if item_class and tags:
+                tag_sets.setdefault(item_class, set()).add(frozenset(re.findall(r"(\w+) = true", tags.group(1))))
+
+    # Some stats only come from an essence.
+    essences = {}
+    other_names = {"Warstaff": "Quarterstaff", "TowerShield": "Tower Shield", "CrestShield": "Crest Shield", "TrapTool": "Trap"}
+    for mods in re.findall(r"mods = \{(.*?)\}", read(data / "Essence.lua")):
+        for kind, mod in re.findall(r'\["([^"]+)"\] = "([^"]+)"', mods):
+            essences.setdefault(mod, set()).add(ITEM_CLASSES.get(other_names.get(kind, kind)))
+
+    texts, classes = {}, {}
+    for mod, body in re.findall(r'\n\t\["([^"]+)"\] = (\{ type = "(?:Prefix|Suffix)".*?\}, \} \}),\n', read(data / "ModItem.lua")):
+        keys = re.findall(r'"(\w+)"', re.search(r"weightKey = \{(.*?)\}", body).group(1))
+        values = [int(value) for value in re.findall(r"\d+", re.search(r"weightVal = \{(.*?)\}", body).group(1))]
+        stats = {number: clean(re.findall(r'"([^"]*)"', lines)) for number, lines in re.findall(r"\[(\d+)\] = \{(.*?)\}", body[body.index("tradeHashes"):])}
+        for item_class, sets in tag_sets.items():
+            # The first tag that an item has decides.
+            if item_class in essences.get(mod, ()) or any(next((value for key, value in zip(keys, values) if key in tags), 0) > 0 for tags in sets):
+                for number, lines in stats.items():
+                    texts.setdefault(number, re.sub(r"\([\d.]+-[\d.]+\)|\d+(?:\.\d+)?", "#", "\n".join(lines)))
+                    classes.setdefault(item_class, set()).add(int(number))
+
+    if len(texts) < 100 or len(classes) < 20:
+        sys.exit("The stats of items have another form than expected, nothing was written.")
+    texts = dict(sorted(texts.items(), key=lambda row: int(row[0])))
+    write_lines("rolls.json", {"texts": texts}, "classes", [{"c": name, "s": sorted(numbers)} for name, numbers in sorted(classes.items())])
+
+
 # ------------------------------------------------------------------ areas
 def make_areas(data):
     rows = []
@@ -418,6 +455,7 @@ def main():
     make_gems(source / "Data", options.export)
     make_passives(source / "TreeData" / version, version)
     make_items(source / "Data", options.export)
+    make_rolls(source / "Data")
     make_areas(source / "Data")
     if options.export:
         make_languages(options.export)

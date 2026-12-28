@@ -11,4 +11,15 @@ namespace Sidekick.Modules.Items.Upgrades;
 /// <param name="Wish">How much the player wants it.</param>
 /// <param name="Minimum">The least an item must have when it is a must.</param>
 /// <param name="IsFromGuide">Whether the guide wants it, and not only the player.</param>
-public sealed record WantedTradeStat(string Text, string Name, IReadOnlyList<string> TradeIds, double Usual, double Weight, UpgradeWish Wish, double Minimum, bool IsFromGuide);
+public sealed record WantedTradeStat(string Text, string Name, IReadOnlyList<string> TradeIds, double Usual, double Weight, UpgradeWish Wish, double Minimum, bool IsFromGuide)
+{
+    /// <summary>
+    /// Gets the stat as it is on this kind of item, which can differ from what the guide writes.
+    /// </summary>
+    public string ItemText { get; init; } = Text;
+
+    /// <summary>
+    /// Gets the ids together with those for the same stat when it was fractured or desecrated.
+    /// </summary>
+    public IReadOnlyList<string> AllIds { get; init; } = TradeIds;
+}

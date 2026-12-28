@@ -577,7 +577,7 @@
     private void Look(string? search)
     {
         Search = search;
-        (Found, FoundMinimum) = Finder.SearchStats(search ?? string.Empty);
+        (Found, FoundMinimum) = Finder.SearchStats(search ?? string.Empty, Slot, Options, Current);
     }
 
     /// <summary>
@@ -587,7 +587,7 @@
     {
         // It can be in the list already, maybe written in another way.
         var trimmed = text.Replace("+", string.Empty);
-        var key = Stats.FirstOrDefault(x => string.Equals(x.Text.Replace("+", string.Empty), trimmed, StringComparison.OrdinalIgnoreCase))?.Text ?? text;
+        var key = Stats.FirstOrDefault(x => string.Equals(x.Text.Replace("+", string.Empty), trimmed, StringComparison.OrdinalIgnoreCase) || string.Equals(x.ItemText.Replace("+", string.Empty), trimmed, StringComparison.OrdinalIgnoreCase))?.Text ?? text;
         Change(() =>
         {
             Options.Wishes[key] = FoundMinimum == null ? UpgradeWish.Nice : UpgradeWish.Must;

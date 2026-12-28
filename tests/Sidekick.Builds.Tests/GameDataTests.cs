@@ -142,4 +142,19 @@ public class GameDataTests
 
         Assert.Equal([59779, 97, 52442, 34061, 56910, 14254, 13081, 44605], order);
     }
+
+    [Theory]
+    [InlineData("Daggers", 2375316951, 587431675)]
+    [InlineData("Daggers", 210067635, 681332047)]
+    [InlineData("Daggers", 2694482655, 3556824919)]
+    [InlineData("Amulets", 587431675, 2375316951)]
+    [InlineData("Gloves", 681332047, 210067635)]
+    [InlineData("Quivers", 2194114101, 587431675)]
+    public void EachClassHasOnlyItsOwnOfTheStatsThatReadTheSame(string itemClass, long own, long other)
+    {
+        var stats = Data.GetRareStats(itemClass);
+
+        Assert.True(stats.ContainsKey(own));
+        Assert.False(stats.ContainsKey(other));
+    }
 }

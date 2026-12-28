@@ -19,6 +19,7 @@ It only reads the two checkouts, nothing in them is run. Without `--export` the 
 | `gems.json` | Skill, support and spirit gems: levels, attributes, spirit, weapons, how to get them | Path of Building, a few gems from the export |
 | `passives.json` | The passive tree with positions and connections, classes and ascendancies | Path of Building (`src/TreeData`) |
 | `items.json` | Base types, uniques, jewel stats, runes | Path of Building, runes from the export |
+| `rolls.json` | Which stats rare items of a class can have, by their number on the trade site | Path of Building |
 | `areas.json` | Areas with act and level | Path of Building |
 | `languages.json` | Classes, ascendancies and item classes in other languages | The export |
 | `campaign.json` | Permanent rewards, trials and acts | **By hand**, see below |

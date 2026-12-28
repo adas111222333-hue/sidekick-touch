@@ -27,6 +27,7 @@ internal static class UsualStatValues
         (Create("rarity of items"), 16),
         (Create("to critical hit chance"), 3),
         (Create("critical hit chance"), 28),
+        (Create("to critical damage bonus"), 20),
         (Create("critical"), 28),
         (Create("accuracy rating$"), 250),
         (Create("to (strength|dexterity|intelligence)"), 28),
