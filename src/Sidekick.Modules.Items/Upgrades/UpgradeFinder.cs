@@ -781,6 +781,30 @@ public sealed partial class UpgradeFinder
     }
 
     /// <summary>
+    /// Looks whether an item is still on sale, and for how much. An item can't be asked for by its id alone, so this looks through what the seller has like it.
+    /// </summary>
+    /// <param name="offer">The item.</param>
+    /// <param name="cancellationToken">Cancels it.</param>
+    /// <returns>The offer with the price of now, or null when it can't be bought any more.</returns>
+    public async Task<UpgradeOffer?> LookAgainAsync(UpgradeOffer offer, CancellationToken cancellationToken = default)
+    {
+        if (SellerQuery.Create(offer.Result, offer.Item?.IsUnique == true, new UpgradeOptions().Status) is not { } query) return null;
+
+        var search = await tradeService.Search(query, GameType.Poe2, cancellationToken: cancellationToken);
+        if (search.Id == null || search.Result?.Contains(offer.Result.Id) != true) return null;
+
+        var listing = (await tradeService.GetResults(GameType.Poe2, search.Id, [offer.Result.Id], cancellationToken)).FirstOrDefault()?.Listing;
+        if (listing?.Price is not { Currency: { } currency } price) return offer;
+
+        var rates = await GetRatesAsync();
+        return offer with
+        {
+            Result = new TradeResult { Id = offer.Result.Id, Item = offer.Result.Item, Listing = listing },
+            Price = rates.TryGetValue(currency, out var rate) ? (double)(price.Amount * rate) : offer.Price,
+        };
+    }
+
+    /// <summary>
     /// Gets a link to one item on the trade site, to buy it there.
     /// </summary>
     /// <param name="offer">The item.</param>

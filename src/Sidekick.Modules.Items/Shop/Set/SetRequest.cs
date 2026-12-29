@@ -18,4 +18,14 @@ public sealed record SetRequest(BuildGuide Guide, string? StageId, int Level, do
     /// Gets the skill whose damage counts, or null for the strongest one of the guide.
     /// </summary>
     public string? MainSkill { get; init; }
+
+    /// <summary>
+    /// Gets the money as the player typed it in. What it is worth in Exalted Orbs changes every day, and that alone is no reason to start again.
+    /// </summary>
+    public decimal? Money { get; init; }
+
+    /// <summary>
+    /// Gets the currency of the money.
+    /// </summary>
+    public string? Currency { get; init; }
 }

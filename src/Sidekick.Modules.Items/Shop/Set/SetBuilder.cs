@@ -20,8 +20,10 @@ namespace Sidekick.Modules.Items.Shop.Set;
 /// <param name="items">Rates what the player has already.</param>
 /// <param name="engine">Works out the numbers of the character.</param>
 /// <param name="runner">Goes through the slots within the limits of the trade site.</param>
+/// <param name="store">Keeps the set after a restart.</param>
+/// <param name="place">Knows what the player bought.</param>
 /// <param name="logger">The logger.</param>
-public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable, IBuildAdvisor advisor, IItemAdvisor items, IDamageEngine engine, ShopRunner runner, ILogger<SetBuilder> logger)
+public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable, IBuildAdvisor advisor, IItemAdvisor items, IDamageEngine engine, ShopRunner runner, SetStore store, ShopPlace place, ILogger<SetBuilder> logger)
 {
     /// <summary>
     /// The most of the money that goes into the main weapon, and into any other slot. One great item can't make up for ten bad ones.
@@ -71,6 +73,21 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// </summary>
     private const int MostExtraSlots = 4;
 
+    /// <summary>
+    /// How often a set is looked at again after sold items were replaced. Each time, only the new ones that weren't seen lately are left.
+    /// </summary>
+    private const int MostChecks = 5;
+
+    /// <summary>
+    /// How many requests it takes to look at one item again.
+    /// </summary>
+    private const int CheckRequests = 2;
+
+    /// <summary>
+    /// After this time, an item is looked at again before it is in a finished set. That happens when a search goes on after a break.
+    /// </summary>
+    private static readonly TimeSpan OldAge = TimeSpan.FromHours(1);
+
     private static readonly string[] Resistances = ["+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance"];
 
     private static readonly GearSlot[] AllSlots =
@@ -94,6 +111,11 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     private readonly Dictionary<string, IReadOnlyList<SetItem>> found = [];
 
     private readonly HashSet<string> searchedAgain = [];
+
+    /// <summary>
+    /// What has to be looked for again. The old items stay until there are new ones.
+    /// </summary>
+    private readonly HashSet<string> outdated = [];
 
     private readonly Dictionary<GearSlot, string> pins = [];
 
@@ -143,6 +165,21 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     }
 
     /// <summary>
+    /// Gets the last set that is kept in a file, or null.
+    /// </summary>
+    public SetFile? Saved => store.Current;
+
+    /// <summary>
+    /// Gets what came out when the items were looked at again, or null when nobody asked for that yet.
+    /// </summary>
+    public SetCheck? LastCheck { get; private set; }
+
+    /// <summary>
+    /// Gets when all items of the set were on sale for sure, or null when there is nothing left to buy.
+    /// </summary>
+    public DateTimeOffset? SeenAt => Set == null ? null : GetToBuy(Set).Select(x => (DateTimeOffset?)x.Item.SeenAt).Min();
+
+    /// <summary>
     /// Raised when anything changed.
     /// </summary>
     public event Action? Changed;
@@ -174,25 +211,138 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// <summary>
     /// Searches the slots that are left and puts the set together. When the resistances aren't high enough with that, it looks for more of them.
     /// </summary>
-    public async Task RunAsync()
+    public Task RunAsync() => WorkAsync(async start =>
+    {
+        await runner.RunAsync(Left, x => x.GetName(), (slot, token) => Task.Run(() => FindAsync(slot, token), token));
+        if (subject != start || !IsStarted) return;
+
+        await PlanAsync(CancellationToken.None);
+
+        // Stopped by the player, so this is what there is.
+        if (subject != start || Left.Count > 0) return;
+
+        await FindMoreResistancesAsync(start);
+        if (Set != null && GetToBuy(Set).Any(x => DateTimeOffset.Now - x.Item.SeenAt > OldAge)) await CheckAsync(start, DateTimeOffset.Now - OldAge);
+    });
+
+    /// <summary>
+    /// Looks whether the items of the set are still on sale, and for how much. Sold ones are replaced with new ones.
+    /// </summary>
+    public Task RefreshAsync() => WorkAsync(start => CheckAsync(start, DateTimeOffset.Now));
+
+    /// <summary>
+    /// Searches all slots again. What was found stays until there is something new, so nothing is lost when the player stops it.
+    /// </summary>
+    public Task SearchAgainAsync()
+    {
+        if (IsBusy) return Task.CompletedTask;
+
+        lock (gate)
+        {
+            outdated.UnionWith(found.Keys);
+            searchedAgain.Clear();
+        }
+
+        return RunAsync();
+    }
+
+    private async Task FindMoreResistancesAsync(string? start)
+    {
+        if (GetExtraSlots() is not { Count: > 0 } extra) return;
+
+        await runner.RunAsync(extra, x => $"{x.GetName()} with more resistance", (slot, token) => Task.Run(() => FindResistancesAsync(slot, token), token));
+        if (subject == start) await PlanAsync(CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Goes on until everything in the set was on sale after a time.
+    /// </summary>
+    private async Task CheckAsync(string? start, DateTimeOffset since)
+    {
+        LastCheck = null;
+        var (sold, changed) = (0, 0);
+        var searched = new HashSet<string>();
+        for (var i = 0; i < MostChecks; i++)
+        {
+            if (subject != start || Set is not { } set) return;
+
+            var old = GetToBuy(set).Where(x => x.Item.SeenAt < since).ToList();
+            if (old.Count == 0) break;
+
+            var (soldBefore, changedBefore) = (sold, changed);
+            await runner.RunAsync(old, x => $"{x.Slot.GetName()} of your set, if it is still there", LookAgainAsync, requests: CheckRequests);
+            var isStopped = runner.Done < runner.Total;
+            if (subject != start) return;
+
+            if (sold > soldBefore && !isStopped)
+            {
+                await runner.RunAsync(Left, x => $"another {x.GetName()}", (slot, token) => Task.Run(() => FindAsync(slot, token), token));
+                isStopped = runner.Done < runner.Total;
+            }
+
+            if (sold > soldBefore || changed > changedBefore) await PlanAsync(CancellationToken.None);
+            if (sold > soldBefore && !isStopped && subject == start) await FindMoreResistancesAsync(start);
+            if (isStopped) return;
+        }
+
+        LastCheck = new SetCheck(sold, changed);
+        Save();
+
+        async Task LookAgainAsync((GearSlot Slot, SetItem Item) entry, CancellationToken token)
+        {
+            var (slot, item) = entry;
+            var offer = await finder.LookAgainAsync(item.Offer!, token);
+            if (subject != start) return;
+
+            if (offer == null)
+            {
+                sold++;
+                Remove(item.Id);
+
+                // Once is enough, there won't be more of them a minute later.
+                lock (gate)
+                {
+                    if (searched.Add(GetKey(slot))) outdated.Add(GetKey(slot));
+                }
+
+                return;
+            }
+
+            if (Math.Abs((offer.Price ?? item.Price) - item.Price) > 0.005 * item.Price) changed++;
+            Replace(item with { Offer = offer, Price = offer.Price ?? item.Price, SeenAt = DateTimeOffset.Now });
+        }
+    }
+
+    /// <summary>
+    /// What the player still has to buy.
+    /// </summary>
+    private IEnumerable<(GearSlot Slot, SetItem Item)> GetToBuy(GearSet set) => set.Items.Where(x => x.Value is { Offer: not null } item && !place.Bought.Contains(item.Id)).Select(x => (x.Key, x.Value!));
+
+    private void Replace(SetItem item)
+    {
+        lock (gate)
+        {
+            foreach (var key in found.Keys.ToList()) found[key] = found[key].Select(x => x.Id == item.Id ? item : x).ToList();
+            if (Set is { } set) Set = set with { Items = set.Items.ToDictionary(x => x.Key, x => x.Value?.Id == item.Id ? item : x.Value) };
+        }
+
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Does something that takes minutes, and only one such thing at a time.
+    /// </summary>
+    private async Task WorkAsync(Func<string?, Task> work)
     {
         if (IsBusy) return;
 
         IsBusy = true;
-        var start = subject;
+        LastCheck = null;
         runner.Changed += Raise;
         try
         {
-            await runner.RunAsync(Left, x => x.GetName(), (slot, token) => Task.Run(() => FindAsync(slot, token), token));
-            if (subject != start || !IsStarted) return;
-
-            await PlanAsync(CancellationToken.None);
-
-            // Stopped by the player, so this is what there is.
-            if (subject != start || Left.Count > 0 || GetExtraSlots() is not { Count: > 0 } extra) return;
-
-            await runner.RunAsync(extra, x => $"{x.GetName()} with more resistance", (slot, token) => Task.Run(() => FindResistancesAsync(slot, token), token));
-            if (subject == start) await PlanAsync(CancellationToken.None);
+            await work(subject);
         }
         catch (Exception e)
         {
@@ -222,7 +372,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         {
             lock (gate)
             {
-                return Slots.Where(x => !found.ContainsKey(GetKey(x))).DistinctBy(GetKey).ToList();
+                return Slots.Where(x => !found.ContainsKey(GetKey(x)) || outdated.Contains(GetKey(x))).DistinctBy(GetKey).ToList();
             }
         }
     }
@@ -247,23 +397,33 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// <param name="request">What it is for.</param>
     public void Prepare(SetRequest request)
     {
-        var next = string.Create(CultureInfo.InvariantCulture, $"{request.Guide.Id}|{request.StageId}|{request.Level}|{request.Budget:0}");
+        var next = string.Create(CultureInfo.InvariantCulture, $"{request.Guide.Id}|{request.StageId}|{request.Level}|{(request.Money is { } money ? $"{money:0.##} {request.Currency}" : $"{request.Budget:0}")}");
         var isOther = false;
         lock (gate)
         {
-            if (Request != null && next == subject && request.Goal == Request.Goal && request.Own.Count == Request.Own.Count && request.MainSkill == Request.MainSkill) return;
+            if (Request != null && next == subject && request.Goal == Request.Goal && request.Own.Count == Request.Own.Count && request.MainSkill == Request.MainSkill && (request.Budget <= 0 || Math.Abs(request.Budget - Request.Budget) < 0.01)) return;
 
             isOther = next != subject;
             subject = next;
+
+            // Without the rates of the currencies, the money is still worth what it was before.
+            if (request.Budget <= 0 && !isOther && Request != null) request = request with { Budget = Request.Budget };
             if (isOther)
             {
                 found.Clear();
                 searchedAgain.Clear();
+                outdated.Clear();
                 pins.Clear();
                 gone.Clear();
                 tooExpensive.Clear();
                 Set = null;
                 IsFailed = false;
+                LastCheck = null;
+                if (store.Current is { } saved && saved.Subject == next)
+                {
+                    Restore(saved);
+                    if (request.Budget <= 0) request = request with { Budget = saved.Budget };
+                }
             }
         }
 
@@ -383,6 +543,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
             IsFailed = set == null;
             if (set != null) Set = set;
+            Save();
         }
         finally
         {
@@ -404,6 +565,8 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             if (id == null) pins.Remove(slot);
             else pins[slot] = id;
         }
+
+        Save();
     }
 
     /// <summary>
@@ -429,6 +592,8 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             gone.Add(id);
             foreach (var slot in pins.Where(x => x.Value == id).Select(x => x.Key).ToList()) pins.Remove(slot);
         }
+
+        Save();
     }
 
     private void Keep(string? start, string key, IEnumerable<UpgradeOffer> offers)
@@ -442,10 +607,65 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             // The player can have changed the money while this was on its way.
             if (subject != start) return;
 
-            found[key] = (found.GetValueOrDefault(key) ?? []).Concat(good).DistinctBy(x => x.Id).ToList();
+            // New ones first, they have the price of now.
+            var before = found.GetValueOrDefault(key) ?? [];
+            if (outdated.Remove(key) && good.Count > 0) before = before.Where(x => pins.ContainsValue(x.Id) || place.Bought.Contains(x.Id) || Set?.Items.Values.Any(y => y?.Id == x.Id) == true).ToList();
+            found[key] = good.Concat(before).DistinctBy(x => x.Id).ToList();
         }
 
+        Save();
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Writes everything into the file. That happens after each slot, so a crash costs one search and not all of them.
+    /// </summary>
+    private void Save()
+    {
+        SetFile file;
+        lock (gate)
+        {
+            if (Request is not { } request || subject == null || found.Count == 0) return;
+
+            var inSet = Set == null ? [] : Set.Items.Values.Concat(Set.Options.Values.SelectMany(x => x).Select(x => x.Item)).OfType<SetItem>();
+            file = new SetFile
+            {
+                Subject = subject,
+                GuideId = request.Guide.Id,
+                StageId = request.StageId,
+                Level = request.Level,
+                Budget = request.Budget,
+                Money = request.Money,
+                Currency = request.Currency,
+                Goal = request.Goal,
+                MainSkill = request.MainSkill,
+                IsUsingOwnGear = place.IsUsingOwnGear,
+                Items = found.Values.SelectMany(x => x).Concat(inSet).DistinctBy(x => x.Id).Select(SetFileItem.From).ToList(),
+                Found = found.ToDictionary(x => x.Key, x => (IReadOnlyList<string>)x.Value.Select(y => y.Id).ToList()),
+                Outdated = [.. outdated],
+                SearchedAgain = [.. searchedAgain],
+                Pins = new Dictionary<GearSlot, string>(pins),
+                Gone = [.. gone],
+                Bought = [.. place.Bought],
+                TooExpensive = new Dictionary<GearSlot, string>(tooExpensive),
+                Pick = Set == null ? null : SetFilePick.From(Set),
+            };
+        }
+
+        store.Save(file);
+    }
+
+    private void Restore(SetFile file)
+    {
+        var all = file.Items.ToDictionary(x => x.Id, x => x.ToItem());
+        foreach (var (key, ids) in file.Found) found[key] = ids.Where(all.ContainsKey).Select(x => all[x]).ToList();
+        foreach (var (slot, id) in file.Pins) pins[slot] = id;
+        foreach (var (slot, name) in file.TooExpensive) tooExpensive[slot] = name;
+        outdated.UnionWith(file.Outdated);
+        searchedAgain.UnionWith(file.SearchedAgain);
+        gone.UnionWith(file.Gone);
+        place.Bought.UnionWith(file.Bought);
+        Set = file.Pick?.ToSet(all);
     }
 
     private async Task<GearSet?> CreateAsync(BuildAdvice advice, SetRequest request, CancellationToken cancellationToken)

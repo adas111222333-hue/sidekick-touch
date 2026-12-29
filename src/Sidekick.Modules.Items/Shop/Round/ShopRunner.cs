@@ -53,8 +53,9 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
     /// <param name="getName">Gets what an entry is called.</param>
     /// <param name="action">What to do with it.</param>
     /// <param name="isFree">Whether an entry doesn't need the trade site.</param>
+    /// <param name="requests">About how many requests one entry needs.</param>
     /// <typeparam name="T">The type of the entries.</typeparam>
-    public async Task RunAsync<T>(IReadOnlyList<T> entries, Func<T, string> getName, Func<T, CancellationToken, Task> action, Func<T, bool>? isFree = null)
+    public async Task RunAsync<T>(IReadOnlyList<T> entries, Func<T, string> getName, Func<T, CancellationToken, Task> action, Func<T, bool>? isFree = null, int requests = UsualRequests)
     {
         if (IsRunning || entries.Count == 0) return;
 
@@ -71,7 +72,7 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
                 Changed?.Invoke();
                 if (isFree?.Invoke(entry) != true)
                 {
-                    await pace.WaitAsync(UsualRequests, ShowWaiting, own.Token);
+                    await pace.WaitAsync(requests, ShowWaiting, own.Token);
                     IsWaiting = false;
                     Changed?.Invoke();
                 }

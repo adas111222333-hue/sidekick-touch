@@ -53,6 +53,11 @@ public sealed class ShopPlace
     public HashSet<string> Bought { get; } = [];
 
     /// <summary>
+    /// Whether the settings of the last full set were taken over after the start of the app.
+    /// </summary>
+    public bool IsSetRestored { get; set; }
+
+    /// <summary>
     /// What was searched for on the price page.
     /// </summary>
     public string Search { get; set; } = "";
