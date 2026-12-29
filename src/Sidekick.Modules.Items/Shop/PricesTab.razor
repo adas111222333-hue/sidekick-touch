@@ -19,6 +19,10 @@
         }
         <button type="button" class="h-11 px-3 rounded-lg text-sm bg-stone-950/60 text-violet-200" @onclick="() => ShowsAllKinds = !ShowsAllKinds">@(ShowsAllKinds ? "Fewer" : "More...")</button>
     </div>
+    @if (Place.Category == MarketCategory.All[0] && Rates.IsKnown)
+    {
+        <Converter Entries="Entries" Class="mb-3"/>
+    }
     <div class="segments mb-3 w-fit">
         @foreach (var (order, label) in Orders)
         {
@@ -60,7 +64,7 @@ else
                 }
                 @if (entry.TradeId is { } currency && Rates.Get(currency) != null)
                 {
-                    <button type="button" class="h-11 px-4 rounded-lg bg-stone-950/60 text-sm inline-flex items-center gap-2" @onclick="() => Convert(currency)"><Icon Svg="Lucide.ArrowLeftRight"/> Convert</button>
+                    <button type="button" class="h-11 px-4 rounded-lg bg-stone-950/60 text-sm inline-flex items-center gap-2" @onclick="() => ConvertAsync(currency)"><Icon Svg="Lucide.ArrowLeftRight"/> Convert</button>
                 }
             </MarketRow>
         }
@@ -181,12 +185,16 @@ else
         _ => Entries.OrderByDescending(x => x.Price ?? -1).ToList(),
     };
 
-    private void Convert(string currency)
+    /// <summary>
+    /// The converter is above the list of currencies, so a search ends with it.
+    /// </summary>
+    private Task ConvertAsync(string currency)
     {
         Place.From = currency;
         Place.To = currency == ShopRates.Exalted ? ShopRates.Divine : ShopRates.Exalted;
         Place.Amount = 1;
-        Navigation.NavigateTo("/money/prices");
+        Place.Search = "";
+        return ShowAsync(MarketCategory.All[0]);
     }
 
     private static OfferSearch CreateSearch(MarketEntry entry) => new()

@@ -1,0 +1,53 @@
+@inherits ShopComponent
+@using System.Globalization
+
+@* What an amount of one currency is in another. *@
+<div class="rounded-xl bg-stone-950/60 p-2 flex flex-wrap items-center gap-2 @Class">
+    <input type="number" inputmode="decimal" min="0" step="any" aria-label="Amount" class="w-24 h-11 px-2 rounded-lg bg-stone-900 border border-stone-700 text-white text-center" value="@Place.Amount.ToString("0.###", CultureInfo.InvariantCulture)" @oninput="x => Place.Amount = Read(x.Value) ?? 0"/>
+    @foreach (var id in Pick(Place.From))
+    {
+        <button type="button" @key="@($"from {id}")" class="min-w-11 h-11 px-2 rounded-lg flex items-center justify-center @(id == Place.From ? "bg-violet-700" : "bg-stone-800")" aria-label="@GetName(id)" @onclick="() => From(id)"><CurrencyIcon Id="@id"/></button>
+    }
+    <button type="button" class="size-11 rounded-lg bg-stone-800 flex items-center justify-center" aria-label="Swap" @onclick="() => (Place.From, Place.To) = (Place.To, Place.From)"><Icon Svg="Lucide.ArrowLeftRight"/></button>
+    @foreach (var id in Pick(Place.To))
+    {
+        <button type="button" @key="@($"to {id}")" class="min-w-11 h-11 px-2 rounded-lg flex items-center justify-center @(id == Place.To ? "bg-violet-700" : "bg-stone-800")" aria-label="@GetName(id)" @onclick="() => To(id)"><CurrencyIcon Id="@id"/></button>
+    }
+    <span class="grow text-right text-xl text-white">= <Money Amount="Rates.Convert(Place.Amount, Place.From, Place.To)" Currency="@Place.To"/></span>
+</div>
+
+@code {
+
+    private static readonly string[] Main = [ShopRates.Exalted, ShopRates.Chaos, ShopRates.Divine];
+
+    /// <summary>
+    /// The currencies, for their names.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<MarketEntry> Entries { get; set; } = [];
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>
+    /// The three currencies people pay with, and the chosen one when it is another.
+    /// </summary>
+    private static IEnumerable<string> Pick(string chosen) => Main.Contains(chosen) ? Main : Main.Append(chosen);
+
+    private string GetName(string id) => Entries.FirstOrDefault(x => x.TradeId == id)?.Name ?? ShopRates.GetShortName(id);
+
+    private static decimal? Read(object? value) => decimal.TryParse(value?.ToString()?.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) && amount >= 0 ? amount : null;
+
+    private void From(string id)
+    {
+        if (id == Place.To) Place.To = Place.From;
+        Place.From = id;
+    }
+
+    private void To(string id)
+    {
+        if (id == Place.From) Place.From = Place.To;
+        Place.To = id;
+    }
+
+}

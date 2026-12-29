@@ -19,7 +19,15 @@
 }
 
 <div class="flex flex-wrap items-center gap-2 mb-3">
-    <CharacterNumbersCard/>
+    @if (advice.Resistances.IsKnown)
+    {
+        <div class="rounded-xl bg-stone-950/60 px-4 py-1.5 flex gap-4 text-center">
+            @foreach (var (name, value) in advice.Resistances.WithSet1.GetAll())
+            {
+                <span @key="name" class="leading-tight"><span class="block text-lg @(value >= advice.Resistances.Limit ? "text-emerald-400" : name == "Chaos" && value >= 0 ? "text-stone-200" : "text-orange-300")">@value%</span><span class="block text-xs text-stone-400">@name</span></span>
+            }
+        </div>
+    }
     <div class="grow"></div>
     <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</button>
     @if (Picker != null)
@@ -27,6 +35,7 @@
         <button type="button" class="shrink-0 h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 @(advice.Gear.NoGearKnown ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => Picker.Start(Collector)"><Icon Svg="Lucide.ScanLine"/> Read my gear</button>
     }
 </div>
+<CharacterNumbersCard/>
 
 <div class="flex flex-wrap items-start gap-3">
     <div class="grow basis-[22rem] min-w-0 max-w-xl min-[860px]:sticky min-[860px]:top-16">

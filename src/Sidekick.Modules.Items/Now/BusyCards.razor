@@ -1,0 +1,64 @@
+@inherits ShopComponent
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Items.Shop
+@using Sidekick.Modules.Items.Shop.Round
+@using Sidekick.Modules.Items.Shop.Set
+
+@* What the app is working on in the background, and what came out of it. Only there when there is something to say. *@
+@if (Cards.Count > 0)
+{
+    <div class="grid grid-cols-1 min-[760px]:grid-cols-2 gap-2 @Class">
+        @foreach (var card in Cards)
+        {
+            <button type="button" @key="card.Page" class="min-h-14 flex items-center gap-3 rounded-xl border px-3 py-2 text-left @(card.Runner != null ? "border-violet-700 bg-violet-950" : "border-emerald-700 bg-emerald-950/60")" @onclick="() => Navigation.NavigateTo(card.Page)">
+                <Icon Svg="card.Icon" Class="@(card.Runner != null ? "text-violet-300" : "text-emerald-300")"/>
+                <span class="grow min-w-0 leading-snug">
+                    <span class="block truncate text-white">@card.Title</span>
+                    <span class="block truncate text-sm text-stone-300">@card.Text</span>
+                    @if (card.Runner is { Total: > 0 } runner)
+                    {
+                        <span class="mt-1 block h-1.5 rounded-full bg-stone-950/70 overflow-hidden"><span class="block h-full rounded-full bg-violet-400" style="width: @(100 * runner.Done / runner.Total)%"></span></span>
+                    }
+                </span>
+                <Icon Svg="Lucide.ChevronRight" Class="shrink-0 text-stone-500"/>
+            </button>
+        }
+    </div>
+}
+
+@inject SetBuilder Set
+@inject UpgradeRound Round
+
+@code {
+
+    private sealed record Card(string Title, string Text, string Page, SvgIcon Icon, ShopRunner? Runner = null);
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private IReadOnlyList<Card> Cards => GetCards().ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Set.Changed += Refresh;
+        Round.Changed += Refresh;
+        await base.OnInitializedAsync();
+    }
+
+    private IEnumerable<Card> GetCards()
+    {
+        if (Set.IsBusy) yield return new Card("Putting your full set together", GetText(Set.Runner), "/gear/set", Lucide.Layers, Set.Runner);
+        if (Round.Runner.IsRunning) yield return new Card("Looking for your best upgrade", GetText(Round.Runner), "/gear", Lucide.CircleArrowUp, Round.Runner);
+        else if (Round.Results.FirstOrDefault() is { Best: { } best } first) yield return new Card($"Best upgrade: {first.Slot.GetName()}", $"{best.Item?.Name ?? best.Result.Item.Name}{(best.Effect != null ? $", {best.Effect.Summary}" : "")}", $"/gear/wear/{first.Slot}", Lucide.CircleArrowUp);
+    }
+
+    private static string GetText(ShopRunner runner) => runner.IsWaiting ? "Waiting for the trade site, it goes on by itself" : runner.Current is { } current ? $"{current}, {runner.Done} of {runner.Total}" : "Trying what fits best";
+
+    public override void Dispose()
+    {
+        Set.Changed -= Refresh;
+        Round.Changed -= Refresh;
+        base.Dispose();
+    }
+
+}
