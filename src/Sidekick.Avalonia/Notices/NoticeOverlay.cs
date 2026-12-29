@@ -101,7 +101,7 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
     {
         await LoadSettingsAsync();
         window = new NoticeWindow(platform);
-        window.Tapped += () =>
+        window.CardTapped += () =>
         {
             var page = shown?.Page;
             Dismiss();

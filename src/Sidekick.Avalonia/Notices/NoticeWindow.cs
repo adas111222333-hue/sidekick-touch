@@ -30,7 +30,7 @@ public class NoticeWindow : FloatingWindow
     /// <summary>
     /// Raised when a finger tapped it.
     /// </summary>
-    public event Action? Tapped;
+    public event Action? CardTapped;
 
     /// <summary>
     /// Gets the size it needs, in device independent units.
@@ -42,5 +42,5 @@ public class NoticeWindow : FloatingWindow
     }
 
     /// <inheritdoc/>
-    protected override void OnFingerUp(int id, Point position) => Tapped?.Invoke();
+    protected override void OnFingerUp(int id, Point position) => CardTapped?.Invoke();
 }
