@@ -1,0 +1,56 @@
+@using System.Globalization
+
+@* An amount of money with its currency. *@
+<div class="flex items-center gap-1.5 rounded-xl bg-stone-950/70 p-1 pl-3">
+    <span class="text-sm text-stone-300 whitespace-nowrap">@Label</span>
+    <input type="number" inputmode="decimal" min="0" step="any" aria-label="@Label" placeholder="@Placeholder" class="w-20 h-11 px-2 rounded-lg bg-stone-900 border border-stone-700 text-white text-center" value="@Text" @onchange="x => Set(x.Value?.ToString(), Currency)"/>
+    @foreach (var (id, label) in Currencies)
+    {
+        <button type="button" class="h-11 px-3 rounded-lg text-sm @(id == Currency ? "bg-violet-700 text-white" : "bg-stone-800 text-stone-300")" aria-pressed="@(id == Currency ? "true" : "false")" @onclick="() => Set(Text, id)">@label</button>
+    }
+</div>
+
+@code {
+
+    private static readonly (string Id, string Label)[] Currencies = [(ShopRates.Exalted, "ex"), (ShopRates.Chaos, "chaos"), (ShopRates.Divine, "div")];
+
+    /// <summary>
+    /// What it is for, in front of it.
+    /// </summary>
+    [Parameter]
+    public required string Label { get; set; }
+
+    /// <summary>
+    /// What stands there without an amount.
+    /// </summary>
+    [Parameter]
+    public string Placeholder { get; set; } = "?";
+
+    /// <summary>
+    /// The amount, or null.
+    /// </summary>
+    [Parameter]
+    public decimal? Amount { get; set; }
+
+    /// <summary>
+    /// The currency of it.
+    /// </summary>
+    [Parameter]
+    public string Currency { get; set; } = ShopRates.Exalted;
+
+    /// <summary>
+    /// Called with the new amount and its currency.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(decimal? Amount, string Currency)> OnSet { get; set; }
+
+    private string? Text => Amount?.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private async Task Set(string? text, string currency)
+    {
+        // The browser writes numbers with a point, but somebody could still get a comma in.
+        var amount = decimal.TryParse(text?.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : (decimal?)null;
+        if (amount != Amount || currency != Currency) await OnSet.InvokeAsync((amount, currency));
+    }
+
+}

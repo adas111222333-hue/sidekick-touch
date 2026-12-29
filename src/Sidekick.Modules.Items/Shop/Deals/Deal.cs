@@ -18,7 +18,7 @@ public sealed record Deal(DealKind Kind, SetFileItem Item, double Worth, int Oth
     /// <summary>
     /// What is left after making it a bit cheaper than the others, which is how things sell.
     /// </summary>
-    private const double Undercut = 0.95;
+    internal const decimal Undercut = 0.95m;
 
     /// <summary>
     /// Gets how long the others like it are on sale usually, or null. When all of them are new, they don't stay for long.
@@ -29,6 +29,16 @@ public sealed record Deal(DealKind Kind, SetFileItem Item, double Worth, int Oth
     /// Gets a value indicating whether somebody else bought it.
     /// </summary>
     public bool IsGone { get; init; }
+
+    /// <summary>
+    /// Gets when that was noticed.
+    /// </summary>
+    public DateTimeOffset? GoneAt { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the seller wants more than when it was found.
+    /// </summary>
+    public bool IsPriceUp { get; init; }
 
     /// <summary>
     /// Gets the id of the offer.
@@ -43,5 +53,5 @@ public sealed record Deal(DealKind Kind, SetFileItem Item, double Worth, int Oth
     /// <summary>
     /// Gets what selling it could bring in Exalted Orbs.
     /// </summary>
-    public double Profit => (Worth * Undercut) - Price;
+    public double Profit => (Worth * (double)Undercut) - Price;
 }

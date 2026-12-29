@@ -18,7 +18,7 @@ internal sealed class DealQuery(StatParser statParser, IBuildGameData gameData, 
     /// <summary>
     /// The highest strictness.
     /// </summary>
-    public const int Strictest = 4;
+    public const int Strictest = 6;
 
     /// <summary>
     /// How strict the first search is.
@@ -51,12 +51,29 @@ internal sealed class DealQuery(StatParser statParser, IBuildGameData gameData, 
     /// <summary>
     /// How strict a search can be: the roll of what the buyer looks at first, that of the rest, and how many of the rest.
     /// </summary>
-    private static readonly (double Must, double Other, int Count)[] Levels = [(0.55, 0.5, 1), (0.6, 0.55, 2), (0.7, 0.62, 2), (0.78, 0.65, 3), (0.86, 0.75, 3)];
+    private static readonly (double Must, double Other, int Count)[] Levels = [(0.55, 0.5, 1), (0.6, 0.55, 2), (0.7, 0.62, 2), (0.78, 0.65, 3), (0.86, 0.75, 3), (0.9, 0.8, 3), (0.93, 0.85, 4)];
 
     /// <summary>
     /// For weapons the damage says the most, and the best ones are far away from what most people can pay.
     /// </summary>
-    private static readonly double[] DamageLevels = [0.36, 0.44, 0.52, 0.6, 0.7];
+    private static readonly double[] DamageLevels = [0.36, 0.44, 0.52, 0.6, 0.7, 0.78, 0.86];
+
+    /// <summary>
+    /// The same for new offers, where every buyer counts: the roll, and how many stats.
+    /// </summary>
+    private static readonly (double Roll, int Count)[] NewLevels = [(0.35, 1), (0.4, 2), (0.55, 2), (0.5, 3), (0.65, 3), (0.6, 4), (0.75, 4)];
+
+    private static readonly double[] NewDamageLevels = [0.15, 0.22, 0.3, 0.38, 0.46, 0.55, 0.65];
+
+    /// <summary>
+    /// How new offers can be on the trade site.
+    /// </summary>
+    private static readonly (TimeSpan Age, string Id)[] Ages = [(TimeSpan.FromHours(1), "1hour"), (TimeSpan.FromHours(3), "3hours"), (TimeSpan.FromHours(12), "12hours"), (TimeSpan.FromDays(1), "1day")];
+
+    /// <summary>
+    /// The least a unique costs that could still be worth looking at, compared to what the player wants to earn.
+    /// </summary>
+    private const decimal LeastUniqueShare = 0.05m;
 
     /// <summary>
     /// Looks for items that a kind of buyer wants.
@@ -111,6 +128,69 @@ internal sealed class DealQuery(StatParser statParser, IBuildGameData gameData, 
     }
 
     /// <summary>
+    /// Looks for new offers that have something for any buyer of the class.
+    /// </summary>
+    /// <param name="itemClass">The class.</param>
+    /// <param name="strictness">How much to ask for.</param>
+    /// <param name="goal">What the player can pay.</param>
+    /// <param name="age">How new they have to be at least.</param>
+    public Query CreateNew(string itemClass, int strictness, DealGoal goal, TimeSpan age)
+    {
+        var query = OnlyNew(Create(itemClass), goal, age);
+        var level = Math.Clamp(strictness, 0, Strictest);
+        var uses = WantedItems.Uses.Where(x => x.Classes.Contains(itemClass)).ToList();
+        if (uses.Any(x => x.Wishes.Any(y => y.Sum is WishSum.PhysicalDamage or WishSum.ElementalDamage or WishSum.AllDamage)))
+        {
+            // Without damage nobody wants a weapon, whatever else it has.
+            var damage = uses.SelectMany(x => x.Wishes).First(x => x.Sum == WishSum.AllDamage);
+            if (worth.GetTop(itemClass, damage) is { } top) SetDamage(query, WishSum.AllDamage, top.Top * NewDamageLevels[level]);
+            return query;
+        }
+
+        var (roll, count) = NewLevels[level];
+        var chosen = new List<StatFilters>();
+        if (uses.Any(x => x.Wishes.Any(IsElemental))) chosen.Add(new StatFilters { Id = ElementalResistance, Value = new StatFilterValue { Min = Math.Floor(TopResistance * roll * 2) } });
+        foreach (var filters in uses
+            .SelectMany(x => x.Wishes)
+            .Where(x => x.Sum is WishSum.Best or WishSum.Levels && !IsElemental(x))
+            .OrderByDescending(x => x.Weight)
+            .Select(x => GetFilters(itemClass, x, roll, addsOrigins: false)))
+        {
+            var added = filters.Where(x => chosen.All(y => y.Id != x.Id)).ToList();
+            if (chosen.Count + added.Count <= MostFilters) chosen.AddRange(added);
+        }
+
+        if (chosen.Count > 0) query.Stats.Add(CreateCount(chosen, Math.Min(count, chosen.Count)));
+        return query;
+    }
+
+    /// <summary>
+    /// Limits a search to new offers.
+    /// </summary>
+    private static Query OnlyNew(Query query, DealGoal goal, TimeSpan age)
+    {
+        var filters = query.Filters.GetOrCreateTradeFilters().Filters;
+        filters.Price = new StatFilterValue { Max = (double)Math.Floor(goal.Budget) };
+        filters.Indexed = new StatFilterValue(Ages.Where(x => age <= x.Age).Select(x => x.Id).FirstOrDefault(Ages[^1].Id));
+        return query;
+    }
+
+    /// <summary>
+    /// Looks for uniques of a category.
+    /// </summary>
+    /// <param name="category">The category of the trade site.</param>
+    /// <param name="goal">What the player can pay. Uniques for next to nothing are left out, there are too many of them.</param>
+    /// <param name="age">How new they have to be at least.</param>
+    public static Query CreateNewUniques(string category, DealGoal goal, TimeSpan age)
+    {
+        var query = CreateUnique(null, null);
+        query.Filters.GetOrCreateTypeFilters().Filters.Category = new SearchFilterOption(category);
+        query = OnlyNew(query, goal, age);
+        query.Filters.GetOrCreateTradeFilters().Filters.Price!.Min = (double)Math.Max(1, Math.Floor(goal.Least * LeastUniqueShare));
+        return query;
+    }
+
+    /// <summary>
     /// Looks for items that a buyer would look at instead of one.
     /// </summary>
     /// <param name="reading">The item.</param>
@@ -142,7 +222,7 @@ internal sealed class DealQuery(StatParser statParser, IBuildGameData gameData, 
     /// </summary>
     /// <param name="name">Its name.</param>
     /// <param name="baseType">Its base.</param>
-    public static Query CreateUnique(string name, string? baseType)
+    public static Query CreateUnique(string? name, string? baseType)
     {
         var query = new Query { Name = name, Type = baseType };
         query.Status.Option = new UpgradeOptions().Status;

@@ -8,7 +8,7 @@
 @* What the app is working on in the background, and what came out of it. Only there when there is something to say. *@
 @if (Cards.Count > 0)
 {
-    <div class="grid grid-cols-1 min-[760px]:grid-cols-2 gap-2 @Class">
+    <div class="grid grid-cols-[repeat(auto-fit,minmax(17rem,1fr))] gap-2 @Class">
         @foreach (var card in Cards)
         {
             <button type="button" @key="card.Page" class="min-h-14 flex items-center gap-3 rounded-xl border px-3 py-2 text-left @(card.Runner != null ? "border-violet-700 bg-violet-950" : "border-emerald-700 bg-emerald-950/60")" @onclick="() => Navigation.NavigateTo(card.Page)">
@@ -57,10 +57,12 @@
     {
         if (Set.IsBusy) yield return new Card("Putting your full set together", GetText(Set.Runner), "/gear/set", Lucide.Layers, Set.Runner);
         if (Round.Runner.IsRunning) yield return new Card("Looking for your best upgrade", GetText(Round.Runner), "/gear", Lucide.CircleArrowUp, Round.Runner);
-        if (Deals.IsBusy) yield return new Card("Looking for deals", GetText(Deals.Runner), "/money/deals", Lucide.Coins, Deals.Runner);
-        else if (Deals.Deals.FirstOrDefault(x => x is { IsGone: false, Profit: > 0 } && x.Chance != DealChance.Risky && DateTimeOffset.Now - x.FoundAt < FreshDeal) is { } deal) yield return new Card($"Deal: {deal.Item.Item.Name}", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{deal.Price:0.#} ex, others like it from {deal.Worth:0} ex"), DealOpener.GetPage(deal), Lucide.Coins);
+        if (Deals.IsBusy) yield return new Card("Looking for deals", GetText(Deals), "/money/deals", Lucide.Coins, Deals.Runner);
+        if (Deals.Deals.FirstOrDefault(x => x is { IsGone: false, Profit: > 0 } && x.Chance != DealChance.Risky && DateTimeOffset.Now - x.FoundAt < FreshDeal) is { } deal) yield return new Card($"Deal: {deal.Item.Item.Name}", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"Costs {deal.Price:0.#} ex, could bring {deal.Profit:0} ex more"), DealOpener.GetPage(deal), Lucide.Coins);
         if (!Round.Runner.IsRunning && Round.Results.FirstOrDefault() is { Best: { } best } first) yield return new Card($"Best upgrade: {first.Slot.GetName()}", $"{best.Item?.Name ?? best.Result.Item.Name}{(best.Effect != null ? $", {best.Effect.Summary}" : "")}", $"/gear/wear/{first.Slot}", Lucide.CircleArrowUp);
     }
+
+    private static string GetText(DealFinder finder) => finder.Tally is { Seen: > 0 } tally ? $"{tally.Seen} offers looked at, {(tally.Found == 1 ? "1 deal" : $"{tally.Found} deals")} found" : finder.Runner.Current ?? "Getting the usual prices";
 
     private static string GetText(ShopRunner runner) => runner.IsWaiting ? "Waiting for the trade site, it goes on by itself" : runner.Current is { } current ? $"{current}, {runner.Done} of {runner.Total}" : "Trying what fits best";
 

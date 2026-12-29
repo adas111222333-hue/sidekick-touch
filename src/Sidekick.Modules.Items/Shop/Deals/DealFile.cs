@@ -1,3 +1,5 @@
+using Sidekick.Modules.Items.Shop.Prices;
+
 namespace Sidekick.Modules.Items.Shop.Deals;
 
 /// <summary>
@@ -26,12 +28,22 @@ public sealed record DealFile
     public IReadOnlyList<string> Hidden { get; init; } = [];
 
     /// <summary>
-    /// When each search was done the last time, so that the next round looks at something else.
+    /// What was learned about each search, so that it goes on where it stopped.
     /// </summary>
-    public IReadOnlyDictionary<string, DateTimeOffset> LookedAt { get; init; } = new Dictionary<string, DateTimeOffset>();
+    public IReadOnlyDictionary<string, DealMark> Marks { get; init; } = new Dictionary<string, DealMark>();
 
     /// <summary>
-    /// How much each search asks for. It depends on how many items there are, which changes during a league.
+    /// The prices that were seen, by what was looked for.
     /// </summary>
-    public IReadOnlyDictionary<string, int> Strictness { get; init; } = new Dictionary<string, int>();
+    public IReadOnlyDictionary<string, IReadOnlyList<DealPoint>> Points { get; init; } = new Dictionary<string, IReadOnlyList<DealPoint>>();
+
+    /// <summary>
+    /// The least a deal has to bring, in its currency, or null for the usual.
+    /// </summary>
+    public decimal? Least { get; init; }
+
+    /// <summary>
+    /// The currency of it.
+    /// </summary>
+    public string LeastCurrency { get; init; } = ShopRates.Exalted;
 }

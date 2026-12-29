@@ -74,10 +74,12 @@ public sealed class DealOpener(DealFinder finder, UpgradeFinder upgrades, Outsid
 
     private void Tell(IReadOnlyList<Deal> deals)
     {
-        if (deals.MaxBy(x => x.Profit) is not { } best) return;
+        // The risky ones are on the page, but nobody should leave a fight for them.
+        var good = deals.Where(x => x.Chance != DealChance.Risky).ToList();
+        if (good.MaxBy(x => x.Profit) is not { } best) return;
 
-        var title = deals.Count == 1 ? $"Deal: {best.Item.Item.Name}" : $"{deals.Count} deals, the best: {best.Item.Item.Name}";
-        var text = string.Create(CultureInfo.InvariantCulture, $"{ShopRates.Format((decimal)best.Price)} ex, others like it from {ShopRates.Format((decimal)best.Worth)} ex. {best.Reason}");
+        var title = good.Count == 1 ? $"Deal: {best.Item.Item.Name}" : $"{good.Count} deals, the best: {best.Item.Item.Name}";
+        var text = string.Create(CultureInfo.InvariantCulture, $"Costs {ShopRates.Format((decimal)best.Price)} ex, could bring {ShopRates.Format((decimal)Math.Round(best.Profit))} ex more. {best.Reason}");
         notices.Add(new Notice(NoticeKind.Money, title, text, GetPage(best)) { Go = () => GoFromGameAsync(best) });
     }
 }

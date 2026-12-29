@@ -1,19 +1,9 @@
 @inherits ShopComponent
-@using System.Globalization
 
 @* How much the player can spend. It is the same everywhere in the shop. *@
-<div class="flex items-center gap-1.5 rounded-xl bg-stone-950/70 p-1 pl-3">
-    <span class="text-sm text-stone-300 whitespace-nowrap">I have</span>
-    <input type="number" inputmode="decimal" min="0" step="any" aria-label="My money" placeholder="?" class="w-20 h-11 px-2 rounded-lg bg-stone-900 border border-stone-700 text-white text-center" value="@Text" @onchange="x => Set(x.Value?.ToString(), Currency)"/>
-    @foreach (var (id, label) in Currencies)
-    {
-        <button type="button" class="h-11 px-3 rounded-lg text-sm @(id == Currency ? "bg-violet-700 text-white" : "bg-stone-800 text-stone-300")" @onclick="() => Set(Text, id)">@label</button>
-    }
-</div>
+<AmountInput Label="I have" Amount="Book.Current.Money" Currency="@Book.Current.MoneyCurrency" OnSet="SetAsync"/>
 
 @code {
-
-    private static readonly (string Id, string Label)[] Currencies = [(ShopRates.Exalted, "ex"), (ShopRates.Chaos, "chaos"), (ShopRates.Divine, "div")];
 
     /// <summary>
     /// Called after the money changed.
@@ -21,17 +11,9 @@
     [Parameter]
     public EventCallback OnSet { get; set; }
 
-    private string? Text => Book.Current.Money?.ToString("0.##", CultureInfo.InvariantCulture);
-
-    private string Currency => Book.Current.MoneyCurrency;
-
-    private async Task Set(string? text, string currency)
+    private async Task SetAsync((decimal? Amount, string Currency) money)
     {
-        // The browser writes numbers with a point, but somebody could still get a comma in.
-        var amount = decimal.TryParse(text?.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) ? value : (decimal?)null;
-        if (amount == Book.Current.Money && currency == Currency) return;
-
-        Book.SetMoney(amount, currency);
+        Book.SetMoney(money.Amount, money.Currency);
         await OnSet.InvokeAsync();
     }
 

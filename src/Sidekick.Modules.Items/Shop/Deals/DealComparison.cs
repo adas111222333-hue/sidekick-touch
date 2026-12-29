@@ -32,8 +32,9 @@ internal sealed record DealComparison(decimal Worth, int Total, TimeSpan UsualAg
     /// <param name="others">The cheapest others, without the item and without what its seller has too.</param>
     /// <param name="total">How many others there are.</param>
     /// <param name="rates">What the currencies are worth.</param>
+    /// <param name="now">The time.</param>
     /// <returns>Null when there is too little to compare with.</returns>
-    public static DealComparison? Create(IEnumerable<TradeResult> others, int total, ShopRates rates)
+    public static DealComparison? Create(IReadOnlyList<TradeResult> others, int total, ShopRates rates, DateTimeOffset now)
     {
         var prices = others
             .Select(x => (Price: x.Listing.Price is { Amount: > 0 } price ? rates.Convert(price.Amount, price.Currency, ShopRates.Exalted) : null, x.Listing.Indexed))
@@ -44,7 +45,17 @@ internal sealed record DealComparison(decimal Worth, int Total, TimeSpan UsualAg
 
         var first = 0;
         while (first < MostOutliers && first + 2 < prices.Count && prices[first].Price < prices[first + 2].Price * OutlierShare) first++;
-        var ages = prices.Select(x => DateTimeOffset.Now - x.Indexed).Order().ToList();
-        return new DealComparison(prices[first].Price!.Value, total, ages[ages.Count / 2]);
+        return new DealComparison(prices[first].Price!.Value, total, GetUsualAge(others, now));
+    }
+
+    /// <summary>
+    /// Gets how long items are on sale, half of them for less.
+    /// </summary>
+    /// <param name="others">The items, at least one.</param>
+    /// <param name="now">The time.</param>
+    public static TimeSpan GetUsualAge(IEnumerable<TradeResult> others, DateTimeOffset now)
+    {
+        var ages = others.Select(x => now - x.Listing.Indexed).Order().ToList();
+        return ages[ages.Count / 2];
     }
 }

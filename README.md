@@ -91,7 +91,7 @@ The app notices the code by itself and shows up again with your gear, gems and p
 
 ### Money (PoE 2)
 
-- **Deals** finds things others sell for much less than they are worth: rare gear, jewels, tablets, uniques, runes, omens and support gems. It knows which stats belong together, and compares each one with others like it before you see it. You hear a sound and see it over the game, with **Show it** and **Go to it**. On the page of the trade site you press **Travel to Hideout** yourself. A deal is a chance, not a promise.
+- **Deals** finds things others sell for much less than they are worth: rare gear, jewels, tablets, uniques, runes, omens and support gems. You say how much you have and what a deal has to earn at least, and it keeps looking while you play until you stop it: first through everything on sale to learn the prices, then through what was just listed, where the mistakes are. It knows which stats belong together, compares each item with others like it before you see it, and looks again whether the best ones are still there. A few searches always stay free for your own price checks. You hear a sound and see it over the game, with **Show it** and **Go to it**. On the page of the trade site you press **Travel to Hideout** yourself. A deal is a chance, not a promise.
 - **Sell**: go through your stash item by item, with taps or with Alt+X. Then you get one list with what everything is worth, the best first, and what is probably junk.
 - **Prices**: what any currency, unique, gem, rune or essence is worth, whether it goes up or down, and a converter.
 - **Watching**: tap the bookmark on an offer, a search or a price. One tap checks later if it is still there, and if it costs less.

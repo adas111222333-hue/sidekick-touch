@@ -2,55 +2,53 @@
 @using Sidekick.Modules.Items.Shop.Round
 
 @* Items that cost much less than others like them, to sell them again. Has nothing to do with the build. *@
-<div class="mb-2 flex items-center justify-between gap-2">
-    <MoneyInput OnSet="Refresh"/>
+<div class="mb-2 flex flex-wrap items-center gap-2">
+    <MoneyInput OnSet="Use"/>
+    <AmountInput Label="Earn at least" Placeholder="@(DealFinder.UsualLeast.ToString("0"))" Amount="Finder.Least" Currency="@Finder.LeastCurrency" OnSet="x => Finder.SetLeast(x.Amount, x.Currency)"/>
     <DealSoundButton/>
 </div>
-<div class="mb-3">
-    <div class="flex flex-wrap gap-1.5">
-        @foreach (var (kind, label) in Kinds)
-        {
-            <button type="button" @key="kind" aria-pressed="@(Finder.IsWanted(kind) ? "true" : "false")" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-1.5 @(Finder.IsWanted(kind) ? "bg-stone-700 text-white" : "bg-stone-950/60 text-stone-500 line-through")" @onclick="() => Finder.Toggle(kind)">@label</button>
-        }
-    </div>
+<div class="mb-3 flex flex-wrap gap-1.5">
+    @foreach (var (kind, label) in Kinds)
+    {
+        <button type="button" @key="kind" aria-pressed="@(Finder.IsWanted(kind) ? "true" : "false")" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-1.5 @(Finder.IsWanted(kind) ? "bg-stone-700 text-white" : "bg-stone-950/60 text-stone-500 line-through")" @onclick="() => Finder.Toggle(kind)">@label</button>
+    }
 </div>
 
 @if (Finder.IsBusy)
 {
-    <RunnerBar Runner="Finder.Runner"/>
+    <div class="page-in mb-3 rounded-xl border border-violet-700 bg-violet-950 p-2 pl-3 flex items-center gap-3">
+        <span class="relative flex size-3 shrink-0"><span class="absolute inline-flex h-full w-full rounded-full bg-violet-400 opacity-60 @(Finder.Runner.IsWaiting || Finder.Runner.IsResting ? null : "animate-ping")"></span><span class="relative inline-flex size-3 rounded-full bg-violet-400"></span></span>
+        <div class="grow min-w-0">
+            <div class="truncate text-sm text-violet-100">@Doing</div>
+            <div class="text-xs text-violet-300">@Done</div>
+        </div>
+        <button type="button" class="shrink-0 h-12 px-5 rounded-lg bg-stone-900 text-white" @onclick="Finder.Runner.Stop">Stop</button>
+    </div>
 }
 else
 {
-    <button type="button" class="mb-3 w-full min-h-12 px-4 py-2 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-40" disabled="@(Budget is not > 0 || Kinds.All(x => !Finder.IsWanted(x.Kind)))" @onclick="Start"><Icon Svg="Lucide.Sparkles"/> @(Finder.LastRound == null ? "Look for deals" : "Keep looking")</button>
-}
-
-@if (Finder.LastRound is { } round)
-{
-    <div class="page-in mb-3 rounded-xl bg-stone-950/60 px-3 py-2 text-sm text-stone-300">
-        @if (round.Kinds == 0)
-        {
-            <span>@(round.Problem ?? "I couldn't look at anything this time.")</span>
-        }
-        else
-        {
-            <span>@(round.Found switch { 0 => "Nothing new that is clearly too cheap", 1 => "1 new deal", _ => $"{round.Found} new deals" }) in @round.Kinds kinds of items. The next round looks at others.</span>
-            @if (round.Problem != null)
+    <button type="button" class="mb-3 w-full min-h-12 px-4 py-2 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-40" disabled="@(Budget is not > 0 || Kinds.All(x => !Finder.IsWanted(x.Kind)))" @onclick="Start"><Icon Svg="Lucide.Sparkles"/> Look for deals until I stop it</button>
+    @if (Finder.Tally is { } tally)
+    {
+        <div class="page-in mb-3 rounded-xl bg-stone-950/60 px-3 py-2 text-sm text-stone-300">
+            @if (tally.StoppedBy != null)
             {
-                <span class="block text-amber-200">@round.Problem</span>
+                <div class="text-amber-200">@tally.StoppedBy</div>
             }
-        }
-    </div>
+            <div>Last time: @Done</div>
+        </div>
+    }
 }
 
 @if (Budget is not > 0)
 {
     <ShopNote>Type in how much you can spend. Then I look for things others sell for much less than they are worth, so you can sell them again.</ShopNote>
 }
-else if (Deals.Count == 0 && !Finder.IsBusy)
+else if (Deals.Count == 0)
 {
     <div class="rounded-xl bg-stone-800 p-4 text-stone-300">
         <div class="text-stone-200">I go through what players pay a lot for, and look for offers that cost much less than others like them. Each one is compared with at least three others before you see it.</div>
-        <div class="mt-2 text-sm text-stone-400">A round takes about 5 minutes and you can play meanwhile. You buy everything yourself, and nobody can promise that it sells. Start with something small.</div>
+        <div class="mt-2 text-sm text-stone-400">It keeps going while you play and tells you when it finds something. It gets better the longer it runs, because it learns the prices first. You buy everything yourself, and nobody can promise that it sells.</div>
     </div>
 }
 
@@ -87,9 +85,31 @@ else if (Deals.Count == 0 && !Finder.IsBusy)
         Sort();
     }
 
-    private void Sort() => Deals = Finder.Deals.OrderByDescending(x => x.Id == shownWanted).ToList();
+    private void Sort()
+    {
+        var next = Finder.Deals.OrderByDescending(x => x.Id == shownWanted).ToList();
+
+        // A sold one stays where it is for a while, or the answer to a tap on it would be somewhere at the bottom.
+        foreach (var (deal, place) in Deals.Select((x, i) => (Deal: next.FirstOrDefault(y => y.Id == x.Id && y.IsGone), Place: i)).Where(x => x.Deal != null).ToList())
+        {
+            next.Remove(deal!);
+            next.Insert(Math.Min(place, next.Count), deal!);
+        }
+
+        Deals = next;
+    }
 
     private decimal? Budget => Book.GetMoney(Rates);
+
+    private string Doing => Finder.Runner switch
+    {
+        { IsWaiting: true, Current: { } next } => $"Next: {next}, as soon as the trade site allows it",
+        { IsResting: true } => "I looked at everything just now. I look again in a few minutes.",
+        { Current: { } current } => $"Looking for {current}...",
+        _ => "Getting the usual prices...",
+    };
+
+    private string Done => Finder.Tally is not { } tally ? string.Empty : $"{tally.Seen} offers looked at, {tally.Found switch { 0 => "nothing big enough yet", 1 => "1 deal found", var count => $"{count} deals found" }}{(Finder.IsBusy ? $". Started {AgeText.Get(tally.StartedAt)}" : string.Empty)}{(tally.Problem != null ? $". The trade site said: {tally.Problem}" : string.Empty)}";
 
     private IReadOnlyList<Deal> Deals { get; set; } = [];
 
@@ -103,6 +123,16 @@ else if (Deals.Count == 0 && !Finder.IsBusy)
         Finder.Changed += OnFinderChanged;
         Sort();
         await base.OnInitializedAsync();
+        Use();
+    }
+
+    /// <summary>
+    /// Changes count at once, also while it is looking.
+    /// </summary>
+    private void Use()
+    {
+        Finder.Use(Budget ?? 0, Rates);
+        Sort();
     }
 
     private void OnFinderChanged() => _ = InvokeAsync(() =>
@@ -112,11 +142,12 @@ else if (Deals.Count == 0 && !Finder.IsBusy)
     });
 
     /// <summary>
-    /// The round doesn't belong to the page, it goes on while the player plays.
+    /// It doesn't belong to the page, it goes on while the player plays.
     /// </summary>
     private void Start()
     {
-        if (Budget is { } budget) _ = Finder.RunAsync(budget);
+        Use();
+        _ = Finder.RunAsync();
     }
 
     public override void Dispose()

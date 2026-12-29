@@ -20,8 +20,9 @@
             }
             else
             {
-                <span class="block text-lg text-white"><Money Exalted="(decimal)Deal.Price" Rates="Rates"/></span>
-                <span class="block text-xs text-stone-400">others from <Money Exalted="(decimal)Deal.Worth" Rates="Rates"/></span>
+                <span class="block text-lg text-emerald-300"><Money Prefix="earn" Exalted="(decimal)Deal.Profit" Rates="Rates"/></span>
+                <span class="block text-xs text-stone-300">costs <Money Exalted="(decimal)Deal.Price" Rates="Rates"/></span>
+                <span class="block text-xs text-stone-400">others like it <Money Exalted="(decimal)Deal.Worth" Rates="Rates"/></span>
                 <span class="mt-0.5 inline-block rounded-md px-1.5 text-xs @ChanceColor">@ChanceText</span>
             }
         </span>
@@ -95,7 +96,7 @@
 
     private CopiedItem Item => Deal.Item.Item;
 
-    private bool IsStillDeal => Deal.Worth >= Deal.Price * DealOpener.StillDeal;
+    private bool IsStillDeal => Deal.Worth >= Deal.Price * DealOpener.StillDeal && !Deal.IsPriceUp;
 
     private bool IsChecking { get; set; }
 

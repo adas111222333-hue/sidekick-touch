@@ -9,9 +9,9 @@ namespace Sidekick.Modules.Items.Shop.Deals;
 internal static class DealHunts
 {
     /// <summary>
-    /// A cheap unique isn't worth the way to the seller.
+    /// Whole piles of cheap goods aren't sold together.
     /// </summary>
-    private const decimal LeastUniquePrice = 15;
+    private const decimal LeastGoodsPrice = 15;
 
     /// <summary>
     /// How many times the money of the player a unique may cost usually. More expensive ones are hardly ever listed for so little.
@@ -61,9 +61,9 @@ internal static class DealHunts
     /// Gets the goods that can be a deal for this money, those that are traded the most first.
     /// </summary>
     /// <param name="entries">All goods with their usual prices.</param>
-    /// <param name="budget">The money of the player in Exalted Orbs.</param>
-    public static IReadOnlyList<DealHunt> GetGoods(IEnumerable<MarketEntry> entries, decimal budget) => entries
-        .Where(x => x.Price >= LeastUniquePrice && x.Price <= budget * MostUniquePrice && x.Traded is not (null or 0))
+    /// <param name="goal">What the player has and wants.</param>
+    public static IReadOnlyList<DealHunt> GetGoods(IEnumerable<MarketEntry> entries, DealGoal goal) => entries
+        .Where(x => x.Price >= LeastGoodsPrice && x.Price <= goal.Budget * MostUniquePrice && x.Traded is not (null or 0))
         .DistinctBy(x => x.Name)
         .OrderByDescending(x => x.Traded * x.Price)
         .Select(x => new DealHunt($"goods|{x.Name}", DealKind.Goods, x.Name, string.Empty, null, x))
@@ -73,9 +73,9 @@ internal static class DealHunts
     /// Gets the uniques that can be a deal for this money.
     /// </summary>
     /// <param name="entries">All uniques with their usual prices.</param>
-    /// <param name="budget">The money of the player in Exalted Orbs.</param>
-    public static IReadOnlyList<DealHunt> GetUniques(IEnumerable<MarketEntry> entries, decimal budget) => entries
-        .Where(x => x is { IsCorrupted: false, Price: { } price } && price >= LeastUniquePrice && price <= budget * MostUniquePrice && x.Listed is null or >= FewListed)
+    /// <param name="goal">What the player has and wants.</param>
+    public static IReadOnlyList<DealHunt> GetUniques(IEnumerable<MarketEntry> entries, DealGoal goal) => entries
+        .Where(x => x is { IsCorrupted: false, Price: { } price } && price > goal.Least && price <= goal.Budget * MostUniquePrice && x.Listed is null or >= FewListed)
         .GroupBy(x => x.Name)
 
         // The same unique can have variants with other prices. The search finds all of them, so the cheapest one is the honest price.
@@ -85,31 +85,16 @@ internal static class DealHunts
         .ToList();
 
     /// <summary>
-    /// Chooses what to look for in a round: from each kind something, and what wasn't looked at for the longest time.
+    /// Gets the searches for all new uniques at once.
     /// </summary>
-    /// <param name="hunts">Everything that can be looked for.</param>
-    /// <param name="lookedAt">When each was looked for the last time.</param>
-    /// <param name="count">How many fit in a round.</param>
-    public static IReadOnlyList<DealHunt> Choose(IEnumerable<DealHunt> hunts, IReadOnlyDictionary<string, DateTimeOffset> lookedAt, int count)
-    {
-        // Two searches for the same class in a row would mostly find the same items.
-        var kinds = hunts.GroupBy(x => x.Kind)
-            .Select(kind => new Queue<DealHunt>(kind
-                .GroupBy(x => x.ItemClass)
-                .SelectMany(x => x.OrderBy(y => lookedAt.GetValueOrDefault(y.Id)).Select((y, i) => (Hunt: y, Turn: i)))
-                .OrderBy(x => lookedAt.GetValueOrDefault(x.Hunt.Id))
-                .ThenBy(x => x.Turn)
-                .Select(x => x.Hunt)))
-            .ToList();
-        var result = new List<DealHunt>();
-        while (result.Count < count && kinds.Any(x => x.Count > 0))
-        {
-            foreach (var kind in kinds)
-            {
-                if (result.Count < count && kind.TryDequeue(out var hunt)) result.Add(hunt);
-            }
-        }
+    public static IReadOnlyList<DealHunt> NewUniques { get; } = new[] { ("accessory", "jewellery"), ("armour", "armour"), ("weapon", "weapons"), ("jewel", "jewels") }
+        .Select(x => new DealHunt($"new|{x.Item1}", DealKind.Uniques, $"unique {x.Item2}", string.Empty, null) { IsNew = true, Category = x.Item1 })
+        .ToList();
 
-        return result;
-    }
+    /// <summary>
+    /// Gets the searches for the new rare items of a class, whoever wants them.
+    /// </summary>
+    public static IReadOnlyList<DealHunt> NewRares { get; } = Classes
+        .SelectMany(x => x.Classes.Select(y => new DealHunt($"new|{y}", x.Kind, y.ToLowerInvariant(), y, null) { IsNew = true }))
+        .ToList();
 }
