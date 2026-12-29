@@ -20,6 +20,11 @@ public class NoticeFace : Border
     private const int MaximumLines = 2;
 
     /// <summary>
+    /// Next to two buttons there is room for one more.
+    /// </summary>
+    private const int MaximumLinesWithButtons = 3;
+
+    /// <summary>
     /// The least height a finger hits without a look.
     /// </summary>
     private const double FingerSize = 44;
@@ -59,7 +64,7 @@ public class NoticeFace : Border
     {
         var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(CreateText(notice.Title, 16, Text, FontWeight.SemiBold));
-        if (!string.IsNullOrWhiteSpace(notice.Text)) texts.Children.Add(CreateText(notice.Text, 13.5, Muted, FontWeight.Normal));
+        if (!string.IsNullOrWhiteSpace(notice.Text)) texts.Children.Add(CreateText(notice.Text, 13.5, Muted, FontWeight.Normal, notice.Go != null ? MaximumLinesWithButtons : MaximumLines));
 
         var row = new DockPanel { HorizontalSpacing = 12, Margin = new Thickness(12, 9, 12, 10) };
         goButton = null;
@@ -99,14 +104,14 @@ public class NoticeFace : Border
         Child = new TextBlock { Text = text, FontSize = isForFinger ? 14 : 12, Foreground = Text, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center },
     };
 
-    private static TextBlock CreateText(string text, double size, IBrush color, FontWeight weight) => new()
+    private static TextBlock CreateText(string text, double size, IBrush color, FontWeight weight, int lines = MaximumLines) => new()
     {
         Text = text,
         FontSize = size,
         FontWeight = weight,
         Foreground = color,
         TextWrapping = TextWrapping.Wrap,
-        MaxLines = MaximumLines,
+        MaxLines = lines,
         TextTrimming = TextTrimming.CharacterEllipsis,
     };
 

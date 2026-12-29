@@ -50,6 +50,7 @@ public static class StartupExtensions
         services.TryAddSingleton<DealStore>();
         services.TryAddSingleton<DealFinder>();
         services.TryAddTransient<Extras.ExtraAdviser>();
+        services.TryAddTransient<Craft.RoomAdviser>();
         services.AddSidekickInitializableService<Shop.Deals.DealOpener>();
         services.TryAddSingleton<SetStore>();
         services.TryAddSingleton<SetBuilder>();

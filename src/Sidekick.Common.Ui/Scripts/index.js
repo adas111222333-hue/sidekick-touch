@@ -5,6 +5,7 @@ import pageKeys from "./app/pageKeys";
 import passiveTree from "./app/passiveTree";
 import scrollToBottom from "./app/scrollToBottom";
 import scrollToElement from "./app/scrollToElement";
+import "./app/tabScroll";
 import touchMode from "./app/touchMode";
 import zoomHandler from "./app/zoomHandler";
 

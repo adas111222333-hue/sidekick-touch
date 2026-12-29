@@ -2,16 +2,17 @@
 @using Sidekick.Modules.Items.Shop.Round
 
 @* Items that cost much less than others like them, to sell them again. Has nothing to do with the build. *@
-<div class="mb-3 flex flex-wrap items-center gap-2">
+<div class="mb-2 flex items-center justify-between gap-2">
     <MoneyInput OnSet="Refresh"/>
+    <DealSoundButton/>
+</div>
+<div class="mb-3">
     <div class="flex flex-wrap gap-1.5">
         @foreach (var (kind, label) in Kinds)
         {
             <button type="button" @key="kind" aria-pressed="@(Finder.IsWanted(kind) ? "true" : "false")" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-1.5 @(Finder.IsWanted(kind) ? "bg-stone-700 text-white" : "bg-stone-950/60 text-stone-500 line-through")" @onclick="() => Finder.Toggle(kind)">@label</button>
         }
     </div>
-    <div class="grow"></div>
-    <DealSoundButton/>
 </div>
 
 @if (Finder.IsBusy)

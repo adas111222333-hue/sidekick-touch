@@ -1,0 +1,76 @@
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Items.Shop.Prices
+
+@* Runes, sockets and the anoint: what to add to items, for sure and without luck. *@
+<div class="rounded-xl border border-stone-700/60 bg-stone-950/70 p-3 @Class">
+    <div class="flex items-baseline gap-3">
+        <span class="grow font-caps text-lg text-white">@Title</span>
+        @if (Picks.Count > 1 && Picks.Sum(x => x.Price ?? 0) is > 0 and var price)
+        {
+            <Money Exalted="(decimal)price" Rates="Rates" Class="text-white"/>
+        }
+    </div>
+    @if (Note != null)
+    {
+        <div class="text-xs text-stone-400">@Note</div>
+    }
+    <div class="mt-1.5 space-y-1.5">
+        @foreach (var pick in Picks)
+        {
+            <div @key="(pick.Slot, pick.Name)" class="flex items-start gap-3 border-t border-stone-800 pt-1.5 text-sm">
+                <span class="grow min-w-0 leading-snug">
+                    <span class="block text-cyan-200">@(pick.Count > 1 ? $"{pick.Count} × " : "")@pick.Name <span class="text-stone-400">@(pick.Kind == ExtraKind.Anoint ? "on your amulet" : $"in {pick.Slot.GetName()}")@(pick.IsFromGuide ? ", from the guide" : "")</span></span>
+                    <span class="block text-xs text-stone-300">@pick.Text.Replace("\n", ", ")</span>
+                    @if (pick.Needs.Count > 0)
+                    {
+                        <span class="block text-xs text-stone-400">Needs @string.Join(" + ", pick.Needs)</span>
+                    }
+                </span>
+                <span class="shrink-0 text-right leading-snug">
+                    <Money Exalted="(decimal?)pick.Price" Rates="Rates" Unknown="?" Class="text-white"/>
+                    <span class="block text-xs text-emerald-300">@pick.Change?.ShortSummary</span>
+                </span>
+            </div>
+        }
+    </div>
+    @if (Slot == null && Plan.OtherAnoints.Count > 0)
+    {
+        <details class="mt-1 text-sm">
+            <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-stone-300">Other good anoints <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+            @foreach (var other in Plan.OtherAnoints)
+            {
+                <div @key="other.Name" class="mb-1.5 leading-snug"><span class="text-cyan-200">@other.Name</span> <span class="text-emerald-300">@other.Change?.ShortSummary</span><span class="block text-xs text-stone-300">@other.Text.Replace("\n", ", ")</span><span class="block text-xs text-stone-400">Needs @string.Join(" + ", other.Needs)</span></div>
+            }
+        </details>
+    }
+</div>
+
+@code {
+
+    /// <summary>
+    /// What to add.
+    /// </summary>
+    [Parameter]
+    public required ExtraPlan Plan { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+    [Parameter]
+    public required string Title { get; set; }
+
+    [Parameter]
+    public string? Note { get; set; }
+
+    /// <summary>
+    /// Shows only what is for this slot, or everything when it is null.
+    /// </summary>
+    [Parameter]
+    public GearSlot? Slot { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private IReadOnlyList<ExtraPick> Picks => Plan.Picks.Where(x => Slot == null || x.Slot == Slot).ToList();
+
+}

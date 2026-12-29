@@ -140,7 +140,7 @@ public sealed class DealFinder
     /// <summary>
     /// Gets what was found and isn't too old, the best first.
     /// </summary>
-    public IReadOnlyList<Deal> Deals => store.Current.Deals.Where(x => DateTimeOffset.Now - x.Item.SeenAt < DealAge).OrderBy(x => x.IsGone).ThenByDescending(x => x.Chance).ThenByDescending(x => x.Profit).ToList();
+    public IReadOnlyList<Deal> Deals => store.Current.Deals.Where(x => DateTimeOffset.Now - x.Item.SeenAt < DealAge).OrderBy(x => x.IsGone).ThenBy(x => x.Profit <= 0).ThenByDescending(x => x.Chance).ThenByDescending(x => x.Profit).ToList();
 
     /// <summary>
     /// Whether a kind of items is looked for.

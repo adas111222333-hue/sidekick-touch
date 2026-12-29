@@ -97,6 +97,11 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// </summary>
     private const double UniqueHope = -0.03;
 
+    /// <summary>
+    /// The slots whose items can have item rarity.
+    /// </summary>
+    private static readonly GearSlot[] RaritySlots = [GearSlot.Helmet, GearSlot.BodyArmour, GearSlot.Gloves, GearSlot.Boots, GearSlot.Amulet, GearSlot.Ring1];
+
     private const string UniquesKey = "uniques";
 
     /// <summary>
@@ -432,6 +437,20 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     }
 
     /// <summary>
+    /// Gets a value indicating whether the uniques that the guide doesn't name are still missing in the choices.
+    /// </summary>
+    public bool CanTryUniques
+    {
+        get
+        {
+            lock (gate)
+            {
+                return Set != null && Request is { IsTryingUniques: true } && !searchedAgain.Contains(UniquesKey);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether some slots were searched already.
     /// </summary>
     public bool IsStarted
@@ -574,7 +593,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         return gameData.GetStatRange(finder.GetItemClass(slot, advice), TradeStatIds.GetNumbers(stat.TradeIds), advice.Character.Level);
     }
 
-    private static bool IsForRarity(string key) => !key.StartsWith(nameof(GearSlot.Offhand1), StringComparison.Ordinal) && !key.StartsWith(nameof(GearSlot.Belt), StringComparison.Ordinal);
+    private static bool IsForRarity(string key) => RaritySlots.Any(x => key.StartsWith(x.ToString(), StringComparison.Ordinal));
 
     /// <summary>
     /// Lets the engine try every unique that the money is enough for, and looks for the best ones on the trade site.
@@ -799,7 +818,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
             // New ones first, they have the price of now.
             var before = found.GetValueOrDefault(key) ?? [];
-            if (!isExtra && outdated.Remove(key) && good.Count > 0) before = before.Where(x => pins.ContainsValue(x.Id) || place.Bought.Contains(x.Id) || Set?.Items.Values.Any(y => y?.Id == x.Id) == true).ToList();
+            if (!isExtra && outdated.Remove(key) && good.Count > 0) before = before.Where(x => x.IsExtra || pins.ContainsValue(x.Id) || place.Bought.Contains(x.Id) || Set?.Items.Values.Any(y => y?.Id == x.Id) == true).ToList();
             found[key] = good.Concat(before).DistinctBy(x => x.Id).ToList();
         }
 
@@ -1051,7 +1070,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         lock (gate)
         {
             pin = pins.GetValueOrDefault(slot);
-            result = [.. (found.GetValueOrDefault(GetKey(slot)) ?? []).Where(x => !gone.Contains(x.Id) && x.Price <= request.Budget && x.Item.RequiredLevel <= request.Level)];
+            result = [.. (found.GetValueOrDefault(GetKey(slot)) ?? []).Where(x => !gone.Contains(x.Id) && x.Price <= request.Budget && (request.IsTryingUniques || !x.IsExtra) && x.Item.RequiredLevel <= request.Level)];
         }
 
         if (request.Own.GetValueOrDefault(slot) is { } text && items.Evaluate(text, advice.Guide, advice.Character, advice.Stage) is { Item: { } own } verdict && own.RequiredLevel <= request.Level && Fits(own))

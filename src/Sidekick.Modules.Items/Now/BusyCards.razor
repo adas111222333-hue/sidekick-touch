@@ -1,6 +1,7 @@
 @inherits ShopComponent
 @using Sidekick.Builds.Models
 @using Sidekick.Modules.Items.Shop
+@using Sidekick.Modules.Items.Shop.Deals
 @using Sidekick.Modules.Items.Shop.Round
 @using Sidekick.Modules.Items.Shop.Set
 
@@ -28,10 +29,16 @@
 
 @inject SetBuilder Set
 @inject UpgradeRound Round
+@inject DealFinder Deals
 
 @code {
 
     private sealed record Card(string Title, string Text, string Page, SvgIcon Icon, ShopRunner? Runner = null);
+
+    /// <summary>
+    /// Good deals don't last. An older one is most likely gone.
+    /// </summary>
+    private static readonly TimeSpan FreshDeal = TimeSpan.FromHours(1);
 
     [Parameter]
     public string? Class { get; set; }
@@ -42,6 +49,7 @@
     {
         Set.Changed += Refresh;
         Round.Changed += Refresh;
+        Deals.Changed += Refresh;
         await base.OnInitializedAsync();
     }
 
@@ -49,7 +57,9 @@
     {
         if (Set.IsBusy) yield return new Card("Putting your full set together", GetText(Set.Runner), "/gear/set", Lucide.Layers, Set.Runner);
         if (Round.Runner.IsRunning) yield return new Card("Looking for your best upgrade", GetText(Round.Runner), "/gear", Lucide.CircleArrowUp, Round.Runner);
-        else if (Round.Results.FirstOrDefault() is { Best: { } best } first) yield return new Card($"Best upgrade: {first.Slot.GetName()}", $"{best.Item?.Name ?? best.Result.Item.Name}{(best.Effect != null ? $", {best.Effect.Summary}" : "")}", $"/gear/wear/{first.Slot}", Lucide.CircleArrowUp);
+        if (Deals.IsBusy) yield return new Card("Looking for deals", GetText(Deals.Runner), "/money/deals", Lucide.Coins, Deals.Runner);
+        else if (Deals.Deals.FirstOrDefault(x => x is { IsGone: false, Profit: > 0 } && x.Chance != DealChance.Risky && DateTimeOffset.Now - x.FoundAt < FreshDeal) is { } deal) yield return new Card($"Deal: {deal.Item.Item.Name}", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{deal.Price:0.#} ex, others like it from {deal.Worth:0} ex"), DealOpener.GetPage(deal), Lucide.Coins);
+        if (!Round.Runner.IsRunning && Round.Results.FirstOrDefault() is { Best: { } best } first) yield return new Card($"Best upgrade: {first.Slot.GetName()}", $"{best.Item?.Name ?? best.Result.Item.Name}{(best.Effect != null ? $", {best.Effect.Summary}" : "")}", $"/gear/wear/{first.Slot}", Lucide.CircleArrowUp);
     }
 
     private static string GetText(ShopRunner runner) => runner.IsWaiting ? "Waiting for the trade site, it goes on by itself" : runner.Current is { } current ? $"{current}, {runner.Done} of {runner.Total}" : "Trying what fits best";
@@ -58,6 +68,7 @@
     {
         Set.Changed -= Refresh;
         Round.Changed -= Refresh;
+        Deals.Changed -= Refresh;
         base.Dispose();
     }
 

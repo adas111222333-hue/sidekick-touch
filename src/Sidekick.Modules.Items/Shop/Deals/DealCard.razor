@@ -5,7 +5,7 @@
 @using Sidekick.Modules.Items.Upgrades
 
 @* One deal: what it costs, what others like it cost, and why. *@
-<div class="page-in rounded-xl border bg-stone-800 overflow-hidden @(Deal.IsGone ? "border-red-900 opacity-60" : Deal.Chance == DealChance.Good ? "border-emerald-600" : "border-stone-700/60")">
+<div class="page-in rounded-xl border bg-stone-800 overflow-hidden @(Deal.IsGone ? "border-red-900 opacity-60" : Deal.Chance == DealChance.Good && IsStillDeal ? "border-emerald-600" : "border-stone-700/60")">
     <button type="button" class="w-full flex items-center gap-3 p-2.5 text-left" aria-expanded="@(IsOpen ? "true" : "false")" @onclick="OnToggle">
         <ItemTile UniqueName="@(Item.IsUnique ? Item.Name : null)" BaseType="@Item.BaseType" Rarity="@Item.Rarity" Fallback="Lucide.Sparkles" Class="w-12 h-14"/>
         <span class="grow min-w-0 leading-snug">
@@ -109,6 +109,7 @@
 
     private string ChanceText => Deal.Chance switch
     {
+        _ when !IsStillDeal => "Price went up",
         DealChance.Good => "Looks good",
         DealChance.Fair => "Worth a look",
         _ => "Risky",
@@ -116,6 +117,7 @@
 
     private string ChanceColor => Deal.Chance switch
     {
+        _ when !IsStillDeal => "bg-stone-900 text-stone-300",
         DealChance.Good => "bg-emerald-900 text-emerald-200",
         DealChance.Fair => "bg-sky-950 text-sky-200",
         _ => "bg-amber-950 text-amber-200",

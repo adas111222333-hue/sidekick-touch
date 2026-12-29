@@ -7,7 +7,7 @@
         <button type="button" class="min-h-11 inline-flex items-center gap-1.5 text-left text-sm text-stone-300" @onclick="() => IsOpen = !IsOpen">
             @if (profile.Skill is { } skill)
             {
-                <span>Damage of <span class="text-white">@skill.Name</span>: @GetText(profile.Numbers.Damage) per second</span>
+                <span>Damage of <span class="text-white">@skill.Name</span>: @GetText(profile.Numbers.Damage) per second@(profile.Other is { } other ? $", and {GetText(profile.Numbers.OtherDamage ?? 0)} with {other.Name} in set {DamageProfile.GetSetName(other.Set)}" : "")</span>
             }
             else
             {

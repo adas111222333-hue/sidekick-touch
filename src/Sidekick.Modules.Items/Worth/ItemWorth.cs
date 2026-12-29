@@ -274,7 +274,7 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
     /// </summary>
     private static string GetReason(WorthReading reading, ItemGrade grade)
     {
-        var names = reading.Keys.Select(Describe).Distinct().Take(3).ToList();
+        var names = reading.Keys.Select(x => reading.Item.ItemClass == KnownStats.Tablets ? x.Wish.Name : Describe(x)).Distinct().Take(3).ToList();
         if (reading.Item.IsMagic && grade == ItemGrade.Good && names.Count > 0) return $"{Capitalize(names[0])} is a good start for crafters";
         if (grade == ItemGrade.Great) return $"{Capitalize(Join(names))}{(names.Count > 1 ? " together" : "")}, {reading.Use.Buyers} {(reading.Use.IsOne ? "pays" : "pay")} a lot for that";
         if (grade == ItemGrade.Good) return $"{Capitalize(Join(names))}, good for {reading.Use.Buyers}";

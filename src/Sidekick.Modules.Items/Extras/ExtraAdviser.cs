@@ -94,7 +94,7 @@ public sealed class ExtraAdviser(IDamageEngine engine, IItemAdvisor items, Marke
             if (orbs > 0) picks.Insert(0, new ExtraPick(slot, ExtraKind.Socket, SocketRoom.Orb, "Adds a socket", orbs, orbs * orb, null));
         }
 
-        var anoints = await FindAnointsAsync(outfit, sum, rating, left, prices, wanted, cancellationToken);
+        var anoints = await FindAnointsAsync(outfit, now, sum, rating, left, prices, wanted, cancellationToken);
         if (anoints.Count > 0) picks.Add(anoints[0]);
         return new ExtraPlan(picks, anoints.Skip(1).Take(MostOthers).ToList());
     }
@@ -134,7 +134,7 @@ public sealed class ExtraAdviser(IDamageEngine engine, IItemAdvisor items, Marke
         double GetCost(GearSlot slot, double price) => price + (free[slot] <= added.GetValueOrDefault(slot) ? orb : 0);
     }
 
-    private async Task<List<ExtraPick>> FindAnointsAsync(Outfit? outfit, SetChange sum, SetRating rating, double money, IReadOnlyDictionary<string, double> prices, IReadOnlyCollection<string> wanted, CancellationToken cancellationToken)
+    private async Task<List<ExtraPick>> FindAnointsAsync(Outfit? outfit, CharacterNumbers before, SetChange sum, SetRating rating, double money, IReadOnlyDictionary<string, double> prices, IReadOnlyCollection<string> wanted, CancellationToken cancellationToken)
     {
         if (await engine.ListAnointsAsync(outfit, cancellationToken) is not { } all) return [];
 
@@ -152,15 +152,17 @@ public sealed class ExtraAdviser(IDamageEngine engine, IItemAdvisor items, Marke
         if (all.Current != null && costs.ContainsKey(all.Current) && !names.Contains(all.Current)) names.Add(all.Current);
         if (names.Count == 0 || await engine.TryAnointsAsync(outfit, names, cancellationToken) is not { Without: { } without } tried) return [];
 
+        // The amulet can have one already. The new one takes its place, so it has to be better than that.
         var bare = SetChange.Of(without);
+        var start = sum + SetChange.Between(SetChange.Of(before), without);
         var now = rating.Get(sum);
         return tried.All
             .Where(x => x.Numbers != null)
-            .Select(x => (Extra: x, Gain: rating.Get(sum + SetChange.Between(bare, x.Numbers!)) - now, IsWanted: wanted.Contains(x.Name, StringComparer.OrdinalIgnoreCase)))
+            .Select(x => (Extra: x, Gain: rating.Get(start + SetChange.Between(bare, x.Numbers!)) - now, IsWanted: wanted.Contains(x.Name, StringComparer.OrdinalIgnoreCase)))
 
             // The author has a reason that no calculation may show, so the guide's own stays first as long as it isn't far behind.
             .OrderByDescending(x => x.Gain + (x.IsWanted ? GuideHead : 0) - (PriceWeight * (costs[x.Extra.Name] ?? 0) / Math.Max(1, money)))
-            .Where(x => x.Gain > SmallGain || x.IsWanted)
+            .Where(x => x.Gain > SmallGain || (x.IsWanted && all.Current == null))
             .Take(MostOthers + 1)
             .Select(x => new ExtraPick(GearSlot.Amulet, ExtraKind.Anoint, x.Extra.Name, x.Extra.Text, 1, costs[x.Extra.Name], new NumbersChange(without, x.Extra.Numbers!)) { Needs = x.Extra.Needs.Select(EmotionNames.Get).ToList(), IsFromGuide = x.IsWanted })
             .ToList();

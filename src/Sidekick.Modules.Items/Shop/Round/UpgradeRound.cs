@@ -3,6 +3,7 @@ using Sidekick.Builds.Advice;
 using Sidekick.Builds.Engine;
 using Sidekick.Builds.Models;
 using Sidekick.Common.Extensions;
+using Sidekick.Common.Notices;
 using Sidekick.Common.Settings;
 using Sidekick.Modules.Items.Upgrades;
 
@@ -14,7 +15,7 @@ namespace Sidekick.Modules.Items.Shop.Round;
 /// <param name="finder">Looks for upgrades in a slot.</param>
 /// <param name="affordable">Finds something else for uniques that cost too much.</param>
 /// <param name="settings">Has what the player chose for each slot.</param>
-public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, IDamageEngine engine, ISettingsService settings, ShopRunner runner)
+public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, IDamageEngine engine, ISettingsService settings, ShopRunner runner, NoticeBoard notices)
 {
     /// <summary>
     /// A slot with more than this is fine for now.
@@ -60,6 +61,10 @@ public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordab
                 Current = slot;
                 return Task.Run(() => FindAsync(advice, slot, budget, token), token);
             });
+            if (left.Count > 1 && left.All(IsDone) && Results.FirstOrDefault(x => x.Best != null) is { Best: { } best } first)
+            {
+                notices.Add(new Notice(NoticeKind.Done, $"Best upgrade: {first.Slot.GetName()}", $"{best.Item?.Name ?? best.Result.Item.Name}{(best.Effect != null ? $", {best.Effect.Summary}" : "")}", $"/gear/wear/{first.Slot}"));
+            }
         }
         finally
         {

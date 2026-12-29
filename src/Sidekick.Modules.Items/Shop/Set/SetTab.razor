@@ -9,6 +9,8 @@
 @using Sidekick.Modules.Builds.Characters
 @using Sidekick.Modules.Builds.Parts
 @using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Craft
+@using Sidekick.Modules.Items.Extras
 @using Sidekick.Modules.Items.Shop.Round
 @using Sidekick.Modules.Items.Upgrades
 
@@ -38,13 +40,15 @@ else
                 <button type="button" @key="goal" class="@(goal == Place.SetGoal ? "is-on" : "")" @onclick="() => ChooseGoalAsync(goal)">@label</button>
             }
         </div>
+        <button type="button" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 @(Place.SetRarity == SetRarity.None ? "bg-stone-800 text-stone-300" : "bg-amber-900 text-amber-100")" title="Items that let better loot drop" @onclick="StepRarityAsync"><Icon Svg="Lucide.Sparkles"/> @(Place.SetRarity switch { SetRarity.Some => "Some rarity", SetRarity.Lots => "A lot of rarity", _ => "No extra rarity" })</button>
+        <button type="button" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 bg-stone-800" title="Uniques that the guide doesn't name, if they make this build better" @onclick="ToggleUniquesAsync"><Icon Svg="@(Place.IsTryingUniques ? Lucide.SquareCheck : Lucide.Square)"/> Try other uniques</button>
         @if (Own.Count > 0)
         {
             <button type="button" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="ToggleOwnAsync"><Icon Svg="@(Place.IsUsingOwnGear ? Lucide.SquareCheck : Lucide.Square)"/> Use my gear too</button>
         }
-        @if (!IsBusy && (Builder.Left.Count > 0 || (Builder.Set == null && !Builder.IsFailed)))
+        @if (!IsBusy && (Builder.Left.Count > 0 || Builder.CanTryUniques || (Builder.Set == null && !Builder.IsFailed)))
         {
-            <button type="button" class="grow min-h-12 px-4 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-40" disabled="@(Budget is not > 0)" @onclick="Start"><Icon Svg="Lucide.Sparkles"/> @(!Builder.IsStarted ? "Find my full set" : Builder.Left.Count > 0 ? $"Go on, {Builder.Left.Count} left" : "Put it together")</button>
+            <button type="button" class="grow min-h-12 px-4 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-40" disabled="@(Budget is not > 0)" @onclick="Start"><Icon Svg="Lucide.Sparkles"/> @(!Builder.IsStarted ? "Find my full set" : Builder.Left.Count > 0 ? $"Go on, {Builder.Left.Count} left" : Builder.CanTryUniques ? "Try uniques in it" : "Put it together")</button>
         }
     </div>
     <RunnerBar Runner="Builder.Runner"/>
@@ -82,7 +86,7 @@ else
                 @if (Builder.Set is { } priced)
                 {
                     <div class="mt-2 flex items-center gap-3 rounded-xl bg-stone-950/70 px-3 py-2">
-                        <span class="grow text-sm text-stone-300">All together@(Bought > 0 ? $", {Bought} bought" : "")</span>
+                        <span class="grow text-sm text-stone-300">All together@(priced.Extras is { Price: > 0 } ? ", with what you add" : "")@(Bought > 0 ? $", {Bought} bought" : "")</span>
                         <span class="text-right leading-tight"><Money Exalted="(decimal)priced.Price" Rates="Rates" ShowsOthers="true" Class="text-lg text-white"/></span>
                     </div>
                     @if (Builder.SeenAt is { } seen)
@@ -130,6 +134,18 @@ else
                                         </div>
                                     </Footer>
                                 </GameTooltip>
+                                @if (item.IsExtra)
+                                {
+                                    <div class="mt-2 rounded-lg border border-orange-900 bg-orange-950/50 px-3 py-2 text-sm text-orange-100">The guide doesn't name this one. I tried it on your build and it does more than a rare one for the money.</div>
+                                }
+                                @if (set.Extras is { } extras && extras.Picks.Any(x => x.Slot == slot))
+                                {
+                                    <ExtraList Plan="extras" Slot="slot" Rates="Rates" Title="Then add" Class="mt-2"/>
+                                }
+                                @if (Hints.GetValueOrDefault(slot) is { } hint)
+                                {
+                                    <RoomLine Hint="hint" Rates="Rates" Class="mt-2"/>
+                                }
                             }
                             else
                             {
@@ -146,7 +162,7 @@ else
                                     @foreach (var option in options)
                                     {
                                         var other = option.Item!;
-                                        var change = new NumbersChange(set.Profile.Numbers, option.Numbers);
+                                        var change = new NumbersChange(set.Bare ?? set.Profile.Numbers, option.Numbers);
                                         <button type="button" @key="other.Id" class="w-full min-h-14 flex items-center gap-3 rounded-lg bg-stone-800 px-2 py-1.5 text-left" @onclick="() => PinAsync(slot, other.Id)">
                                             <ItemTile UniqueName="@(other.Item.IsUnique ? other.Item.Name : null)" BaseType="@other.Item.BaseType" Rarity="@other.Item.Rarity" Fallback="BuildStyles.GetSlotIcon(slot)" Class="size-11"/>
                                             <span class="grow min-w-0 leading-snug">
@@ -161,7 +177,7 @@ else
                             }
                         </div>
                     }
-                    <SetNumbers Profile="set.Profile" Class="mb-2"/>
+                    <SetNumbers Profile="set.Profile" Rarity="set.Rarity" Class="mb-2"/>
                     @if (GetSkills(set) is { Count: > 1 } skills)
                     {
                         <div class="mb-3 flex flex-wrap items-center gap-1.5 text-sm">
@@ -178,7 +194,51 @@ else
                     }
                     @if (Selected == null)
                     {
-                        <div class="text-sm text-stone-400">Tap an item to see it, buy it or take another one.</div>
+                        <div class="mb-2 text-sm text-stone-400">Tap an item to see it, buy it or take another one.</div>
+                        @if (set.Extras is { Picks.Count: > 0 } all)
+                        {
+                            <ExtraList Plan="all" Rates="Rates" Title="Then add" Note="Already in the numbers above." Class="mb-2"/>
+                        }
+                        @if (Hints.Count > 0 || IsHinting)
+                        {
+                            <div class="page-in mb-2 rounded-xl border border-stone-700/60 bg-stone-950/70 p-3">
+                                <div class="font-caps text-lg text-white">Room for one more mod</div>
+                                <div class="text-xs text-stone-400">That takes luck, so it isn't in the numbers. Buy first, then try.</div>
+                                <div class="mt-1.5 space-y-1.5">
+                                    @foreach (var hint in Hints.Values.OfType<RoomHint>().Where(x => x.Way != null).OrderByDescending(x => x.Way!.Chance))
+                                    {
+                                        <RoomLine @key="hint.Slot" Hint="hint" Rates="Rates" ShowsSlot="true"/>
+                                    }
+                                    @if (IsHinting)
+                                    {
+                                        <div class="skeleton h-12"></div>
+                                    }
+                                    else if (Hints.Values.All(x => x?.Way == null))
+                                    {
+                                        <div class="text-sm text-stone-300">All of them are full, or nothing that can still come would help.</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else if (!IsBusy)
+                        {
+                            <button type="button" class="mb-2 w-full min-h-12 px-3 py-2 rounded-xl bg-stone-800 text-sm text-stone-200 inline-flex items-center justify-center gap-2" @onclick="FindRoomAsync"><Icon Svg="Lucide.Hammer"/> Which of these can get one more mod?</button>
+                        }
+                        @if (Builder.Chase.Count > 0)
+                        {
+                            <details class="mb-2 rounded-xl border border-stone-700/60 bg-stone-950/70 px-3">
+                                <summary class="flex min-h-12 cursor-pointer items-center gap-2 text-stone-200"><span class="grow">Uniques only you can judge</span> <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+                                <div class="pb-2 text-xs text-stone-400">What they do is in no number, so I leave them out. You can afford them, and they work with any build.</div>
+                                @foreach (var unique in Builder.Chase)
+                                {
+                                    <div @key="unique.Name" class="flex items-start gap-3 border-t border-stone-800 py-2">
+                                        <ItemTile UniqueName="@unique.Name" BaseType="@unique.BaseType" Rarity="Unique" Fallback="BuildStyles.GetSlotIcon(unique.Slot)" Class="size-11"/>
+                                        <span class="grow min-w-0 leading-snug"><span class="block text-sm text-orange-400">@unique.Name</span><span class="block text-xs text-stone-300">@string.Join(", ", unique.Lines)</span></span>
+                                        <Money Exalted="(decimal)unique.Price" Rates="Rates" Class="shrink-0 text-white"/>
+                                    </div>
+                                }
+                            </details>
+                        }
                     }
                 }
                 else
@@ -194,6 +254,7 @@ else
 }
 
 @inject SetBuilder Builder
+@inject RoomAdviser Rooms
 @inject UpgradeFinder Finder
 @inject IDamageEngine Engine
 @inject OutsideBrowser Browser
@@ -228,6 +289,15 @@ else
     private IReadOnlyDictionary<GearSlot, string> Labels => (Builder.Set?.Items ?? new Dictionary<GearSlot, SetItem?>())
         .Where(x => x.Value != null)
         .ToDictionary(x => x.Key, x => x.Value!.Offer == null ? "yours" : Place.Bought.Contains(x.Value.Id) ? "got it" : GetPrice(x.Value.Price));
+
+    /// <summary>
+    /// What an orb could add to each item of the set. Those without room are there with nothing.
+    /// </summary>
+    private Dictionary<GearSlot, RoomHint?> Hints { get; set; } = [];
+
+    private GearSet? hintedSet;
+
+    private bool IsHinting { get; set; }
 
     private Uri? link;
 
@@ -270,6 +340,8 @@ else
         {
             Money = Book.Current.Money,
             Currency = Book.Current.MoneyCurrency,
+            Rarity = Place.SetRarity,
+            IsTryingUniques = Place.IsTryingUniques,
             MainSkill = guide.Stages.Any(x => x.Skills.Any(y => y.Name == Place.SetSkill)) ? Place.SetSkill : null,
         });
     }
@@ -329,7 +401,51 @@ else
         return PickAgainAsync();
     }
 
-    private void Select(GearSlot slot) => Selected = Selected == slot ? null : slot;
+    private Task StepRarityAsync()
+    {
+        Place.SetRarity = Place.SetRarity switch { SetRarity.None => SetRarity.Some, SetRarity.Some => SetRarity.Lots, _ => SetRarity.None };
+        Prepare();
+        return PickAgainAsync();
+    }
+
+    private Task ToggleUniquesAsync()
+    {
+        Place.IsTryingUniques = !Place.IsTryingUniques;
+        Prepare();
+        return PickAgainAsync();
+    }
+
+    private void Select(GearSlot slot)
+    {
+        Selected = Selected == slot ? null : slot;
+        if (Selected != null && !IsBusy) _ = HintAsync([slot]);
+    }
+
+    private Task FindRoomAsync() => HintAsync(Builder.Slots);
+
+    /// <summary>
+    /// Tries every mod that can still come on these items. That takes a second or two for each, so the player asks for it.
+    /// </summary>
+    private async Task HintAsync(IReadOnlyList<GearSlot> slots)
+    {
+        if (Builder.Set is not { } set || Builder.GetOutfit() is not { } outfit) return;
+
+        if (hintedSet != set) (hintedSet, Hints) = (set, []);
+        IsHinting = true;
+        await LoadAsync(async () =>
+        {
+            foreach (var slot in slots.Where(x => !Hints.ContainsKey(x) && set.Items.GetValueOrDefault(x) != null).ToList())
+            {
+                var hint = await Rooms.GetAsync(outfit, slot, Closed);
+                if (hintedSet != set) return;
+
+                Hints[slot] = hint;
+                StateHasChanged();
+            }
+        });
+        IsHinting = false;
+        Refresh();
+    }
 
     /// <summary>
     /// The level stays, also when the player gets to the next one meanwhile. Else the set would be gone with it.
@@ -344,7 +460,11 @@ else
 
     private void SearchAgain() => _ = Builder.SearchAgainAsync();
 
-    private void Use(SetFile file) => (Place.SetLevel, Place.SetStageId, Place.SetGoal, Place.SetSkill, Place.IsUsingOwnGear) = (file.Level, file.StageId, file.Goal, file.MainSkill, file.IsUsingOwnGear);
+    private void Use(SetFile file)
+    {
+        (Place.SetLevel, Place.SetStageId, Place.SetGoal, Place.SetSkill, Place.IsUsingOwnGear) = (file.Level, file.StageId, file.Goal, file.MainSkill, file.IsUsingOwnGear);
+        (Place.SetRarity, Place.IsTryingUniques) = (file.Rarity, !file.IsWithoutUniques);
+    }
 
     private Task GoBackAsync(SetFile file)
     {
@@ -416,7 +536,7 @@ else
     {
         var numbers = set.Profile.Numbers;
         var low = new[] { ("fire", numbers.FireTotal), ("cold", numbers.ColdTotal), ("lightning", numbers.LightningTotal) }.Where(x => x.Item2 < SetRating.UsualLimit - 0.5).ToList();
-        if (low.Count > 0 && !IsBusy) yield return $"75% isn't possible with what is on sale for this money. {string.Join(" and ", low.Select(x => $"{x.Item1} is at {x.Item2:0}%"))}. Runes in empty sockets can fill that up.";
+        if (low.Count > 0 && !IsBusy) yield return $"75% isn't possible with what is on sale for this money. {string.Join(" and ", low.Select(x => $"{x.Item1} is at {x.Item2:0}%"))}.";
         if (numbers.FreeSpirit < -0.5) yield return $"Your skills need {-numbers.FreeSpirit:0} more spirit. Turn one off, or take an amulet with spirit.";
 
         var attributes = new[] { ("strength", numbers.Strength), ("dexterity", numbers.Dexterity), ("intelligence", numbers.Intelligence) }.Where(x => x.Item2 >= 1).ToList();
