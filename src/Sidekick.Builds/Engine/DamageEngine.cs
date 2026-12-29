@@ -204,7 +204,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             logger.LogInformation("[Engine] Loaded a planned level {Level} {Class} in {Time} ms.", character.Level, plan.ClassName, stopwatch.ElapsedMilliseconds);
         }
 
-        if (planned.Has(gear, character.MainSkill) && (planned.Profile != null || !needsProfile)) return true;
+        if (planned.Has(gear, character) && (planned.Profile != null || !needsProfile)) return true;
 
         // Unknown until the answer is there, so an error in between can't leave the wrong gear behind.
         planned = new WornPlan(planned.Key, planned.IsOutdated);
@@ -212,6 +212,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         {
             ["items"] = gear.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => PlaceNames.Get(x.Key), x => x.Value),
             ["skill"] = character.MainSkill,
+            ["other"] = character.OtherSkill,
             ["all"] = needsProfile,
         });
         if (worn.Left.Count > 0) logger.LogWarning("[Engine] The planned character can't wear what is in {Slots}.", string.Join(", ", worn.Left));
@@ -222,7 +223,8 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             // A copy, as the caller may go on with the same dictionary.
             Gear = gear.ToDictionary(x => x.Key, x => x.Value),
             MainSkill = character.MainSkill,
-            Profile = skills == null ? null : new DamageProfile(worn.Numbers, skills, skills.FirstOrDefault(x => x.Index == worn.Skill), planned.IsOutdated),
+            OtherSkill = character.OtherSkill,
+            Profile = skills == null ? null : new DamageProfile(worn.Numbers, skills, skills.FirstOrDefault(x => x.Index == worn.Skill), planned.IsOutdated, skills.FirstOrDefault(x => x.Index == worn.Other)),
         };
         return true;
     }
@@ -314,10 +316,10 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     {
         if (loaded is { } last && IsSame(last.Character, character))
         {
-            if (last.Character.MainSkill == character.MainSkill || last.Profile is not { } profile || profile.Skills.FirstOrDefault(x => x.Name == character.MainSkill) is not { } skill) return last.Profile;
+            if (last.Character.MainSkill == character.MainSkill || last.Profile is not { } profile || profile.Skills.Where(x => x.Name == character.MainSkill).MaxBy(x => x.Damage) is not { } skill) return last.Profile;
 
             var chosen = await engine.AskAsync<LoadAnswer>("choose", new Dictionary<string, object?> { ["skill"] = skill.Index });
-            var changed = profile with { Numbers = chosen.Numbers, Skill = skill };
+            var changed = profile with { Numbers = chosen.Numbers, Skill = skill, Other = profile.Skills.FirstOrDefault(x => x.Index == chosen.Other) };
             loaded = (character, changed);
             return changed;
         }
@@ -335,7 +337,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         planned = null;
         var answer = await engine.AskAsync<LoadAnswer>("load", CreateQuestion(root, character));
         var skills = (answer.Skills ?? []).OrderByDescending(x => x.Damage).ToList();
-        var result = new DamageProfile(answer.Numbers, skills, skills.FirstOrDefault(x => x.Index == answer.Skill), answer.IsOutdated);
+        var result = new DamageProfile(answer.Numbers, skills, skills.FirstOrDefault(x => x.Index == answer.Skill), answer.IsOutdated, skills.FirstOrDefault(x => x.Index == answer.Other));
         loaded = (character, result);
         logger.LogInformation("[Engine] Loaded a level {Level} character with {Skills} skills. {Skill} does {Damage:0} damage.", character.Level, skills.Count, result.Skill?.Name ?? "Nothing", result.Numbers.Damage);
         return result;

@@ -135,58 +135,200 @@ local function calculate()
 	return getError()
 end
 
--- The passives of weapon sets of a planned character, when some of them are in two sets. The program knows only one set for each, so they are
--- taken for the set that is looked at. Nil when there are none, like for every character with a code.
-local setPassives, setInUse
+-- What the player does: the skill that counts, and the strongest skill of the other weapon set when both are used. Each has the group of
+-- its gems and the weapon set it is used with, because that set decides which weapons and which passives work.
+local focus = { }
 
--- Returns whether that changed something.
-local function useSet(set)
-	if not setPassives or setInUse == set then
-		return false
-	end
-	setInUse = set
-	local spec = build.spec
-	for _, passive in ipairs(setPassives) do
-		local node = spec.nodes[passive.id]
-		if node then
-			node.alloc = true
-			node.allocMode = passive.sets[1]
-			for _, other in ipairs(passive.sets) do
-				if other == set then
-					node.allocMode = set
-				end
-			end
-			spec.allocNodes[passive.id] = node
+-- Below this part of the main damage, a skill of the other set is only there for its effect.
+local otherShare = 0.1
+
+local function indexOf(group)
+	for index, other in ipairs(build.skillsTab.socketGroupList) do
+		if other == group then
+			return index
 		end
 	end
-	spec:BuildAllDependsAndPaths()
-	return true
+	return nil
 end
 
--- The damage of each skill, to choose from. Skills without any are left out.
+-- Makes a skill the one that everything is worked out for.
+local function useSkill(part)
+	build.itemsTab.activeItemSet.weaponSet = part.set
+	build.mainSocketGroup = indexOf(part.group) or build.mainSocketGroup
+end
+
+local function createEnv(override)
+	local env = build.calcsTab.calcs.initEnv(build, "CALCULATOR", override and copyTable(override, true) or nil)
+	env.triggerSourceCache = { }
+	return env
+end
+
+-- The environment of the other weapon set that comes with the one of the main skill, with the wanted skill in it. Saves half of the work.
+local function getPaired(env, part)
+	local paired = env.weaponSetEnvs and env.weaponSetEnvs[part.set]
+	if not paired then
+		return nil
+	end
+	local wanted, count = part.group.mainActiveSkill or 1, 0
+	for _, skill in ipairs(paired.player.activeSkillList) do
+		if skill.socketGroup == part.group then
+			count = count + 1
+			paired.player.mainSkill = count <= wanted and skill or paired.player.mainSkill
+		end
+	end
+	if count == 0 then
+		return nil
+	end
+	paired.triggerSourceCache = env.triggerSourceCache
+	return paired
+end
+
+-- What both weapon sets have to have, so the worse one counts: a hit doesn't wait for the better one.
+local weakest = { "hitPool", "fire", "cold", "lightning", "chaos", "fireTotal", "coldTotal", "lightningTotal", "chaosTotal" }
+local mostMissing = { "strength", "dexterity", "intelligence" }
+
+-- The numbers of the character with something changed, for the main skill and the one of the other weapon set.
+local function evaluate(override)
+	local calcs = build.calcsTab.calcs
+	useSkill(focus[1])
+	local env = createEnv(override)
+	calcs.perform(env)
+	local numbers = getNumbers(env.player.output)
+	local part = focus[2]
+	if part then
+		local paired = getPaired(env, part)
+		if not paired then
+			useSkill(part)
+			paired = createEnv(override)
+			useSkill(focus[1])
+		end
+		calcs.perform(paired)
+		local other = getNumbers(paired.player.output)
+		numbers.otherDamage = other.damage
+		numbers.mainHitPool, numbers.otherHitPool = numbers.hitPool, other.hitPool
+		for _, name in ipairs(weakest) do
+			numbers[name] = math.min(numbers[name], other[name])
+		end
+		for _, name in ipairs(mostMissing) do
+			numbers[name] = math.max(numbers[name], other[name])
+		end
+	end
+	return numbers
+end
+
+-- The same as a question that can fail: the numbers, or nil and what went wrong.
+local function tryEvaluate(override)
+	local isFine, result = pcall(evaluate, override)
+	if isFine then
+		return result
+	end
+	pcall(useSkill, focus[1])
+	return nil, result
+end
+
+-- Whether the second weapon set has anything of its own.
+local function usesSets()
+	local itemsTab = build.itemsTab
+	for _, name in ipairs({ "Weapon 1 Swap", "Weapon 2 Swap" }) do
+		if itemsTab.slots[name] and itemsTab.slots[name].selItemId ~= 0 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether nobody would choose it: the plain attacks of weapons and what items do by themselves. Skills that a guide lists are always chosen.
+local grantedLabel = "granted"
+local function isOwn(group)
+	return not group.source or group.label == grantedLabel
+end
+
+-- The damage of each skill with the weapon set it is used with, to choose from. Skills without any are left out. One that works with both
+-- sets is taken with the better one, and has no set when that makes no difference.
 local function getSkills()
 	local calcs = build.calcsTab.calcs
-	local before = build.mainSocketGroup
-	local skills = { }
-	for index, group in ipairs(build.skillsTab.socketGroupList) do
+	local before, setBefore = build.skillsTab.socketGroupList[build.mainSocketGroup], build.itemsTab.activeItemSet.weaponSet
+	local hasSets = usesSets()
+	local groups = { }
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
 		if group.enabled then
-			build.mainSocketGroup = index
-			useSet(build.skillsTab:GetSocketGroupWeaponSet(group))
-			local isFine, output = pcall(function()
-				local env = calcs.initEnv(build, "CALCULATOR")
-				calcs.perform(env, true)
-				return env.player.output
-			end)
-			local name = getGroupName(group)
-			local damage = isFine and getNumbers(output).damage or 0
-			if name and damage > 0 then
-				table.insert(skills, { index = index, name = (tostring(name):gsub("%^%d", "")), damage = damage })
-			end
+			table.insert(groups, group)
 		end
 	end
-	build.mainSocketGroup = before
+	local skills = { }
+	for _, group in ipairs(groups) do
+		local sets = { }
+		for set = 1, 3 do
+			-- The list says it for all three sets, also when there are only two.
+			if group["set" .. set] ~= false and set <= build.itemsTab:GetWeaponSetCount() then
+				table.insert(sets, set)
+			end
+		end
+		local isFree = #sets > 1 or #sets == 0
+		if not hasSets and isFree then
+			sets = { 1 }
+		end
+		local best, bestSet, worst = 0, nil, nil
+		for _, set in ipairs(sets) do
+			local isFine, damage = pcall(function()
+				useSkill({ group = group, set = set })
+				local env = createEnv()
+				calcs.perform(env, true)
+				return getNumbers(env.player.output).damage
+			end)
+			damage = isFine and damage or 0
+			if not bestSet or damage > best then
+				best, bestSet = damage, set
+			end
+			worst = math.min(worst or damage, damage)
+		end
+		local index = indexOf(group)
+		local name = index and getGroupName(group)
+		if name and best > 0 then
+			table.insert(skills, {
+				index = index,
+				name = (tostring(name):gsub("%^%d", "")),
+				damage = best,
+				set = isFree and worst > 0.995 * best and 0 or bestSet,
+			})
+		end
+	end
+	build.itemsTab.activeItemSet.weaponSet = setBefore
+	build.mainSocketGroup = indexOf(before) or build.mainSocketGroup
 	return skills
 end
+
+-- The strongest skill of the other weapon set that is worth to be counted, or nil. A name asks for that one, an empty one for none.
+local function findOther(skills, main, wanted)
+	if wanted == "" or main.set == 0 then
+		return nil
+	end
+	local best
+	for _, skill in ipairs(skills) do
+		local isWanted
+		if wanted then
+			isWanted = skill.name:lower() == wanted
+		else
+			isWanted = skill.damage >= otherShare * main.damage and isOwn(build.skillsTab.socketGroupList[skill.index])
+		end
+		if isWanted and skill.set ~= 0 and skill.set ~= main.set and (not best or skill.damage > best.damage) then
+			best = skill
+		end
+	end
+	return best
+end
+
+local function setFocus(main, other)
+	local groups = build.skillsTab.socketGroupList
+	focus = { { group = groups[main.index], set = main.set == 0 and 1 or main.set } }
+	if other then
+		focus[2] = { group = groups[other.index], set = other.set }
+	end
+	useSkill(focus[1])
+end
+
+-- The skills of the character that was loaded, to choose another one of them.
+local knownSkills = { }
 
 local function createItem(text)
 	local isFine, item = pcall(function() return new("Item"):Item(text) end)
@@ -221,7 +363,8 @@ local function openBuild(xml)
 	local previous = build.spec
 	hasCharacter = false
 	isPlanned = false
-	setPassives, setInUse = nil, nil
+	focus = { }
+	knownSkills = { }
 	launcher.main:SetMode("BUILD", false, "Sidekick", xml)
 	runCallback("OnFrame")
 	local message = getError()
@@ -232,6 +375,29 @@ local function openBuild(xml)
 	-- Popups only wait for clicks.
 	launcher.main.popups = { }
 	return nil, isOutdated
+end
+
+-- Takes a skill as the one that counts, together with the one of the other weapon set.
+local function choose(main, isOutdated)
+	local other = findOther(knownSkills, main)
+	setFocus(main, other)
+	local message = calculate()
+	local numbers
+	if not message then
+		numbers, message = tryEvaluate()
+	end
+	if not numbers then
+		return { error = tostring(message) }
+	end
+	hasCharacter = true
+	return {
+		numbers = numbers,
+		skills = setmetatable(knownSkills, { __jsontype = "array" }),
+		skill = main.index,
+		set = main.set,
+		other = other and other.index or 0,
+		isOutdated = isOutdated,
+	}
 end
 
 -- Loads a character: its code as XML, and what changed since the code was made.
@@ -270,29 +436,27 @@ function questions.load(question)
 		return { error = message }
 	end
 
+	-- The player's own mark of what counts would hide the skill that was chosen here.
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		group.includeInFullDPS = false
+	end
+	local own = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	local skills = getSkills()
-	local chosen, best
+	local chosen, best, current
 	for _, skill in ipairs(skills) do
-		if skill.name == question.skill then
-			chosen = skill.index
+		if skill.name == question.skill and (not chosen or skill.damage > chosen.damage) then
+			chosen = skill
 		end
 		if not best or skill.damage > best.damage then
 			best = skill
 		end
-	end
-	local own
-	for _, skill in ipairs(skills) do
-		if skill.index == build.mainSocketGroup then
-			own = skill.index
+		if build.skillsTab.socketGroupList[skill.index] == own then
+			current = skill
 		end
 	end
-	build.mainSocketGroup = chosen or own or best and best.index or build.mainSocketGroup
-	message = calculate()
-	if message then
-		return { error = message }
-	end
-	hasCharacter = true
-	return { numbers = getNumbers(build.calcsTab.mainOutput), skills = skills, skill = build.mainSocketGroup, isOutdated = isOutdated }
+	local main = chosen or current or best or { index = build.mainSocketGroup, set = build.itemsTab.activeItemSet.weaponSet, damage = 0 }
+	knownSkills = skills
+	return choose(main, isOutdated)
 end
 
 -- The character that is played now has no code, so the last one doesn't count any more.
@@ -304,20 +468,38 @@ end
 
 -- Takes another skill as the one that counts.
 function questions.choose(question)
-	build.mainSocketGroup = question.skill
-	local message = calculate()
-	return message and { error = message } or { numbers = getNumbers(build.calcsTab.mainOutput), skill = build.mainSocketGroup }
+	for _, skill in ipairs(knownSkills) do
+		if skill.index == question.skill then
+			return choose(skill)
+		end
+	end
+	return { error = "There is no such skill." }
 end
 
 local function isCompared(slot)
 	-- Flasks and charms only work for a moment, so they change none of the numbers. Hidden are slots that the character doesn't have.
-	return not slot.slotName:match("^Flask") and not slot.slotName:match("^Charm") and (not slot.nodeId or build.spec.allocNodes[slot.nodeId] ~= nil) and slot:IsShown()
+	if slot.slotName:match("^Flask") or slot.slotName:match("^Charm") or slot.nodeId and build.spec.allocNodes[slot.nodeId] == nil then
+		return false
+	end
+	if slot.weaponSet then
+		-- The weapons of a set count when a skill is used with it, whichever set is in the hands right now.
+		for _, part in ipairs(focus) do
+			if part.set == slot.weaponSet then
+				return true
+			end
+		end
+		return slot.selItemId ~= 0 and slot.weaponSet <= build.itemsTab:GetWeaponSetCount()
+	end
+	return slot:IsShown()
 end
 
 -- What the character would have with each of the items instead of the worn one, for every slot it fits in.
 function questions.compare(question)
 	local itemsTab = build.itemsTab
-	local calculator, base = build.calcsTab:GetMiscCalculator()
+	local base, problem = tryEvaluate()
+	if not base then
+		return { error = tostring(problem) }
+	end
 	local results = { }
 	for index, text in ipairs(question.items) do
 		local slots = { }
@@ -330,24 +512,23 @@ function questions.compare(question)
 					pcall(itemsTab.CopyAnointsAndAugments, itemsTab, tried, true, false, slot.slotName)
 					tried:NormaliseQuality()
 					tried:BuildModList()
-					local isFine, output = pcall(calculator, { repSlotName = slot.slotName, repItem = tried })
-					if isFine and output then
+					local numbers, message = tryEvaluate({ repSlotName = slot.slotName, repItem = tried })
+					if numbers then
 						local worn = itemsTab.items[slot.selItemId]
-						table.insert(slots, { slot = slot.slotName, worn = worn and worn.name or nil, numbers = getNumbers(output) })
+						table.insert(slots, { slot = slot.slotName, worn = worn and worn.name or nil, numbers = numbers })
 					else
-						print("Could not compare " .. tostring(item.name) .. ": " .. tostring(output))
+						print("Could not compare " .. tostring(item.name) .. ": " .. tostring(message))
 					end
 				end
 			end
 		end
 		results[index] = { slots = setmetatable(slots, { __jsontype = "array" }) }
 	end
-	return { numbers = getNumbers(base), results = setmetatable(results, { __jsontype = "array" }) }
+	return { numbers = base, results = setmetatable(results, { __jsontype = "array" }) }
 end
 
 -- Skills that come with an item or a passive are listed in a guide like any other. The program makes them by itself as soon as there is
--- something that gives them, and takes over the gems of the guide then. Until that they do nothing.
-local grantedLabel = "granted"
+-- something that gives them, and takes over the gems of the guide then. Until that they do nothing. They have the label "granted".
 
 -- Loads a character that only exists as a plan, without any gear.
 function questions.plan(question)
@@ -382,8 +563,13 @@ function questions.plan(question)
 			end
 		end
 	end
+	-- The program knows only one weapon set for each passive. One that is taken for both works all the time, like the others.
+	for _, id in ipairs(question.shared or { }) do
+		if spec.nodes[id] then
+			spec.nodes[id].allocMode = 0
+		end
+	end
 	spec:BuildAllDependsAndPaths()
-	setPassives = question.shared and #question.shared > 0 and question.shared or nil
 	message = calculate()
 	if message then
 		return { error = message }
@@ -440,45 +626,83 @@ function questions.wear(question)
 		end
 	end
 
-	local wanted = question.skill and question.skill:lower()
-	local named = { }
-	for index, group in ipairs(groups) do
-		local name = group.enabled and getGroupName(group)
-		if name and tostring(name):gsub("%^%d", ""):lower() == wanted then
-			table.insert(named, index)
-		end
-	end
-	-- Trying all skills takes long, so only when they are asked for or it isn't clear which one is meant.
-	local skills = (question.all or #named ~= 1) and getSkills() or nil
-	local chosen = named[1]
-	local best, isBestOwn = 0, false
-	for _, skill in ipairs(skills or { }) do
-		if #named == 0 or skill.name:lower() == wanted then
-			-- Nobody follows a guide to use the plain attack of a weapon, which can look stronger as long as supports are missing.
-			local group = groups[skill.index]
-			local isOwn = not group.source or group.label == grantedLabel
-			if isOwn and not isBestOwn or isOwn == isBestOwn and skill.damage > best then
-				chosen, best, isBestOwn = skill.index, skill.damage, isOwn
-			end
-		end
-	end
-	if chosen and chosen ~= build.mainSocketGroup then
-		build.mainSocketGroup = chosen
-		isChanged = true
-	end
-	if useSet(build.skillsTab:GetSocketGroupWeaponSet(groups[build.mainSocketGroup])) then
-		isChanged = true
-	end
-	if not message and isChanged then
-		message = calculate()
-	end
 	if message then
 		return { error = message }
 	end
+	local wanted = question.skill and question.skill:lower()
+	local wantedOther = question.other and question.other:lower()
+	local function find(name)
+		local found, count = nil, 0
+		for index, group in ipairs(groups) do
+			local groupName = group.enabled and getGroupName(group)
+			if groupName and tostring(groupName):gsub("%^%d", ""):lower() == name then
+				found, count = index, count + 1
+			end
+		end
+		return count == 1 and found or nil
+	end
+	-- One weapon set is clear without trying it.
+	local function getOnlySet(index)
+		local only
+		for set = 1, 2 do
+			if index and groups[index]["set" .. set] ~= false then
+				if only then
+					return nil
+				end
+				only = set
+			end
+		end
+		return only
+	end
+	local mainIndex, otherIndex = find(wanted), wantedOther and wantedOther ~= "" and find(wantedOther) or nil
+	local mainSet, otherSet = getOnlySet(mainIndex), getOnlySet(otherIndex)
+
+	-- Trying all skills takes long, so only when they are asked for or it isn't clear which ones are meant.
+	local isClear = mainIndex and mainSet and wantedOther and (wantedOther == "" or otherIndex and otherSet and otherSet ~= mainSet)
+	local skills = (question.all or not isClear) and getSkills() or nil
+	local main, other
+	if skills then
+		local isBestOwn, hasWanted = false, false
+		for _, skill in ipairs(skills) do
+			hasWanted = hasWanted or skill.name:lower() == wanted
+		end
+		for _, skill in ipairs(skills) do
+			if not hasWanted or skill.name:lower() == wanted then
+				-- Nobody follows a guide to use the plain attack of a weapon, which can look stronger as long as supports are missing.
+				local isThisOwn = isOwn(groups[skill.index])
+				if not main or isThisOwn and not isBestOwn or isThisOwn == isBestOwn and skill.damage > main.damage then
+					main, isBestOwn = skill, isThisOwn
+				end
+			end
+		end
+		-- Without the right weapon a skill does nothing, and is still the one that counts.
+		if not hasWanted and mainIndex then
+			main = { index = mainIndex, set = mainSet or 0, damage = 0 }
+		end
+		main = main or { index = build.mainSocketGroup, set = 0, damage = 0 }
+		other = findOther(skills, main, wantedOther)
+		if not other and otherIndex and otherSet and otherSet ~= main.set then
+			other = { index = otherIndex, set = otherSet, damage = 0 }
+		end
+	else
+		main = { index = mainIndex, set = mainSet }
+		other = otherIndex and { index = otherIndex, set = otherSet } or nil
+	end
+	setFocus(main, other)
+	message = isChanged and calculate() or nil
+	local numbers
+	if not message then
+		numbers, message = tryEvaluate()
+	end
+	if not numbers then
+		return { error = tostring(message) }
+	end
 	return {
-		numbers = getNumbers(build.calcsTab.mainOutput),
+		numbers = numbers,
 		skills = skills and setmetatable(skills, { __jsontype = "array" }),
-		skill = build.mainSocketGroup,
+		skill = main.index,
+		set = main.set,
+		other = other and other.index or 0,
 		left = setmetatable(left, { __jsontype = "array" }),
 	}
 end
@@ -508,7 +732,6 @@ function questions.try(question)
 	local slot = itemsTab.slots[question.slot]
 	local results = { }
 	local isThere = slot and (slot.weaponSet and slot.weaponSet <= itemsTab:GetWeaponSetCount() or not slot.weaponSet and slot:IsShown())
-	local calculator = build.calcsTab:GetMiscCalculator()
 	for index, text in ipairs(question.items) do
 		local item = text ~= "" and createItem(text) or nil
 		results[index] = setmetatable({ }, { __jsontype = "object" })
@@ -525,14 +748,14 @@ function questions.try(question)
 			if not isFitting then
 				offHand.selItemId = 0
 			end
-			local isFine, output = pcall(calculator, { repSlotName = slot.slotName, repItem = item })
+			local numbers, message = tryEvaluate({ repSlotName = slot.slotName, repItem = item })
 			if not isFitting then
 				offHand.selItemId = kept
 			end
-			if isFine and output then
-				results[index].numbers = getNumbers(output)
+			if numbers then
+				results[index].numbers = numbers
 			else
-				print("Could not try " .. tostring(item and item.name) .. ": " .. tostring(output))
+				print("Could not try " .. tostring(item and item.name) .. ": " .. tostring(message))
 			end
 		end
 	end
@@ -678,41 +901,46 @@ local function addModifier(item, mod)
 	end
 end
 
+-- One number to compare: damage of both weapon sets and toughness, like NumbersChange.cs does it.
+local function getWorth(numbers, now)
+	local damage = now.damage > 0 and numbers.damage / now.damage or 0
+	if now.otherDamage and now.otherDamage > 0 and numbers.otherDamage then
+		damage = damage ^ (2 / 3) * (numbers.otherDamage / now.otherDamage) ^ (1 / 3)
+	end
+	return damage + (now.hitPool > 0 and numbers.hitPool / now.hitPool or 0)
+end
+
 -- The slot where the item is worth the most for the character, and what the character has with it.
 local function findSlot(text)
 	if not hasCharacter then
 		return nil
 	end
-	local calculator, base = build.calcsTab:GetMiscCalculator()
-	local best, bestOutput, bestWorth
+	local now = tryEvaluate()
+	if not now then
+		return nil
+	end
+	local best, bestNumbers, bestWorth
 	local item = createItem(text)
 	for _, slot in ipairs(build.itemsTab.orderedSlots) do
 		if isCompared(slot) and build.itemsTab:IsItemValidForSlot(item, slot.slotName) then
-			local isFine, output = pcall(calculator, { repSlotName = slot.slotName, repItem = change(text, slot) })
-			if isFine and output then
-				local numbers, now = getNumbers(output), getNumbers(base)
-				local worth = (now.damage > 0 and numbers.damage / now.damage or 0) + (now.hitPool > 0 and numbers.hitPool / now.hitPool or 0)
+			local numbers = tryEvaluate({ repSlotName = slot.slotName, repItem = change(text, slot) })
+			if numbers then
+				local worth = getWorth(numbers, now)
 				if not best or worth > bestWorth then
-					best, bestOutput, bestWorth = slot, numbers, worth
+					best, bestNumbers, bestWorth = slot, numbers, worth
 				end
 			end
 		end
 	end
-	return best, bestOutput, base and getNumbers(base), calculator
+	return best, bestNumbers, now
 end
 
-local function try(calculator, slot, text, action)
+local function try(slot, text, action)
 	if not slot then
 		return nil
 	end
-	local isFine, output = pcall(function()
-		return calculator({ repSlotName = slot.slotName, repItem = change(text, slot, action) })
-	end)
-	if isFine and output then
-		local numbers = getNumbers(output)
-		return { damage = numbers.damage, hitPool = numbers.hitPool, life = numbers.life, energyShield = numbers.energyShield }
-	end
-	return nil
+	local isFine, changed = pcall(change, text, slot, action)
+	return isFine and tryEvaluate({ repSlotName = slot.slotName, repItem = changed }) or nil
 end
 
 -- Everything that can still be added to an item, and what the character would have with it.
@@ -721,7 +949,7 @@ function questions.craft(question)
 	if not item or not item.affixes or not item.base then
 		return { error = "Not an item that can be crafted." }
 	end
-	local slot, with, now, calculator = findSlot(question.text)
+	local slot, with, now = findSlot(question.text)
 	local found = findModifiers(item)
 	local level = item.itemLevel or 100
 	local groups = { }
@@ -738,7 +966,7 @@ function questions.craft(question)
 		-- Trying every tier takes long. What is between the lowest, the middle and the best follows from them.
 		local tried = { }
 		for _, index in ipairs({ 1, math.ceil(#tiers / 2), #tiers }) do
-			tried[index] = tried[index] or try(calculator, slot, question.text, function(changed) addModifier(changed, tiers[index].mod) end)
+			tried[index] = tried[index] or try(slot, question.text, function(changed) addModifier(changed, tiers[index].mod) end)
 		end
 		for index, tier in ipairs(tiers) do
 			table.insert(modifiers, {
@@ -783,13 +1011,13 @@ function questions.runes(question)
 		-- Something is in there that the program doesn't know.
 		empty = { }
 	end
-	local slot, with, now, calculator = findSlot(question.text)
+	local slot, with, now = findSlot(question.text)
 	local runes = { }
 	if #empty > 0 then
 		for _, rune in ipairs(build.itemsTab:GetValidRunesForItem(item)) do
 			if rune.name and rune.name ~= "None" and not rune.isSocketBound then
 				local count = rune.limit == 1 and 1 or #empty
-				local numbers = try(calculator, slot, question.text, function(changed)
+				local numbers = try(slot, question.text, function(changed)
 					for index = 1, count do
 						changed.runes[empty[index]] = rune.name
 					end
@@ -808,7 +1036,7 @@ function questions.essences(question)
 	if not item then
 		return { error = "Not an item." }
 	end
-	local slot, with, now, calculator = findSlot(question.text)
+	local slot, with, now = findSlot(question.text)
 	local found = findModifiers(item)
 	local essences = { }
 	for _, essence in pairs(data.essences) do
@@ -818,7 +1046,7 @@ function questions.essences(question)
 			table.insert(essences, {
 				name = essence.name,
 				text = table.concat(getModLines(mod), ", "),
-				numbers = try(calculator, slot, question.text, function(changed)
+				numbers = try(slot, question.text, function(changed)
 					changed.rarity = "RARE"
 					changed.title = "Crafted"
 					changed.namePrefix, changed.nameSuffix = "", ""

@@ -55,7 +55,7 @@ public class PlannedCharacterTests
         // At level 100 all are there. Four are in both sets, and the file has each only once.
         var all = Planner.Create(Shadow with { Level = 100 })!;
         Assert.Equal(start + 100 + 20 + 20 - 4, CountNodes(Shadow with { Level = 100 }));
-        Assert.Equal(4, all.Shared.Count(x => x.Sets.Count == 2));
+        Assert.Equal(4, all.Shared.Count);
     }
 
     [Fact]
@@ -173,11 +173,58 @@ public class PlannedCharacterTests
             var worn = (await fixture.Engine.PlanAsync(character, new Dictionary<GearSlot, string>(gear) { [slot] = item }))!.Numbers;
 
             Assert.Equal(worn.Damage, tried.Damage, 3);
+            Assert.Equal(worn.OtherDamage ?? 0, tried.OtherDamage ?? 0, 3);
             Assert.Equal(worn.HitPool, tried.HitPool, 3);
             Assert.Equal(worn.FireTotal, tried.FireTotal, 3);
             Assert.Equal(worn.Evasion, tried.Evasion, 3);
             Assert.Equal(worn.Dexterity, tried.Dexterity, 3);
         }
+    }
+
+    [Fact]
+    public async Task BothWeaponSetsCount()
+    {
+        using var fixture = EngineFixture.Create();
+        if (fixture == null) return;
+
+        var profile = (await fixture.Engine.PlanAsync(Shadow, PlannedGear.Daggers))!;
+        Assert.Equal("Viper Strike", profile.Skill!.Name);
+        Assert.Equal(2, profile.Skill.Set);
+        Assert.Equal(1, profile.Other!.Set);
+        Assert.Contains(profile.Other.Name, (string[])["Whirling Blades", "Blade Vortex"]);
+        Assert.Equal(profile.Other.Damage, profile.Numbers.OtherDamage!.Value, 3);
+        Assert.Contains("set II counts two thirds", profile.Shares);
+
+        // The other way round it is the same character.
+        var swapped = (await fixture.Engine.PlanAsync(Shadow with { MainSkill = profile.Other.Name }, PlannedGear.Daggers))!;
+        Assert.Equal("Viper Strike", swapped.Other!.Name);
+        Assert.Equal(profile.Numbers.Damage, swapped.Numbers.OtherDamage!.Value, 3);
+        Assert.Equal(profile.Numbers.OtherDamage!.Value, swapped.Numbers.Damage, 3);
+
+        // Each weapon only helps the skill it is used with, a ring helps both.
+        var better = PlannedGear.Dagger.Replace("132%", "170%");
+        var first = new NumbersChange(profile.Numbers, await TryAsync(Shadow, GearSlot.Weapon1, better));
+        var second = new NumbersChange(profile.Numbers, await TryAsync(Shadow, GearSlot.Weapon2, better));
+        var ring = new NumbersChange(profile.Numbers, await TryAsync(Shadow, GearSlot.Ring1, PlannedGear.Ring(20) + "\nAdds 10 to 20 Physical Damage to Attacks"));
+        Assert.Equal(0, first.MainDamage!.Value, 3);
+        Assert.True(first.OtherDamage > 3);
+        Assert.Equal(0, second.OtherDamage!.Value, 3);
+        Assert.True(second.MainDamage > 3);
+        Assert.True(second.Damage > first.Damage);
+        Assert.True(ring is { MainDamage: > 3, OtherDamage: > 3 });
+
+        // One set, one skill. What the guide has for the other set does nothing without a weapon.
+        var ranger = (await fixture.Engine.PlanAsync(Ranger, PlannedGear.Bow))!;
+        Assert.Equal(1, ranger.Skill!.Set);
+        Assert.Null(ranger.Other);
+        Assert.Null(ranger.Numbers.OtherDamage);
+        Assert.Equal(ranger.Numbers.Damage, ranger.Numbers.CombinedDamage);
+
+        // A skill that was asked for stays the same with every gear, and an empty one means none.
+        Assert.Equal("Blade Vortex", (await fixture.Engine.PlanAsync(Shadow with { OtherSkill = "Blade Vortex" }, PlannedGear.Daggers))!.Other!.Name);
+        Assert.Null((await fixture.Engine.PlanAsync(Shadow with { OtherSkill = "" }, PlannedGear.Daggers))!.Other);
+
+        async Task<CharacterNumbers> TryAsync(PlannedCharacter character, GearSlot slot, string item) => (await fixture.Engine.TryInPlaceAsync(character, PlannedGear.Daggers, slot, [item]))!.Single()!;
     }
 
     [Fact]
