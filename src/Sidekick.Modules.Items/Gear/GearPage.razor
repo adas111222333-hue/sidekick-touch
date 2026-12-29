@@ -5,7 +5,6 @@
 @page "/build/gear/{Target}"
 @using Sidekick.Builds.Models
 @using Sidekick.Modules.Builds.Parts
-@using Sidekick.Modules.Builds.Tabs
 @using Sidekick.Modules.Items.Shop
 @using Sidekick.Modules.Items.Shop.Set
 @inherits ShopComponent
@@ -14,7 +13,7 @@
 <LayoutMenu>
     <ChildContent>
         <div class="text-stone-200">
-            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-3">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900 flex flex-wrap items-center gap-2"><div class="segments grid! grid-cols-3 grow">
                 @foreach (var (id, label, icon) in Tabs)
                 {
                     <button type="button" @key="id" @onclick="() => Open(id)" class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-base whitespace-nowrap @(id == Current ? "is-on" : "")">
@@ -22,7 +21,7 @@
                         <span>@label</span>
                     </button>
                 }
-            </div></div>
+            </div><MoneyInput/></div>
             <div class="@(BuildRescue.IsSimple ? "" : "page-in") px-3 pb-3" @key="Current">
                 @switch (Current)
                 {
@@ -31,15 +30,7 @@
                     case "buy":
                         <ListTab/> break;
                     default:
-                        @if (Advice is { } advice)
-                        {
-                            <GearTab Advice="advice" Target="@(Enum.TryParse<GearSlot>(Target, out var slot) ? slot : null)"/>
-                        }
-                        else
-                        {
-                            <ShopNote Button="Choose a build">Follow a build, and I show which of your items needs an upgrade first.</ShopNote>
-                        }
-                        break;
+                        <WornTab Target="@(Enum.TryParse<GearSlot>(Target, out var slot) ? slot : null)"/> break;
                 }
             </div>
             <UndoBar/>

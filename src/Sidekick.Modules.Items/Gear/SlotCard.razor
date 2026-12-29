@@ -1,0 +1,100 @@
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Shop.Round
+@using Sidekick.Modules.Items.Upgrades
+
+@* One slot: the item that is worn, what the build wants there, and what to do about it. *@
+@if (!Slot.Slot.IsFlaskOrCharm())
+{
+    <button type="button" class="mb-2 w-full h-12 rounded-xl inline-flex items-center justify-center gap-2 @(Slot.Score is null or < 90 ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="OnFind"><Icon Svg="Lucide.Search"/> Find a better one</button>
+}
+@if (Found?.Best is { } best)
+{
+    <button type="button" class="mb-2 w-full min-h-14 flex items-center gap-3 rounded-xl border border-emerald-600 bg-emerald-950/60 px-3 py-1.5 text-left" @onclick="() => OnOpen.InvokeAsync(best)">
+        <span class="grow min-w-0 leading-snug"><span class="block text-xs text-emerald-200">Best for your money</span><span class="block truncate @(best.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(best.Item?.Name ?? best.Result.Item.Name) <span class="text-sm text-emerald-300">@best.Effect?.Summary</span></span></span>
+        <Money Exalted="(decimal?)best.Price" Rates="Rates" ShowsOthers="true" Class="text-white"/>
+    </button>
+}
+
+@foreach (var wanted in Slot.Wanted)
+{
+    <div class="mb-2 rounded-xl bg-stone-950/60 px-3 py-2" @key="wanted">
+        <div class="text-sm"><span class="text-stone-400">Your build wants</span> <span class="@(wanted.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@wanted.GetTitle()</span>
+            @if (wanted.FromLevel is { } level && level > Advice.Character.Level)
+            {
+                <span class="ml-1.5 text-xs text-stone-400">from level @level</span>
+            }
+        </div>
+        @if (wanted.Stats.Count > 0)
+        {
+            <div class="flex flex-wrap gap-1 mt-1">
+                @foreach (var stat in wanted.Stats)
+                {
+                    var isMissing = Slot.Missing.Contains(stat.Text);
+                    <span class="px-2 py-0.5 rounded-md text-xs inline-flex items-center gap-1 @(Slot.Equipped == null ? "bg-stone-700" : isMissing ? "bg-red-950 text-red-200" : "bg-emerald-950 text-emerald-200")">@if (Slot.Equipped != null) {<Icon Svg="@(isMissing ? Lucide.X : Lucide.Check)" Size="UiIconSize.Small"/>}@StatName.Get(stat.Text)</span>
+                }
+            </div>
+        }
+        @if (wanted.UniqueStats.Count > 0)
+        {
+            <details class="text-xs text-sky-200">
+                <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-stone-400">What it does <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+                @foreach (var stat in wanted.UniqueStats)
+                {
+                    <div class="whitespace-pre-line leading-snug">@stat</div>
+                }
+            </details>
+        }
+        @if (wanted.Runes.Count > 0)
+        {
+            <div class="text-xs text-stone-400 mt-1">Runes: <span class="text-indigo-300">@string.Join(", ", wanted.Runes.GroupBy(x => x).Select(x => x.Count() > 1 ? $"{x.Count()}x {x.Key}" : x.Key))</span></div>
+        }
+        @if (wanted.Anointment != null)
+        {
+            <AnointmentInfo Item="wanted"/>
+        }
+        @if (!string.IsNullOrWhiteSpace(wanted.Note))
+        {
+            <div class="text-sm text-stone-300 mt-1 whitespace-pre-line">@wanted.Note</div>
+        }
+        <NeedLine Need="Advice.Needs.GetValueOrDefault(Slot.Slot)" Worn="Slot.Equipped"/>
+    </div>
+}
+@if (Slot.Equipped is { } worn)
+{
+    <GameTooltip Item="worn"/>
+}
+else
+{
+    <div class="rounded-xl bg-stone-800 p-3 text-sm text-stone-300">I don't know what you wear here. Read your gear in the game, or load your character.</div>
+}
+<AuthorSays Advice="Advice" Slot="Slot.Slot" Class="mt-1"/>
+
+@code {
+
+    [Parameter]
+    public required BuildAdvice Advice { get; set; }
+
+    [Parameter]
+    public required GearSlotAdvice Slot { get; set; }
+
+    /// <summary>
+    /// What the search for the best upgrade found here, or null.
+    /// </summary>
+    [Parameter]
+    public SlotUpgrade? Found { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+    [Parameter]
+    public EventCallback OnFind { get; set; }
+
+    /// <summary>
+    /// Called with the offer the player wants to look at.
+    /// </summary>
+    [Parameter]
+    public EventCallback<UpgradeOffer> OnOpen { get; set; }
+
+}

@@ -1,0 +1,257 @@
+@inherits ShopComponent
+@using Microsoft.Extensions.DependencyInjection
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Characters
+@using Sidekick.Builds.Guides
+@using Sidekick.Builds.Models
+@using Sidekick.Common.Platform
+@using Sidekick.Modules.Builds.Characters
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Shop
+@using Sidekick.Modules.Items.Shop.Round
+@using Sidekick.Modules.Items.Upgrades
+
+@* What is worn, slot by slot, and what to buy first for the money. *@
+@if (Advice is not { } advice)
+{
+    <ShopNote Button="Choose a build">Follow a build, and I show which of your items needs an upgrade first.</ShopNote>
+    return;
+}
+
+<div class="flex flex-wrap items-center gap-2 mb-3">
+    <CharacterNumbersCard/>
+    <div class="grow"></div>
+    <button type="button" class="shrink-0 h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2" @onclick="UpdateAsync"><Icon Svg="Lucide.RefreshCw"/> @(Tracker.Current?.ImportedAt == null ? "Load my character" : "Update")</button>
+    @if (Picker != null)
+    {
+        <button type="button" class="shrink-0 h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 @(advice.Gear.NoGearKnown ? "bg-violet-700 text-white" : "bg-stone-800")" @onclick="() => Picker.Start(Collector)"><Icon Svg="Lucide.ScanLine"/> Read my gear</button>
+    }
+</div>
+
+<div class="flex flex-wrap items-start gap-3">
+    <div class="grow basis-[22rem] min-w-0 max-w-xl min-[860px]:sticky min-[860px]:top-16">
+        <GameInventory Items="Worn" Labels="Labels" Busy="Searching" Selected="Selected" SelectedChanged="Select" ShowsSet2="@advice.Gear.Slots.Any(x => x.Slot is GearSlot.Weapon2 or GearSlot.Offhand2)"/>
+        @if (Small.Count > 0)
+        {
+            <div class="mt-2 flex flex-wrap gap-1.5">
+                @foreach (var slot in Small)
+                {
+                    <button type="button" @key="slot.Slot" class="h-11 px-3 rounded-lg text-sm inline-flex items-center gap-2 @(Selected == slot.Slot ? "bg-violet-700 text-white" : "bg-stone-800 text-stone-300")" @onclick="() => Select(slot.Slot)"><Icon Svg="BuildStyles.GetSlotIcon(slot.Slot)" Size="UiIconSize.Small"/> @slot.Slot.GetName()</button>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="grow basis-[24rem] min-w-0">
+        @if (Selected is { } shown && advice.Gear.Slots.FirstOrDefault(x => x.Slot == shown) is { } details)
+        {
+            <div class="page-in" @key="shown">
+                <button type="button" class="h-11 mb-1 pr-3 inline-flex items-center gap-1 text-sm text-violet-300" @onclick="() => Select(shown)"><Icon Svg="Lucide.ChevronLeft"/> All slots</button>
+                <SlotCard Advice="advice" Slot="details" Found="Find(shown)" Rates="Rates" OnFind="() => Open(shown, null)" OnOpen="x => Open(shown, x)"/>
+            </div>
+        }
+        else
+        {
+            @if (advice.Gear.NoGearKnown)
+            {
+                <div class="mb-3 rounded-xl bg-stone-800 p-4 text-stone-300">I don't know what you wear yet. Load your character or read your gear in the game, then I show your weakest slots and what to buy first.</div>
+            }
+            else if (Budget is not > 0)
+            {
+                <div class="mb-3 rounded-xl bg-stone-800 p-4 text-stone-300">Type in your money at the top, and I find what helps your character the most for it.</div>
+            }
+            else if (!Round.Runner.IsRunning && Left.Count > 0)
+            {
+                <button type="button" class="mb-3 w-full min-h-13 px-4 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2" @onclick="StartRound"><Icon Svg="Lucide.CircleArrowUp"/> @(Results.Count == 0 ? "Find my best upgrade" : $"Go on, {Left.Count} slots left")</button>
+            }
+            <RunnerBar Runner="Round.Runner"/>
+
+            @if (Plan is { Offers.Count: > 1 } plan)
+            {
+                <div class="page-in mb-3 rounded-xl border border-emerald-600 bg-emerald-950/60 px-3 py-2 flex items-center gap-3">
+                    <span class="grow text-sm text-emerald-100">Best for your money: the @plan.Offers.Count marked ones together. Buy one, update, then look again.</span>
+                    <Money Exalted="(decimal)plan.Price" Rates="Rates" ShowsOthers="true" Class="text-lg text-white"/>
+                </div>
+            }
+
+            @if (Rows.Count > 0)
+            {
+                <div class="flex items-baseline gap-2 mb-1.5"><span class="grow font-caps text-lg text-white">@(Results.Count > 0 ? "Best first" : "Weakest first")</span>@if (Results.Count > 0 && Round.At is { } time) {<span class="text-xs text-stone-400">prices from @AgeText.Get(time)</span>}</div>
+            }
+            <div class="space-y-1.5">
+                @foreach (var (slot, result) in Rows)
+                {
+                    var isPicked = Plan?.Offers.Any(x => x.Slot == slot.Slot) == true;
+                    <button type="button" @key="slot.Slot" class="w-full min-h-14 flex items-center gap-3 rounded-xl border bg-stone-800 px-2 py-1.5 text-left @(isPicked ? "border-emerald-600" : "border-stone-700/60")" @onclick="() => Select(slot.Slot)">
+                        <span class="shrink-0 w-11 text-center text-sm @GetColor(slot.Score)">@(slot.Score is { } score ? $"{score}%" : "?")</span>
+                        <span class="grow min-w-0 leading-snug">
+                            <span class="block truncate text-xs text-stone-400">@slot.Slot.GetName()@(slot.Equipped != null ? $" · {slot.Equipped.Name}" : "")</span>
+                            @if (result?.Best is { } best)
+                            {
+                                <span class="block truncate text-sm @(best.Item?.IsUnique == true ? "text-orange-400" : "text-yellow-200")">@(best.Item?.Name ?? best.Result.Item.Name) <span class="text-emerald-300">@(best.Effect?.Summary ?? $"+{Math.Max(0, best.Score - result.WornScore):0}")</span></span>
+                            }
+                            else
+                            {
+                                <span class="block truncate text-sm text-stone-200">@(result?.Problem ?? slot.Summary)</span>
+                            }
+                        </span>
+                        @if (result?.Best is { } offer)
+                        {
+                            <span class="shrink-0 text-right leading-tight"><Money Exalted="(decimal?)offer.Price" Rates="Rates" Class="text-white"/></span>
+                        }
+                        <Icon Svg="Lucide.ChevronRight" Class="shrink-0 text-stone-500"/>
+                    </button>
+                }
+            </div>
+            @if (ShopText != null)
+            {
+                <button type="button" class="mt-3 w-full min-h-11 px-3 py-2 rounded-xl bg-stone-950/60 text-sm text-violet-200 inline-flex items-center justify-center gap-2" @onclick="SearchShopAsync"><Icon Svg="Lucide.Search"/> @(IsCopied ? "Copied. Tap the game's search box and paste it" : "Light up what my build wants in a shop or my stash")</button>
+            }
+            <JewelList Advice="advice"/>
+            <TopicNotes Stage="advice.Stage" Guide="advice.Guide" Title="The author about gear" Topic="GuideTopic.Gear" Class="mt-3"/>
+        }
+    </div>
+</div>
+
+@inject IServiceProvider ServiceProvider
+@inject IClipboardProvider Clipboard
+@inject ICharacterTracker Tracker
+@inject CharacterCodeWatcher Watcher
+@inject GearCollector Collector
+@inject UpgradeRound Round
+
+@code {
+
+    /// <summary>
+    /// The slot a step leads to, or null.
+    /// </summary>
+    [Parameter]
+    public GearSlot? Target { get; set; }
+
+    private GearSlot? lastTarget;
+
+    private GearSlot? Selected { get; set; }
+
+    private bool IsCopied { get; set; }
+
+    private IItemPicker? Picker => ServiceProvider.GetService<IItemPicker>();
+
+    private int? Budget => Book.GetMoney(Rates) is { } money ? (int)Math.Min(1_000_000, Math.Ceiling(money)) : null;
+
+    private IReadOnlyList<SlotUpgrade> Results { get; set; } = [];
+
+    private UpgradePlan? Plan { get; set; }
+
+    /// <summary>
+    /// The slots that weren't looked at yet.
+    /// </summary>
+    private IReadOnlyList<GearSlot> Left { get; set; } = [];
+
+    /// <summary>
+    /// The slots in the order they matter: after a search those that gain the most, before it the weakest.
+    /// </summary>
+    private IReadOnlyList<(GearSlotAdvice Slot, SlotUpgrade? Result)> Rows { get; set; } = [];
+
+    private IReadOnlyDictionary<GearSlot, CopiedItem?> Worn { get; set; } = new Dictionary<GearSlot, CopiedItem?>();
+
+    private IReadOnlyDictionary<GearSlot, string> Labels { get; set; } = new Dictionary<GearSlot, string>();
+
+    private IReadOnlySet<GearSlot> Searching => Round.Current is { } slot ? new HashSet<GearSlot> { slot } : [];
+
+    /// <summary>
+    /// Flasks and charms, which the inventory has no place for.
+    /// </summary>
+    private IReadOnlyList<GearSlotAdvice> Small { get; set; } = [];
+
+    /// <summary>
+    /// The slots that need something the most come first, because the search box of the game only takes a short text.
+    /// </summary>
+    private string? ShopText { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Round.Changed += OnRoundChanged;
+        await base.OnInitializedAsync();
+        Collect();
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Target == lastTarget) return;
+
+        lastTarget = Target;
+        Selected = Target;
+    }
+
+    protected override void OnChanged() => Collect();
+
+    protected override void OnMoneyChanged() => Collect();
+
+    private void Collect()
+    {
+        if (Advice is not { } advice) return;
+
+        Round.Prepare(advice, Budget);
+        Results = Round.Results;
+        Left = UpgradeRound.GetSlots(advice).Where(x => !Round.IsDone(x)).ToList();
+        Plan = Budget is { } money ? UpgradePlanner.Create(Results, money) : null;
+        Worn = advice.Gear.Slots.ToDictionary(x => x.Slot, x => x.Equipped);
+        Labels = advice.Gear.Slots.Where(x => x.Score != null).ToDictionary(x => x.Slot, x => $"{x.Score}%");
+        Small = advice.Gear.Slots.Where(x => x.Slot.IsFlaskOrCharm() || x.Slot is GearSlot.Weapon3 or GearSlot.Offhand3 or GearSlot.Ring3).ToList();
+        ShopText = ShopSearch.Create(advice.Gear.FurthestBehind.SelectMany(advice.Stage.GetGear).Concat(advice.Stage.Gear));
+        var slots = advice.Gear.Slots.Where(x => !x.Slot.IsFlaskOrCharm() && x.Wanted.Count > 0).ToList();
+        var order = Results.Select(x => x.Slot).Concat(UpgradeRound.GetSlots(advice)).Distinct().ToList();
+        Rows = slots.Where(x => order.Contains(x.Slot)).OrderBy(x => order.IndexOf(x.Slot)).Select(x => (x, Find(x.Slot))).ToList();
+    }
+
+    private SlotUpgrade? Find(GearSlot slot) => Results.FirstOrDefault(x => x.Slot == slot);
+
+    private void OnRoundChanged() => _ = InvokeAsync(() =>
+    {
+        Collect();
+        StateHasChanged();
+    });
+
+    private void Select(GearSlot slot) => Selected = Selected == slot ? null : slot;
+
+    private void StartRound()
+    {
+        if (Advice is { } advice && Budget is { } budget) _ = Round.RunAsync(advice, budget);
+    }
+
+    private void Open(GearSlot slot, UpgradeOffer? offer)
+    {
+        Place.OfferId = offer?.Result.Id;
+        Navigation.NavigateTo($"/upgrade/{slot}/{(offer == null ? "" : "best")}".TrimEnd('/'));
+    }
+
+    private Task UpdateAsync() => RunAsync(async () =>
+    {
+        // What to do in the browser is on that page, for when the player looks back.
+        Navigation.NavigateTo("/build/builds");
+        await Watcher.StartAsync();
+    });
+
+    private Task SearchShopAsync() => RunAsync(async () =>
+    {
+        if (ShopText is not { } text || (ServiceProvider.GetService<IGameTyper>() is { } typer && await typer.SearchAsync(text))) return;
+
+        await Clipboard.SetText(text);
+        IsCopied = true;
+    });
+
+    private static string GetColor(int? score) => score switch
+    {
+        null => "text-stone-500",
+        >= 70 => "text-emerald-400",
+        >= 40 => "text-amber-300",
+        _ => "text-red-400",
+    };
+
+    public override void Dispose()
+    {
+        Round.Changed -= OnRoundChanged;
+        base.Dispose();
+    }
+
+}

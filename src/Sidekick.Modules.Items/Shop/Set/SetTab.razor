@@ -30,7 +30,6 @@ else
             <button type="button" class="size-11 rounded-lg bg-stone-800 flex items-center justify-center" aria-label="Higher level" @onclick="() => StepLevelAsync(1)"><Icon Svg="Lucide.Plus"/></button>
         </div>
         <button type="button" class="h-13 max-w-56 px-3 rounded-xl bg-stone-950/70 text-left leading-tight" aria-label="Another stage of the guide" @onclick="StepStageAsync"><span class="block text-xs text-stone-400">Stage of the guide</span><span class="block truncate text-white">@(Builder.Advice?.Stage.Name)</span></button>
-        <MoneyInput OnSet="ChangeAsync"/>
     </div>
     <div class="flex flex-wrap items-center gap-2 mb-3">
         <div class="segments">
@@ -249,6 +248,8 @@ else
     private SetFile? LastSet => Session.Guide is { } guide && Builder.Saved is { } saved && saved.GuideId == guide.Id ? saved : null;
 
     protected override void OnChanged() => Prepare();
+
+    protected override void OnMoneyChanged() => Prepare();
 
     private string GetPrice(double price) => Rates.Get(ShopRates.Divine) is { } divine && price >= (double)divine / 2
         ? $"{ShopRates.Format((decimal)price / divine)} div"
