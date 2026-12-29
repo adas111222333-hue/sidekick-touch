@@ -156,9 +156,12 @@ public sealed class ExtraAdviser(IDamageEngine engine, IItemAdvisor items, Marke
         var bare = SetChange.Of(without);
         var start = sum + SetChange.Between(SetChange.Of(before), without);
         var now = rating.Get(sum);
-        return tried.All
+        var rated = tried.All
             .Where(x => x.Numbers != null)
             .Select(x => (Extra: x, Gain: rating.Get(start + SetChange.Between(bare, x.Numbers!)) - now, IsWanted: wanted.Contains(x.Name, StringComparer.OrdinalIgnoreCase)))
+            .ToList();
+        logger.LogInformation("[Extras] Tried {Count} anoints, now {Current}, without one {Without:0.000}. Best: {Best}.", rated.Count, all.Current ?? "none", rating.Get(start) - now, string.Join(", ", rated.OrderByDescending(x => x.Gain).Take(3).Select(x => $"{x.Extra.Name} {x.Gain:0.000}")));
+        return rated
 
             // The author has a reason that no calculation may show, so the guide's own stays first as long as it isn't far behind.
             .OrderByDescending(x => x.Gain + (x.IsWanted ? GuideHead : 0) - (PriceWeight * (costs[x.Extra.Name] ?? 0) / Math.Max(1, money)))

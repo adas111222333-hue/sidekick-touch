@@ -60,6 +60,11 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     private static readonly TimeSpan JustClosedTime = TimeSpan.FromMilliseconds(500);
 
     /// <summary>
+    /// How long the game may be without the focus while an item is picked.
+    /// </summary>
+    private static readonly TimeSpan FocusPatience = TimeSpan.FromMilliseconds(700);
+
+    /// <summary>
     /// How long an open window may stay when collecting starts, and how long to wait for the next item.
     /// </summary>
     private static readonly TimeSpan CollectorStart = TimeSpan.FromSeconds(2);
@@ -137,6 +142,16 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     /// Since when the sheet stays until the prices are there, or 0. Without it, the next tap would be a click in the game.
     /// </summary>
     private long coveringSince;
+
+    /// <summary>
+    /// Since when the prices are there while the sheet still covers them, or 0.
+    /// </summary>
+    private long pricesSince;
+
+    /// <summary>
+    /// When the game was in front the last time.
+    /// </summary>
+    private long gameSeenAt;
 
     /// <summary>
     /// Whether the sheet is there because a finger is on the button.
@@ -248,7 +263,10 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             }
 
             var isPlaying = processProvider.IsPathOfExileInFocus || processProvider.IsSidekickInFocus;
-            if (state == TouchButtonState.Picking && !isPreparing && (!processProvider.IsPathOfExileInFocus || Stopwatch.GetElapsedTime(pickingSince) > PickTimeout))
+            if (processProvider.IsPathOfExileInFocus || state != TouchButtonState.Picking || isPreparing) gameSeenAt = Stopwatch.GetTimestamp();
+
+            // The game can lose the focus for a blink when a window opens or closes. That is no reason to stop, or the next tap is a click in the game.
+            if (state == TouchButtonState.Picking && !isPreparing && (Stopwatch.GetElapsedTime(gameSeenAt) > FocusPatience || Stopwatch.GetElapsedTime(pickingSince) > PickTimeout))
             {
                 StopPicking();
             }
@@ -684,17 +702,29 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             return;
         }
 
-        if (!(IsOverlayVisible && OperatingSystem.IsLinux() && shield is { IsCovering: true }) && Stopwatch.GetElapsedTime(coveringSince) < CoverTimeout)
+        if (!IsOverlayVisible)
         {
-            return;
+            pricesSince = 0;
         }
+        else if (pricesSince == 0)
+        {
+            // The prices open right where the finger is. Who tapped the item twice or three times would press one of their buttons, and some of them
+            // open the browser. So the sheet goes above them until the finger is quiet.
+            pricesSince = Stopwatch.GetTimestamp();
+            sheet.Raise();
+            RaiseControls();
+        }
+
+        if (!(IsOverlayVisible && OperatingSystem.IsLinux() && shield is { IsCovering: true }) && Stopwatch.GetElapsedTime(coveringSince) < CoverTimeout) return;
+        if (pricesSince != 0 && Stopwatch.GetElapsedTime(sheet.TouchedAt) < QuietPricesTime && Stopwatch.GetElapsedTime(pricesSince) < LongestQuietTime) return;
 
         var since = coveringSince;
         DispatcherTimer.RunOnce(() =>
         {
-            if (coveringSince == since)
+            if (coveringSince == since && (pricesSince == 0 || Stopwatch.GetElapsedTime(sheet.TouchedAt) >= QuietPricesTime || Stopwatch.GetElapsedTime(pricesSince) >= LongestQuietTime))
             {
                 coveringSince = 0;
+                pricesSince = 0;
                 sheet.Hide();
             }
         }, TimeSpan.FromMilliseconds(120));
@@ -704,6 +734,13 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     /// How long to wait for the prices before the game can be touched again.
     /// </summary>
     private static readonly TimeSpan CoverTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// How long there must be no more taps before the prices can be tapped, and how long to wait for that at most.
+    /// </summary>
+    private static readonly TimeSpan QuietPricesTime = TimeSpan.FromMilliseconds(400);
+
+    private static readonly TimeSpan LongestQuietTime = TimeSpan.FromSeconds(2);
 
     private const string PickingHint = "Tap an item, or slide until the game shows it";
 

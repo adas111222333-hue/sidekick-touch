@@ -13,7 +13,7 @@
     }
     else
     {
-        <button type="button" class="w-full min-h-12 px-3 py-2 rounded-xl bg-stone-800 text-sm text-stone-200 inline-flex items-center justify-center gap-2 disabled:opacity-60 @Class" disabled="@IsLoading" @onclick="FindAsync"><Icon Svg="Lucide.Gem"/> @(IsLoading ? "Trying every rune and anoint on your character..." : Plan != null ? "Your sockets are full and your anoint is right" : "Best runes and anoint for what I wear")</button>
+        <button type="button" class="w-full min-h-12 px-3 py-2 rounded-xl bg-stone-800 text-sm text-stone-200 inline-flex items-center justify-center gap-2 disabled:opacity-60 @Class" disabled="@IsLoading" @onclick="FindAsync"><Icon Svg="Lucide.Gem"/> @(IsLoading ? "Trying every rune and anoint on your character..." : Plan != null ? "Nothing better to add: no socket is free, and no other anoint does more" : "Best runes and anoint for what I wear")</button>
     }
 }
 
