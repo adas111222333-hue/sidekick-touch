@@ -52,7 +52,7 @@ public class PassivePlanTests
         Assert.Equal([0, 0], advice.FreeWeaponSet);
         Assert.Equal("Level 41", advice.Later[0].Reason);
         Assert.Equal("Level 42", advice.Later[1].Reason);
-        Assert.Single(advice.Later.SelectMany(x => x.Passives).Where(x => x.State == AdviceState.Next).Select(x => x.Passive.WeaponSet).Distinct().Where(x => x is 0 or 1));
+        Assert.Single(advice.Later.SelectMany(x => x.Passives).Where(x => x.State == AdviceState.Next).Select(x => x.Passive.WeaponSet).Distinct(), x => x is 0 or 1);
     }
 
     [Fact]
