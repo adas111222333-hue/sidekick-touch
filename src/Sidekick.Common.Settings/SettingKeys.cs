@@ -38,5 +38,7 @@ public static class SettingKeys
 
     public const string SaveWindowPositions = nameof(SaveWindowPositions);
 
+    public const string NoticeSoundMoney = nameof(NoticeSoundMoney);
+
     public const string WealthItemTotalMinimum = nameof(WealthItemTotalMinimum);
 }

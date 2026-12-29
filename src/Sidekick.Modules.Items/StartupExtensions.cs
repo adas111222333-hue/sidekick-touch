@@ -8,6 +8,7 @@ using Sidekick.Modules.Items.Keybinds;
 using Sidekick.Modules.Items.QuickPrice;
 using Sidekick.Modules.Items.Recent;
 using Sidekick.Modules.Items.Shop;
+using Sidekick.Modules.Items.Shop.Deals;
 using Sidekick.Modules.Items.Shop.List;
 using Sidekick.Modules.Items.Shop.Offers;
 using Sidekick.Modules.Items.Shop.Prices;
@@ -42,7 +43,10 @@ public static class StartupExtensions
         services.TryAddSingleton<SellPile>();
         services.TryAddTransient<AffordableChoice>();
         services.TryAddSingleton<UpgradeRound>();
-        services.TryAddSingleton<Worth.IItemWorth, Worth.ItemWorth>();
+        services.TryAddSingleton<Worth.ItemWorth>();
+        services.TryAddSingleton<Worth.IItemWorth>(x => x.GetRequiredService<Worth.ItemWorth>());
+        services.TryAddSingleton<DealStore>();
+        services.TryAddSingleton<DealFinder>();
         services.TryAddSingleton<SetStore>();
         services.TryAddSingleton<SetBuilder>();
         services.TryAddTransient<ShoppingListBuilder>();
@@ -67,6 +71,7 @@ public static class StartupExtensions
 
         services.SetSidekickDefaultSetting(SettingKeys.KeyOpenPriceCheck, "Ctrl+D");
         services.SetSidekickDefaultSetting(SettingKeys.PriceCheckPredictionEnabled, true);
+        services.SetSidekickDefaultSetting(SettingKeys.NoticeSoundMoney, true);
         services.SetSidekickDefaultSetting(ToolSettingKeys.DetailedCopy, true);
         services.SetSidekickDefaultSetting(ToolSettingKeys.ItemInfoFolded, true);
 
