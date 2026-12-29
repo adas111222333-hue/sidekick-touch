@@ -184,6 +184,19 @@ public sealed class LinuxTouchPlatform(X11Connection x11, KWinFocusWatcher kwin,
     }
 
     /// <inheritdoc/>
+    public void LetThrough(nint handle, string? handleDescriptor)
+    {
+        if (handleDescriptor != "XID")
+        {
+            return;
+        }
+
+        // Not one of those that change together with the catcher, which only lets the mouse through while it catches the touches itself.
+        floating.TryRemove(handle, out _);
+        x11.SetClickThrough(handle, true);
+    }
+
+    /// <inheritdoc/>
     public void CatchPageTouches(nint handle, string? handleDescriptor, TouchArea? area, TouchArea allScreens)
     {
         if (handleDescriptor == "XID")

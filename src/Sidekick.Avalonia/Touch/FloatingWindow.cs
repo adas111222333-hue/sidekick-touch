@@ -37,12 +37,19 @@ public abstract class FloatingWindow : Window
     public TouchArea Area { get; private set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether fingers and the mouse can use the window. Else everything goes through it. Set this before showing it.
+    /// </summary>
+    public bool IsTouchable { get; set; } = true;
+
+    /// <summary>
     /// Gets the area that reacts to fingers, which can be a bit bigger than what is drawn.
     /// </summary>
     public TouchArea HitArea
     {
         get
         {
+            if (!IsTouchable) return default;
+
             var margin = (int)(HitMargin * DesktopScaling);
             return new TouchArea(Area.X - margin, Area.Y - margin, Area.Width + margin * 2, Area.Height + margin * 2);
         }
@@ -79,7 +86,14 @@ public abstract class FloatingWindow : Window
             Place(area);
         }
 
-        CatchTouches(HitArea);
+        if (IsTouchable)
+        {
+            CatchTouches(HitArea);
+        }
+        else if (TryGetPlatformHandle() is { } own)
+        {
+            platform.LetThrough(own.Handle, own.HandleDescriptor);
+        }
     }
 
     /// <summary>

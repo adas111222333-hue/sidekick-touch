@@ -56,6 +56,7 @@ public static class StartupExtensions
         services.TryAddSingleton<SearchMemory>();
         services.TryAddSingleton<WaystoneRatings>();
         services.TryAddSingleton<WhisperReader>();
+        services.AddSidekickInitializableService<WhisperWatcher>();
         if (OperatingSystem.IsLinux())
         {
             // The platform is added last and keeps what is there already.
@@ -63,7 +64,9 @@ public static class StartupExtensions
         }
 
 
+        services.TryAddTransient<ItemCopier>();
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
+        services.AddSidekickInputHandler<AddToSellPileKeybindHandler>();
 
         services.SetSidekickDefaultSetting(SettingKeys.KeyOpenPriceCheck, "Ctrl+D");
         services.SetSidekickDefaultSetting(SettingKeys.PriceCheckPredictionEnabled, true);

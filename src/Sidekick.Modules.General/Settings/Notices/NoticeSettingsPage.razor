@@ -1,0 +1,100 @@
+@page "/settings/notices"
+@using Sidekick.Common.Notices
+@using Sidekick.Common.Ui.Views
+
+@* What the app may show and play while the game is in front. *@
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <SettingsCard Title="Notices" Hint="A small card above the game that goes away by itself. It never takes a click or the keyboard from the game.">
+                <div class="divide-y divide-stone-800">
+                    @foreach (var (title, hint, kind, card, tone) in Kinds)
+                    {
+                        <div @key="kind" class="flex flex-wrap items-center gap-x-5 gap-y-1 py-2">
+                            <div class="grow basis-60 leading-snug">
+                                <div class="text-white">@title</div>
+                                <div class="text-sm text-stone-400">@hint</div>
+                            </div>
+                            <SettingCheckboxEditor SettingKey="@card" Label="Card" HasResetButton="false"/>
+                            <SettingCheckboxEditor SettingKey="@tone" Label="Sound" HasResetButton="false"/>
+                            <button type="button" class="h-10 rounded-lg bg-stone-800 px-3 text-sm" @onclick="() => Test(kind)">Test</button>
+                        </div>
+                    }
+                </div>
+                @if (!Sound.IsAvailable)
+                {
+                    <div class="text-sm text-amber-300">I found no program here that can play a sound. Install pipewire or pulseaudio-utils for it.</div>
+                }
+                <div>
+                    <div class="mb-1 text-base font-medium text-zinc-300">Volume</div>
+                    <div class="flex max-w-xl items-center gap-3">
+                        <input type="range" min="0" max="100" step="5" class="grow accent-violet-500" aria-label="Volume" value="@Volume" @onchange="x => SetVolumeAsync(x.Value?.ToString())"/>
+                        <span class="w-12 text-right">@Volume%</span>
+                    </div>
+                </div>
+                <SettingChoice Label="Where the cards are" SettingKey="@NoticeSettingKeys.Place" Choices="Places"/>
+                <div class="text-sm text-stone-400">"Test" plays the sound now, and shows the card as soon as you are back in the game.</div>
+            </SettingsCard>
+
+            <SettingsCard Title="Next steps" Hint="A panel in the game with the next steps of your build. Tap or click its top to fold it, and drag it to move it.">
+                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.BuildPanel" Label="Show it while playing"/>
+            </SettingsCard>
+
+            <RestoreDefaults Keys="Keys"/>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject ISettingsService SettingsService
+@inject NoticeBoard Board
+@inject INoticeSound Sound
+
+@code {
+
+    private static readonly (string Title, string Hint, NoticeKind Kind, string Card, string Tone)[] Kinds =
+    [
+        ("Deals and buyers", "Something is on sale for far too little, or somebody wrote to you.", NoticeKind.Money, NoticeSettingKeys.Money, SettingKeys.NoticeSoundMoney),
+        ("It is done", "What you waited for is ready, like a full set.", NoticeKind.Done, NoticeSettingKeys.Done, SettingKeys.NoticeSoundDone),
+        ("Your build", "What to take after a new level.", NoticeKind.Build, NoticeSettingKeys.Build, SettingKeys.NoticeSoundBuild),
+        ("The area", "What is worth it where you are, like a permanent reward.", NoticeKind.Area, NoticeSettingKeys.Area, SettingKeys.NoticeSoundArea),
+    ];
+
+    private static readonly (string Label, string Value)[] Places = [("Left", "left"), ("Top", "top"), ("Right", "right")];
+
+    private static readonly string[] Keys = [.. NoticeSettingKeys.Defaults.Keys, TouchSettingKeys.BuildPanel, TouchSettingKeys.BuildPanelFolded, TouchSettingKeys.BuildPanelX, TouchSettingKeys.BuildPanelY];
+
+    private int Volume { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Volume = await SettingsService.GetIntAsync(SettingKeys.NoticeVolume);
+        await base.OnInitializedAsync();
+    }
+
+    private async Task SetVolumeAsync(string? value)
+    {
+        if (!int.TryParse(value, out var volume)) return;
+
+        Volume = volume;
+        await SettingsService.SetAsync(SettingKeys.NoticeVolume, volume);
+        Sound.Play(NoticeKind.Money);
+    }
+
+    private void Test(NoticeKind kind)
+    {
+        Sound.Play(kind);
+
+        // An answer to the player, so it comes whatever is switched on or off here.
+        Board.Add((kind switch
+        {
+            NoticeKind.Money => new Notice(kind, "Staff worth about 3 div for 20 ex", "Only a test. This is how a deal looks.", "/money/deals"),
+            NoticeKind.Done => new Notice(kind, "Your full set is ready", "Only a test. This is how it looks.", "/gear/set"),
+            NoticeKind.Build => new Notice(kind, "Level up: take the next passive", "Only a test. This is how it looks.", "/build/tree"),
+            _ => new Notice(kind, "Here is a permanent reward", "Only a test. This is how it looks.", "/build/campaign"),
+        }) with { IsAnswer = true });
+    }
+
+}

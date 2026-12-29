@@ -1,0 +1,33 @@
+@page "/settings/look"
+@page "/settings/application"
+
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <SettingsCard Title="Look">
+                <ZoomEditor/>
+                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.LargeControls" Label="Bigger buttons and fields"/>
+                <InterfaceLanguageEditor/>
+                <div class="-mt-1 text-sm text-stone-400">The parts of the original Sidekick are translated. What this version adds is in English.</div>
+            </SettingsCard>
+
+            <SettingsCard Title="When it starts">
+                <SettingCheckboxEditor SettingKey="@SettingKeys.OpenHomeOnLaunch" Label="@SettingsResources.OpenHomeOnLaunch" Tooltip="@SettingsResources.OpenHomeOnLaunch_Hint"/>
+                <SettingCheckboxEditor SettingKey="@SettingKeys.SilentStart" Label="@SettingsResources.SilentStart"/>
+            </SettingsCard>
+
+            <RestoreDefaults Keys="Keys"/>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject IStringLocalizer<SettingsResources> SettingsResources
+
+@code {
+
+    private static readonly string[] Keys = [SettingKeys.Zoom, TouchSettingKeys.LargeControls, SettingKeys.OpenHomeOnLaunch, SettingKeys.SilentStart];
+
+}

@@ -1,0 +1,22 @@
+@* What hardly anybody needs stays out of the way until it is asked for. *@
+<section class="mb-3">
+    <button type="button" class="flex h-11 items-center gap-2 rounded-lg px-2 text-stone-300" @onclick="() => IsOpen = !IsOpen">
+        <Icon Svg="@(IsOpen ? Lucide.ChevronUp : Lucide.ChevronDown)"/> @(IsOpen ? "Fewer options" : "More options")
+    </button>
+    @if (IsOpen)
+    {
+        <div class="page-in mt-2">@ChildContent</div>
+    }
+</section>
+
+@code {
+
+    /// <summary>
+    /// The options.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool IsOpen { get; set; }
+
+}

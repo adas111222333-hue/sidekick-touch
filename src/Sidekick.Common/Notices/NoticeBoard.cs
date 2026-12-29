@@ -16,6 +16,11 @@ public sealed class NoticeBoard
     public Notice? Last { get; private set; }
 
     /// <summary>
+    /// Gets or sets the one that is above the game right now, or null. The hotkey that opens Sidekick leads to its page.
+    /// </summary>
+    public Notice? Shown { get; set; }
+
+    /// <summary>
     /// Tells the player something. Only for what is worth a look in the middle of a fight.
     /// </summary>
     /// <param name="notice">The notice.</param>

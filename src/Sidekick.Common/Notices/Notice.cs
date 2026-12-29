@@ -7,4 +7,10 @@ namespace Sidekick.Common.Notices;
 /// <param name="Title">The few words that have to be enough.</param>
 /// <param name="Text">A second line, or null.</param>
 /// <param name="Page">The page with more about it, or null.</param>
-public sealed record Notice(NoticeKind Kind, string Title, string? Text = null, string? Page = null);
+public sealed record Notice(NoticeKind Kind, string Title, string? Text = null, string? Page = null)
+{
+    /// <summary>
+    /// Gets a value indicating whether it answers something the player did a moment ago, like a hotkey. It is shown at once, whatever the settings say.
+    /// </summary>
+    public bool IsAnswer { get; init; }
+}

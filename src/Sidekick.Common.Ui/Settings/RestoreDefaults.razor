@@ -1,0 +1,48 @@
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Localization
+@implements IDisposable
+
+@* Takes back everything a page of the settings changed. It is only there when something was. *@
+@if (IsModified)
+{
+    <div class="mb-3 flex justify-center">
+        <button type="button" class="h-11 rounded-lg px-4 text-sm text-stone-300 hover:text-white" @onclick="RestoreAsync"><span class="inline-flex items-center gap-2"><Icon Svg="Lucide.RotateCcw"/> @UiResources.Restore_Defaults</span></button>
+    </div>
+}
+
+@inject ISettingsService SettingsService
+@inject IStringLocalizer<UiResources> UiResources
+
+@code {
+
+    /// <summary>
+    /// The settings of the page.
+    /// </summary>
+    [Parameter]
+    public required IReadOnlyList<string> Keys { get; set; }
+
+    private bool IsModified { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        SettingsService.OnSettingsChanged += OnChanged;
+        IsModified = await SettingsService.IsSettingModifiedAsync([.. Keys]);
+        await base.OnInitializedAsync();
+    }
+
+    private void OnChanged(string[] keys)
+    {
+        if (!keys.Any(Keys.Contains)) return;
+
+        _ = InvokeAsync(async () =>
+        {
+            IsModified = await SettingsService.IsSettingModifiedAsync([.. Keys]);
+            StateHasChanged();
+        });
+    }
+
+    private Task RestoreAsync() => SettingsService.DeleteSettingAsync([.. Keys]);
+
+    public void Dispose() => SettingsService.OnSettingsChanged -= OnChanged;
+
+}

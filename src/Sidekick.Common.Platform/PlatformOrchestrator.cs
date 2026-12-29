@@ -6,13 +6,16 @@ using Sidekick.Common.Platform.Clipboard;
 using Sidekick.Common.Platform.GameLogs;
 using Sidekick.Common.Platform.Input;
 using Sidekick.Common.Crashes;
+using Sidekick.Common.Notices;
 using Sidekick.Common.Platform.Linux;
 using Sidekick.Common.Platform.Linux.Crashes;
 using Sidekick.Common.Platform.Linux.Dependencies;
 using Sidekick.Common.Platform.Linux.Libraries;
+using Sidekick.Common.Platform.Linux.Sounds;
 using Sidekick.Common.Platform.Linux.Touch;
 using Sidekick.Common.Platform.Linux.Wayland;
 using Sidekick.Common.Platform.Linux.WebKit;
+using Sidekick.Common.Platform.Sounds;
 using WaylandClipboard = Sidekick.Common.Platform.Linux.Wayland.WaylandClipboard;
 
 namespace Sidekick.Common.Platform;
@@ -103,6 +106,8 @@ public static class PlatformOrchestrator
         RegisterBrowserProvider(services);
         RegisterFolderProvider(services);
         RegisterOverlayProvider(services);
+
+        RegisterNoticeSound(services);
 
         RegisterLinuxDependencies(services);
 
@@ -200,6 +205,18 @@ public static class PlatformOrchestrator
             services.TryAddSingleton<LinuxOverlayProvider>(serviceProvider =>
                 (LinuxOverlayProvider)serviceProvider.GetRequiredService<IOverlayProvider>());
             services.TryAddSingleton<ITouchPlatform, LinuxTouchPlatform>();
+        }
+    }
+
+    private static void RegisterNoticeSound(IServiceCollection services)
+    {
+        if (OperatingSystem.IsLinux())
+        {
+            services.TryAddSingleton<INoticeSound, LinuxNoticeSound>();
+        }
+        else
+        {
+            services.TryAddSingleton<INoticeSound, SilentNoticeSound>();
         }
     }
 

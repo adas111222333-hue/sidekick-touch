@@ -1,145 +1,61 @@
-@using Microsoft.Extensions.Localization
-@using Microsoft.Extensions.Options
-@using Sidekick.Common
-@using Sidekick.Common.Settings
-@using Sidekick.Common.Ui.Forms
-@using Sidekick.Common.Ui.App
-@using Sidekick.Common.Ui.Buttons
-@using Sidekick.Modules.General.Localization
-@using Sidekick.Common.Ui.Layouts
-@using Sidekick.Common.Ui.Localization
-@using Sidekick.Common.Ui.Menu
-@using Sidekick.Modules.General.Settings.Components
-@using Sidekick.Common.Ui.Settings
+@page "/settings"
+@page "/settings/game"
 @using Sidekick.Modules.General.Keybinds
+@using Sidekick.Modules.General.Settings.Components
 
+@* The new texts are not in the resource files, so updates from the original Sidekick don't conflict with them. *@
 <LayoutMenu>
     <LeftContent>
         <SidekickSettingsMenu/>
     </LeftContent>
     <ChildContent>
         <AppContainer>
-            <FormFieldset Legend="@SettingResources.General_Settings">
-                <LanguageParserEditor/>
+            <SettingsCard Title="Game">
                 <LeagueIdEditor/>
-            </FormFieldset>
+                <LanguageParserEditor/>
+            </SettingsCard>
 
-            <FormFieldset Legend="@UiResources.Item_Overlay">
-                @if (Configuration.Value.ApplicationType.SupportsKeybinds())
-                {
-                    <SettingKeybindEditor SettingKey="@SettingKeys.KeyOpenPriceCheck"
-                                          Label="@SettingResources.Key_OpenItem"/>
-                    <SettingKeybindEditor SettingKey="@SettingKeys.KeyClose" Label="@Resources.Key_Close"/>
-                }
-
+            <SettingsCard Title="Price checks">
+                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.QuickPrice" Label="Look up the price at once"/>
+                <div class="-mt-1 text-sm text-stone-400">I pick the stats that make the price. Off, you pick them yourself before anything is searched.</div>
+                <SettingCheckboxEditor SettingKey="@ToolSettingKeys.DetailedCopy" Label="Show the tiers of an item"/>
                 @if (SidekickFlags.PoePricesEnabled)
                 {
-                    <SettingCheckboxEditor SettingKey="@SettingKeys.PriceCheckPredictionEnabled"
-                                           Label="@SettingResources.ItemOverlay_Prediction_Enable"/>
+                    <SettingCheckboxEditor SettingKey="@SettingKeys.PriceCheckPredictionEnabled" Label="@SettingResources.ItemOverlay_Prediction_Enable"/>
                 }
-
-                <SettingCheckboxEditor SettingKey="@SettingKeys.SaveWindowPositions"
-                                       Label="@Resources.SaveWindowPositions"/>
-                <SettingCheckboxEditor SettingKey="@SettingKeys.OverlayCloseWithMouse"
-                                       Label="@Resources.OverlayCloseWithMouse"/>
-                <SettingCheckboxEditor SettingKey="@SettingKeys.EscapeClosesOverlays"
-                                       Label="@Resources.EscapeClosesOverlays"/>
-            </FormFieldset>
+            </SettingsCard>
 
             @if (Configuration.Value.ApplicationType.SupportsKeybinds())
             {
-                <FormFieldset Legend="@Resources.Wiki">
-                    <SettingKeybindEditor SettingKey="@SettingKeys.KeyOpenWiki" Label="@Resources.Wiki_Key_Open"/>
-                    <PreferredWikiEditor/>
-                </FormFieldset>
+                <MoreOptions>
+                    <SettingsCard Title="The window above the game">
+                        <SettingCheckboxEditor SettingKey="@SettingKeys.OverlayCloseWithMouse" Label="@Resources.OverlayCloseWithMouse"/>
+                        <SettingCheckboxEditor SettingKey="@SettingKeys.SaveWindowPositions" Label="@Resources.SaveWindowPositions"/>
+                        <SettingCheckboxEditor SettingKey="@SettingKeys.RetainClipboard" Label="@Resources.General_RetainClipboard"/>
+                    </SettingsCard>
+                    <SettingsCard Title="In the game">
+                        <SettingCheckboxEditor SettingKey="@DisableMovementWhenScreenshottingHandler.Key"
+                                               Label="@Resources.DisableMovementWhenScreenshotting"
+                                               Tooltip="@Resources.DisableMovementWhenScreenshotting_Tooltip"/>
+                    </SettingsCard>
+                </MoreOptions>
             }
 
-            @if (Configuration.Value.ApplicationType.SupportsKeybinds())
-            {
-                <FormFieldset Legend="@SettingResources.Other_Settings">
-                    <SettingCheckboxEditor SettingKey="@SettingKeys.MouseWheelNavigateStash">
-                        <TextWithKeybinds Format="@Resources.MouseWheelNavigateStash" Keybind="Ctrl+MWheel"/>
-                    </SettingCheckboxEditor>
-                    <SettingCheckboxEditor SettingKey="@SettingKeys.MouseWheelNavigateStashReverse"
-                                           Label="@Resources.MouseWheelNavigateStashReverse"/>
-                    <SettingCheckboxEditor SettingKey="@DisableMovementWhenScreenshottingHandler.Key"
-                                           Label="@Resources.DisableMovementWhenScreenshotting"
-                                           Tooltip="@Resources.DisableMovementWhenScreenshotting_Tooltip"/>
-                    <SettingKeybindEditor SettingKey="@SettingKeys.KeyFindItems" Label="@Resources.Key_FindItems"/>
-                    <SettingKeybindEditor SettingKey="@SettingKeys.KeyOpenInCraftOfExile"
-                                          Label="@Resources.Key_Open_In_Craft_Of_Exile"/>
-                </FormFieldset>
-            }
-
-            <div class="flex justify-center mb-1">
-                <ButtonPrimary Disabled="!AreSettingsModified"
-                               OnClick="RestoreDefaults">@UiResources.Restore_Defaults</ButtonPrimary>
-            </div>
+            <RestoreDefaults Keys="Keys"/>
         </AppContainer>
     </ChildContent>
 </LayoutMenu>
 
-@page "/settings"
-@page "/settings/game"
 @inject IStringLocalizer<SettingsResources> SettingResources
-@inject IStringLocalizer<UiResources> UiResources
 @inject IStringLocalizer<GeneralResources> Resources
-@inject ISettingsService SettingsService
 @inject IOptions<SidekickConfiguration> Configuration
-@implements IDisposable
 
 @code {
 
-    private bool AreSettingsModified { get; set; }
-
-    private string[] SettingKeysUsed { get; } =
+    private static readonly string[] Keys =
     [
-        SettingKeys.KeyOpenPriceCheck,
-        SettingKeys.PriceCheckPredictionEnabled,
-        SettingKeys.KeyOpenWiki,
-        SettingKeys.PreferredWiki,
-        SettingKeys.MouseWheelNavigateStash,
-        SettingKeys.MouseWheelNavigateStashReverse,
-        SettingKeys.KeyFindItems,
-        SettingKeys.KeyOpenInCraftOfExile,
-        SettingKeys.KeyClose,
-        SettingKeys.SaveWindowPositions,
-        SettingKeys.OverlayCloseWithMouse,
-        SettingKeys.EscapeClosesOverlays,
+        TouchSettingKeys.QuickPrice, ToolSettingKeys.DetailedCopy, SettingKeys.PriceCheckPredictionEnabled, SettingKeys.OverlayCloseWithMouse, SettingKeys.SaveWindowPositions,
+        SettingKeys.RetainClipboard, DisableMovementWhenScreenshottingHandler.Key,
     ];
-
-    protected override async Task OnInitializedAsync()
-    {
-        SettingsService.OnSettingsChanged += CheckIfSettingsAreModified;
-
-        CheckIfSettingsAreModified(SettingKeysUsed);
-
-        await base.OnInitializedAsync();
-    }
-
-    private async void CheckIfSettingsAreModified(string[] keys)
-    {
-        if (!keys.Any(key => SettingKeysUsed.Contains(key)))
-        {
-            return;
-        }
-
-        AreSettingsModified = await SettingsService.IsSettingModifiedAsync(SettingKeysUsed);
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private async void RestoreDefaults()
-    {
-        await SettingsService.DeleteSettingAsync(SettingKeysUsed);
-
-        AreSettingsModified = false;
-
-        StateHasChanged();
-    }
-
-    public void Dispose()
-    {
-        SettingsService.OnSettingsChanged -= CheckIfSettingsAreModified;
-    }
 
 }

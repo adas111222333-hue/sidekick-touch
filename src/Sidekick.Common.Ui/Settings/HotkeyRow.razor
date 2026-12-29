@@ -1,0 +1,69 @@
+@using Sidekick.Common.Platform
+@implements IDisposable
+
+@* A hotkey with what it does, and a warning when another program has it. *@
+<div>
+    <SettingKeybindEditor Label="@Label" SettingKey="@SettingKey"/>
+    @if (Hint != null)
+    {
+        <div class="mt-1 text-sm text-stone-400">@Hint</div>
+    }
+    @if (IsTaken)
+    {
+        <div class="mt-1 flex items-center gap-2 text-sm text-amber-400"><Icon Svg="Lucide.TriangleExclamationPoint" Size="UiIconSize.Small"/> Another program already uses this key, so it doesn't reach me. Pick another one.</div>
+    }
+</div>
+
+@inject HotkeyConflicts Conflicts
+@inject Sidekick.Common.Settings.ISettingsService SettingsService
+
+@code {
+
+    /// <summary>
+    /// What the key does.
+    /// </summary>
+    [Parameter]
+    public required string Label { get; set; }
+
+    /// <summary>
+    /// The setting with the key.
+    /// </summary>
+    [Parameter]
+    public required string SettingKey { get; set; }
+
+    /// <summary>
+    /// More about it, or null.
+    /// </summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    private bool IsTaken { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Conflicts.Changed += OnConflictsChanged;
+        SettingsService.OnSettingsChanged += OnSettingsChanged;
+        await CheckAsync();
+        await base.OnInitializedAsync();
+    }
+
+    private async Task CheckAsync() => IsTaken = Conflicts.IsTaken(await SettingsService.GetStringAsync(SettingKey));
+
+    private void OnConflictsChanged() => _ = InvokeAsync(async () =>
+    {
+        await CheckAsync();
+        StateHasChanged();
+    });
+
+    private void OnSettingsChanged(string[] keys)
+    {
+        if (keys.Contains(SettingKey)) OnConflictsChanged();
+    }
+
+    public void Dispose()
+    {
+        Conflicts.Changed -= OnConflictsChanged;
+        SettingsService.OnSettingsChanged -= OnSettingsChanged;
+    }
+
+}

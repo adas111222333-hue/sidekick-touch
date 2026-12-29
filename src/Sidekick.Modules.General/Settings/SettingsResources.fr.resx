@@ -120,12 +120,6 @@
   <data name="Character_League" xml:space="preserve">
     <value>Ligue</value>
   </data>
-  <data name="General_Settings" xml:space="preserve">
-    <value>Configurations générales</value>
-  </data>
-  <data name="Other_Settings" xml:space="preserve">
-    <value>Autres configurations</value>
-  </data>
   <data name="Language_Parser" xml:space="preserve">
     <value>Langue du jeu</value>
   </data>

@@ -6,6 +6,7 @@
 @import './item-sockets.css' layer(components);
 @import './poe.css' layer(components);
 @import './touch.css' layer(utilities);
+@import './mouse.css' layer(utilities);
 
 @import "tailwindcss" source('../../**/*.{razor,html,cshtml,cs,js}');
 

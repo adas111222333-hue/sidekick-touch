@@ -120,12 +120,6 @@
   <data name="Character_League" xml:space="preserve">
     <value>리그</value>
   </data>
-  <data name="General_Settings" xml:space="preserve">
-    <value>일반 세팅</value>
-  </data>
-  <data name="Other_Settings" xml:space="preserve">
-    <value>설정</value>
-  </data>
   <data name="Language_Parser" xml:space="preserve">
     <value>게임 언어</value>
   </data>

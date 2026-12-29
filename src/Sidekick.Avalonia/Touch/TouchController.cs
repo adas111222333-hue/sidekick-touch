@@ -7,6 +7,8 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Sidekick.Avalonia.Builds;
 using Sidekick.Avalonia.Controls;
+using Sidekick.Avalonia.Notices;
+using Sidekick.Avalonia.Services;
 using Sidekick.Builds;
 using Sidekick.Builds.Models;
 using Sidekick.Common.Cache;
@@ -28,11 +30,6 @@ namespace Sidekick.Avalonia.Touch;
 public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, IDisposable
 {
     private const string ClipboardPlaceholder = "Sidekick Touch is waiting for an item.";
-
-    /// <summary>
-    /// How long to try to bring a window of Sidekick in front of the game.
-    /// </summary>
-    private static readonly TimeSpan OverlayFocusTimeout = TimeSpan.FromSeconds(8);
 
     private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(250);
 
@@ -80,6 +77,9 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     private readonly TouchKeyboard keyboard;
     private readonly BuildHud buildHud;
     private readonly TouchMode touchMode;
+    private readonly NoticeOverlay notices;
+    private readonly WindowFocus windowFocus;
+    private readonly LastPage lastPage;
     private readonly ILogger<TouchController> logger;
 
     private DispatcherTimer? timer;
@@ -180,6 +180,9 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         TouchKeyboard keyboard,
         BuildHud buildHud,
         TouchMode touchMode,
+        NoticeOverlay notices,
+        WindowFocus windowFocus,
+        LastPage lastPage,
         ILogger<TouchController> logger)
     {
         platform = serviceProvider.GetService<ITouchPlatform>();
@@ -193,6 +196,9 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         this.keyboard = keyboard;
         this.buildHud = buildHud;
         this.touchMode = touchMode;
+        this.notices = notices;
+        this.windowFocus = windowFocus;
+        this.lastPage = lastPage;
         this.logger = logger;
     }
 
@@ -208,6 +214,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
     /// </summary>
     public void Start()
     {
+        notices.StartSounds();
         if (platform == null || timer != null)
         {
             return;
@@ -256,6 +263,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
                 curtain?.Hide();
                 HideSmallButtons();
                 buildHud.Refresh(screen, isPlaying: false);
+                notices.Refresh(screen, canShow: false, buttons: null);
                 keyboard.Close();
 
                 return;
@@ -279,6 +287,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
                 button.Hide();
                 HideSmallButtons();
                 buildHud.Refresh(screen, processProvider.IsPathOfExileInFocus && !IsOverlayVisible);
+                notices.Refresh(screen, processProvider.IsPathOfExileInFocus && !IsOverlayVisible && !isTyping, buttons: null);
                 return;
             }
 
@@ -301,7 +310,11 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             }
 
             RefreshSmallButtons(screen, button);
-            buildHud.Refresh(screen, processProvider.IsPathOfExileInFocus && state == TouchButtonState.Ready && !IsOverlayVisible && !button.IsTouched && !keyboard.IsOpen);
+            var isOnlyGame = processProvider.IsPathOfExileInFocus && state == TouchButtonState.Ready && !IsOverlayVisible && !button.IsTouched && !keyboard.IsOpen;
+            buildHud.Refresh(screen, isOnlyGame);
+
+            // Not while an item is looked up either: the sheet over the game would take the tap.
+            notices.Refresh(screen, isOnlyGame && !isTyping && coveringSince == 0 && !isGuarding, GetAllButtons(screen));
         }
         catch (Exception e)
         {
@@ -377,11 +390,14 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
             nextButton.Dropped += _ => Refresh();
 
             buildButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Build };
-            buildButton.ButtonTapped += () => OpenFromTouch("/build");
+            buildButton.ButtonTapped += () => OpenFromTouch(lastPage.Page);
             buildButton.Dropped += _ => Refresh();
             buildHud.PageRequested += OpenFromTouch;
             buildHud.Changed += Refresh;
             await buildHud.StartAsync(touchPlatform);
+            notices.PageRequested += OpenFromTouch;
+            notices.Changed += Refresh;
+            await notices.StartAsync(touchPlatform);
 
             keyboardButton = new TouchButtonWindow(touchPlatform) { State = TouchButtonState.Keyboard };
             keyboardButton.ButtonTapped += () => _ = keyboard.ToggleAsync();
@@ -1378,7 +1394,9 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         }
         else if (isOverlayFromTouch && !wasOverlayVisible && overlay is { IsVisible: true } opened)
         {
-            _ = FocusOverlayAsync(opened);
+            // Sidekick leaves the focus to the game while it shows prices. A game that locks the mouse then also gets the first tap on them, so after a
+            // price check with a finger, the prices take the focus right away.
+            _ = windowFocus.TakeAsync(opened);
         }
         else if (isOverlayFromTouch && !IsOverlayVisible && Stopwatch.GetElapsedTime(touchCheckAt) > TimeSpan.FromSeconds(5))
         {
@@ -1386,39 +1404,6 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
         }
 
         wasOverlayVisible = IsOverlayVisible;
-    }
-
-    /// <summary>
-    /// Sidekick leaves the focus to the game while it shows prices. A game that locks the mouse then also gets the first tap
-    /// on them, so after a price check with a finger, the prices take the focus right away.
-    /// </summary>
-    private async Task FocusOverlayAsync(OverlayWindow window)
-    {
-        try
-        {
-            // The window manager ignores the request until it knows the new window, which takes a while on a busy computer. Without the
-            // focus, the window stays behind a game in fullscreen. The game can also take it back once, so one success isn't enough.
-            var start = Stopwatch.GetTimestamp();
-            var successes = 0;
-            while (window.IsVisible && successes < 3 && Stopwatch.GetElapsedTime(start) is var elapsed && elapsed < OverlayFocusTimeout)
-            {
-                if (processProvider.IsSidekickInFocus)
-                {
-                    successes++;
-                }
-                else if (window.TryGetPlatformHandle() is { } handle)
-                {
-                    successes = 0;
-                    platform?.Activate(handle.Handle, handle.HandleDescriptor);
-                }
-
-                await Task.Delay(elapsed < TimeSpan.FromSeconds(1) ? 40 : 200);
-            }
-        }
-        catch (Exception e)
-        {
-            logger.LogError(e, "[Touch] Could not give the prices the focus.");
-        }
     }
 
     /// <summary>
@@ -1713,7 +1698,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
 
     private void OnSettingsChanged(string[] keys)
     {
-        if (!keys.Any(key => key is ToolSettingKeys.DetailedCopy or ToolSettingKeys.ToolsButton || TouchSettingKeys.Defaults.ContainsKey(key)))
+        if (!keys.Any(key => key is ToolSettingKeys.DetailedCopy or ToolSettingKeys.ToolsButton || TouchSettingKeys.Defaults.ContainsKey(key) || NoticeSettingKeys.Defaults.ContainsKey(key) || DesktopSettingKeys.Defaults.ContainsKey(key)))
         {
             return;
         }
@@ -1729,6 +1714,7 @@ public sealed class TouchController : IItemPicker, IPlayerScreen, IGameTyper, ID
                 }
 
                 await buildHud.LoadSettingsAsync();
+                await notices.LoadSettingsAsync();
 
                 Refresh();
             }

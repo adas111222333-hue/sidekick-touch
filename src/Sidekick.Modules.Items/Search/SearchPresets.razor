@@ -1,0 +1,186 @@
+@using Microsoft.Extensions.DependencyInjection
+@using Sidekick.Builds.Guides
+@using Sidekick.Builds.Items
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Settings
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.RegexHotkeys.Settings
+@inherits BuildComponent
+
+@* One tap searches. What the build wants comes first, then what the player saved, and then what is useful for everybody. *@
+<div class="h-full overflow-y-auto px-3 pb-3 space-y-4">
+    @if (Notice != null)
+    {
+        <div class="rounded-lg border border-amber-700 bg-amber-950 p-3 text-amber-100">@Notice</div>
+    }
+    <div class="flex items-center gap-3">
+        <div class="grow text-sm text-stone-300">@(CanType ? "Open your stash or a vendor in the game first. Then tap a search, and what fits lights up there." : "Tap a search to copy it, and paste it into the search box of your stash or a vendor.")</div>
+        <button type="button" class="shrink-0 h-12 px-4 rounded-xl bg-violet-700 text-white inline-flex items-center gap-2" @onclick="OnNew"><Icon Svg="Lucide.Plus"/> Make one</button>
+    </div>
+
+    @if (ForBuild.Count > 0)
+    {
+        <section>
+            <div class="font-caps text-lg text-white mb-1.5">For your build</div>
+            <div class="@GridClass">
+                @foreach (var (name, detail, text) in ForBuild)
+                {
+                    @Card(name, detail, text, null, null)
+                }
+            </div>
+        </section>
+    }
+    else if (Advice == null)
+    {
+        <button type="button" class="w-full rounded-xl bg-stone-800 p-3 text-left text-stone-300" @onclick="@(() => NavigationManager.NavigateTo("/build/builds"))">Follow a build, and there is a search for what it wants here too. <span class="text-violet-300">Choose a build</span></button>
+    }
+
+    @if (Memory.Saved.Count > 0 || Hotkeys.Count > 0)
+    {
+        <section>
+            <div class="font-caps text-lg text-white mb-1.5">Yours</div>
+            <div class="@GridClass">
+                @foreach (var search in Memory.Saved)
+                {
+                    @Card(search.Name, SearchCatalog.Describe(search), GetText(search), search, EventCallback.Factory.Create(this, () => Memory.RemoveAsync(search)))
+                }
+                @foreach (var hotkey in Hotkeys)
+                {
+                    @Card(string.IsNullOrWhiteSpace(hotkey.Description) ? hotkey.Regex! : hotkey.Description, string.IsNullOrEmpty(hotkey.Key) ? "Your search hotkey" : $"Your search hotkey, {hotkey.Key}", hotkey.Regex!, null, null)
+                }
+            </div>
+        </section>
+    }
+
+    @foreach (var group in SearchCatalog.ReadyMade.GroupBy(x => x.Kind))
+    {
+        <section @key="group.Key">
+            <div class="font-caps text-lg text-white mb-1.5">@(group.Key switch { SearchKind.Waystones => "Waystones", SearchKind.Tablets => "Tablets", _ => "Gear" })</div>
+            <div class="@GridClass">
+                @foreach (var search in group)
+                {
+                    @Card(search.Name, SearchCatalog.Describe(search), GetText(search), search, null)
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@inject SearchMemory Memory
+@inject IServiceProvider ServiceProvider
+@inject IClipboardProvider Clipboard
+@inject ISettingsService SettingsService
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private const string GridClass = "grid grid-cols-1 min-[700px]:grid-cols-2 gap-2";
+
+    private static readonly TimeSpan CopiedTime = TimeSpan.FromSeconds(2);
+
+    private RenderFragment Card(string name, string detail, string text, SavedSearch? search, EventCallback? remove) => @<div @key="@((name, text))" class="flex items-stretch rounded-xl bg-stone-800 @(Copied == text ? "ring-1 ring-emerald-500" : "")">
+        <button type="button" class="grow min-w-0 min-h-14 px-3 py-2 text-left" @onclick="() => UseAsync(text)">
+            <span class="block truncate text-white">@name</span>
+            <span class="block truncate text-xs @(Copied == text ? "text-emerald-300" : "text-stone-400")">@(Copied == text ? "Copied" : detail)</span>
+        </button>
+        @if (remove is { } onRemove)
+        {
+            <DeleteButton OnDelete="onRemove"/>
+        }
+        @if (search != null)
+        {
+            <button type="button" class="shrink-0 px-3 inline-flex items-center gap-1.5 text-sm text-violet-300" @onclick="() => OnOpen.InvokeAsync(search)"><Icon Svg="Lucide.SlidersHorizontal" Size="UiIconSize.Small"/> Adjust</button>
+        }
+    </div>;
+
+    /// <summary>
+    /// What the player should know first, or null.
+    /// </summary>
+    [Parameter]
+    public string? Notice { get; set; }
+
+    /// <summary>
+    /// Raised to change a search.
+    /// </summary>
+    [Parameter]
+    public EventCallback<SavedSearch> OnOpen { get; set; }
+
+    /// <summary>
+    /// Raised to make a new one.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnNew { get; set; }
+
+    /// <summary>
+    /// Raised with the text to put into the game.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string> OnUse { get; set; }
+
+    private List<RegexHotkey> Hotkeys { get; set; } = [];
+
+    private IReadOnlyList<(string Name, string Detail, string Text)> ForBuild { get; set; } = [];
+
+    private bool CanType { get; set; }
+
+    private string? Copied { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        CanType = ServiceProvider.GetService<IGameTyper>() != null;
+        Memory.Changed += OnMemoryChanged;
+        Hotkeys = [.. (await SettingsService.GetObjectAsync<List<RegexHotkey>>(SettingKeys.RegexHotkeys) ?? []).Where(x => !string.IsNullOrWhiteSpace(x.Regex))];
+        await base.OnInitializedAsync();
+        OnChanged();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnChanged()
+    {
+        if (Advice is not { } advice)
+        {
+            ForBuild = [];
+            return;
+        }
+
+        var searches = new List<(string, string, string)>();
+
+        // The slots that need something the most come first, because the text can only be short.
+        if (ShopSearch.Create(advice.Gear.FurthestBehind.SelectMany(x => advice.Stage.GetGear(x)).Concat(advice.Stage.Gear)) is { } wanted)
+        {
+            searches.Add(("What my build wants", "Gear with its stats, for your weakest slots first", wanted));
+        }
+
+        searches.AddRange(GuideContent.GetSearchStrings(GuideContent.GetNotes(advice.Guide, advice.Stage)).Select(x => ($"{advice.Guide.Author ?? "The author"}'s search", x.Label, x.Text)));
+        ForBuild = searches;
+    }
+
+    private static string GetText(SavedSearch search) => SearchTextBuilder.Build(SearchCatalog.Get(search.Kind), search.Choices);
+
+    private async Task UseAsync(string text)
+    {
+        if (CanType)
+        {
+            await OnUse.InvokeAsync(text);
+            return;
+        }
+
+        await Clipboard.SetText(text);
+        Copied = text;
+        StateHasChanged();
+        await Task.Delay(CopiedTime);
+        if (Copied == text) Copied = null;
+    }
+
+    private void OnMemoryChanged() => InvokeAsync(StateHasChanged);
+
+    /// <inheritdoc/>
+    public override void Dispose()
+    {
+        Memory.Changed -= OnMemoryChanged;
+        base.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+}
