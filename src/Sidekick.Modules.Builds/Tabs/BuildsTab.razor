@@ -1,8 +1,61 @@
 @inherits BuildComponent
 
+@* The builds and characters of the player. What is needed once in a while is folded. *@
 <div class="grid grid-cols-2 gap-3 pt-1">
-    <div class="space-y-3">
-        <BuildCard Title="Get a build" Icon="Lucide.Download">
+    <div class="space-y-3 min-w-0">
+        @if (Library.Guides.Count > 0)
+        {
+            <BuildCard Title="My builds" Icon="Lucide.BookOpen">
+                <div class="space-y-2">
+                    @foreach (var guide in Library.Guides.OrderByDescending(x => x.Id == Session.Guide?.Id).ThenByDescending(x => x.ImportedAt))
+                    {
+                        var isFollowed = guide.Id == Session.Guide?.Id;
+                        <div class="flex flex-wrap items-center gap-2 rounded-lg bg-stone-800 p-2 @(isFollowed ? "border border-violet-500" : "")">
+                            <div class="basis-full min-w-0">
+                                <div class="truncate text-white">@guide.Name</div>
+                                <div class="truncate text-xs text-stone-400">@string.Join(" · ", new[] { guide.Ascendancy ?? guide.ClassName, $"{guide.Stages.Count} {(guide.Stages.Count == 1 ? "stage" : "stages")}", guide.Author }.Where(x => x != null))</div>
+                            </div>
+                            @if (!isFollowed)
+                            {
+                            <button type="button" class="h-11 shrink-0 rounded-md px-3 text-sm inline-flex items-center gap-1.5 @(ReadId == guide.Id ? "bg-violet-700 text-white" : "bg-stone-700")" aria-expanded="@(ReadId == guide.Id)" @onclick="() => ReadId = ReadId == guide.Id ? null : guide.Id"><Icon Svg="Lucide.BookOpen"/> Read</button>
+                            }
+                            @if (isFollowed)
+                            {
+                                <span class="grow pl-1 text-sm text-violet-300">You follow this one</span>
+                            }
+                            else
+                            {
+                                <ButtonPrimary Class="grow" OnClick="() => Follow(guide)">Follow</ButtonPrimary>
+                            }
+                            <DeleteButton @key="guide.Id" OnDelete="() => Delete(guide)"/>
+                        </div>
+                        @if (ReadId == guide.Id)
+                        {
+                            <GuideReader @key="@($"read-{guide.Id}")" Guide="guide"/>
+                        }
+                    }
+                </div>
+                @if (Session.Guide is { IsOutdated: true, Url: not null } old)
+                {
+                    <div class="mt-2 flex items-center gap-2 text-sm text-stone-300">
+                        <span class="grow">You got @old.Name with an older version of the app. Get it once more, and it has links, loot filters and searches too. Your ticks stay.</span>
+                        <ButtonPrimary Class="shrink-0" Disabled="IsBusy" OnClick="@(() => old.Source == GuideSource.Mobalytics ? WatchGuideAsync(old.Url) : Import(() => Follower.FollowTextAsync(old.Url)))">Get it again</ButtonPrimary>
+                    </div>
+                }
+                @if (Session.Guide is { Warnings.Count: > 0 } current)
+                {
+                    <details class="mt-2 text-sm text-stone-400">
+                        <summary class="cursor-pointer py-1">@current.Warnings.Count things in this guide could not be read</summary>
+                        @foreach (var warning in current.Warnings)
+                        {
+                            <div>@warning</div>
+                        }
+                    </details>
+                }
+            </BuildCard>
+        }
+
+        <BuildCard Title="@(Library.Guides.Count == 0 ? "Get a build" : "Get another build")" Icon="Lucide.Download">
             @if (GuideWatcher.IsWaiting)
             {
                 <div class="mb-3 rounded-lg border border-violet-600 bg-violet-950 p-3">
@@ -25,24 +78,26 @@
             else
             {
                 <ButtonPrimary Class="w-full h-14 text-lg" Disabled="IsBusy" OnClick="() => WatchGuideAsync(Importer.BrowseUrl)"><Icon Svg="Lucide.Globe"/> Find a build on Mobalytics</ButtonPrimary>
-                <div class="text-sm text-stone-400 mt-1 mb-3">Opens in your own browser, where its security check works.</div>
+                <div class="text-sm text-stone-400 mt-1 mb-3">Opens in your browser. Save the page of a build there, and I follow it.</div>
             }
 
-            <div class="text-sm mb-1">Or paste a link, a Path of Building code or a pobb.in link:</div>
+            <div class="text-sm mb-1">Got a link or a Path of Building code? Paste it:</div>
             <div class="flex gap-2">
                 <input class="grow min-w-0 h-11 px-3 rounded-md bg-stone-800 border border-stone-600" type="text" placeholder="https://mobalytics.gg/poe-2/builds/..." @bind="Text" @bind:event="oninput"/>
                 <ButtonPrimary Disabled="@(IsBusy || string.IsNullOrWhiteSpace(Text))" OnClick="FollowText">Follow</ButtonPrimary>
             </div>
 
-            <label class="mt-3 flex items-center justify-center gap-2 h-11 rounded-md bg-stone-800 cursor-pointer">
-                <Icon Svg="Lucide.FolderOpen"/> Open a downloaded build file
-                <InputFile class="hidden" multiple accept=".build,.zip,.json,.txt,.html" OnChange="ImportFiles"/>
-            </label>
-
-            @if (Follower.CanBrowse && !GuideWatcher.IsWaiting)
-            {
-                <button type="button" class="h-11 text-sm text-violet-300" disabled="@IsBusy" @onclick="() => Import(Follower.BrowseAsync)">Try Mobalytics inside the app</button>
-            }
+            <details class="mt-1">
+                <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-sm text-stone-400">Other ways <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+                <label class="flex items-center justify-center gap-2 h-11 rounded-md bg-stone-800 cursor-pointer">
+                    <Icon Svg="Lucide.FolderOpen"/> Open a downloaded build file
+                    <InputFile class="hidden" multiple accept=".build,.zip,.json,.txt,.html" OnChange="ImportFiles"/>
+                </label>
+                @if (Follower.CanBrowse && !GuideWatcher.IsWaiting)
+                {
+                    <button type="button" class="h-11 text-sm text-violet-300" disabled="@IsBusy" @onclick="() => Import(Follower.BrowseAsync)">Try Mobalytics inside the app</button>
+                }
+            </details>
 
             @if (IsBusy)
             {
@@ -53,64 +108,14 @@
                 <div class="mt-3 @(IsProblem ? "text-amber-300" : "text-emerald-300")">@Message</div>
             }
         </BuildCard>
-
-        <BuildCard Title="My builds" Icon="Lucide.BookOpen">
-            @if (Library.Guides.Count == 0)
-            {
-                <div class="text-sm text-stone-400">None yet.</div>
-            }
-            <div class="space-y-2">
-                @foreach (var guide in Library.Guides.OrderByDescending(x => x.ImportedAt))
-                {
-                    var isFollowed = guide.Id == Session.Guide?.Id;
-                    <div class="flex flex-wrap items-center gap-2 rounded-lg bg-stone-800 p-2 @(isFollowed ? "border border-violet-500" : "")">
-                        <div class="basis-full min-w-0">
-                            <div class="truncate text-white">@guide.Name</div>
-                            <div class="truncate text-xs text-stone-400">@string.Join(" · ", new[] { guide.Ascendancy ?? guide.ClassName, $"{guide.Stages.Count} {(guide.Stages.Count == 1 ? "stage" : "stages")}", guide.Author }.Where(x => x != null))</div>
-                        </div>
-                        <button type="button" class="h-11 shrink-0 rounded-md px-3 text-sm inline-flex items-center gap-1.5 @(ReadId == guide.Id ? "bg-violet-700 text-white" : "bg-stone-700")" aria-expanded="@(ReadId == guide.Id)" @onclick="() => ReadId = ReadId == guide.Id ? null : guide.Id"><Icon Svg="Lucide.BookOpen"/> Read</button>
-                        @if (isFollowed)
-                        {
-                            <span class="grow text-center text-sm text-violet-300">Following</span>
-                        }
-                        else
-                        {
-                            <ButtonPrimary Class="grow" OnClick="() => Follow(guide)">Follow</ButtonPrimary>
-                        }
-                        <DeleteButton @key="guide.Id" OnDelete="() => Delete(guide)"/>
-                    </div>
-                    @if (ReadId == guide.Id)
-                    {
-                        <GuideReader @key="@($"read-{guide.Id}")" Guide="guide" StageId="@(isFollowed ? Session.Advice?.Stage.Id : null)"/>
-                    }
-                }
-            </div>
-            @if (Session.Guide is { IsOutdated: true, Url: not null } old)
-            {
-                <div class="mt-2 flex items-center gap-2 text-sm text-stone-300">
-                    <span class="grow">You got @old.Name with an older version of the app. Get it once more, and it has links, loot filters and searches too. Your ticks stay.</span>
-                    <ButtonPrimary Class="shrink-0" Disabled="IsBusy" OnClick="@(() => old.Source == GuideSource.Mobalytics ? WatchGuideAsync(old.Url) : Import(() => Follower.FollowTextAsync(old.Url)))">Get it again</ButtonPrimary>
-                </div>
-            }
-            @if (Session.Guide is { Warnings.Count: > 0 } current)
-            {
-                <details class="mt-2 text-sm text-stone-400">
-                    <summary class="cursor-pointer py-1">@current.Warnings.Count things in this guide could not be read</summary>
-                    @foreach (var warning in current.Warnings)
-                    {
-                        <div>@warning</div>
-                    }
-                </details>
-            }
-        </BuildCard>
     </div>
 
-    <div class="space-y-3">
+    <div class="space-y-3 min-w-0">
         <BuildCard Title="My character" Icon="Lucide.User">
             @if (Tracker.Characters.Count > 0)
             {
                 <div class="space-y-1">
-                    @foreach (var character in Tracker.Characters.OrderByDescending(x => x.LastSeen).Take(6))
+                    @foreach (var character in Tracker.Characters.OrderByDescending(x => x.LastSeen).Take(ShowsAllCharacters ? int.MaxValue : FewCharacters))
                     {
                         var isCurrent = character.Id == Tracker.Current?.Id;
                         <div @key="character.Id" class="flex items-center rounded-lg @(isCurrent ? "bg-violet-950 border border-violet-600" : "bg-stone-800")">
@@ -124,6 +129,19 @@
                             }
                         </div>
                     }
+                    @if (Tracker.Characters.Count > FewCharacters)
+                    {
+                        <button type="button" class="h-11 w-full text-sm text-stone-300" @onclick="() => ShowsAllCharacters = !ShowsAllCharacters">@(ShowsAllCharacters ? "Show less" : $"{Tracker.Characters.Count - FewCharacters} more")</button>
+                    }
+                </div>
+            }
+            @if (Tracker.Current is { } played)
+            {
+                <div class="mt-2 flex items-center gap-2 rounded-lg bg-stone-800 pl-3">
+                    <span class="grow text-sm text-stone-300">Level</span>
+                    <button type="button" class="size-11 flex items-center justify-center" aria-label="Lower level" @onclick="() => ChangeLevelAsync(played, -1)"><Icon Svg="Lucide.Minus"/></button>
+                    <span class="min-w-8 text-center text-white">@played.Level</span>
+                    <button type="button" class="size-11 flex items-center justify-center" aria-label="Higher level" @onclick="() => ChangeLevelAsync(played, 1)"><Icon Svg="Lucide.Plus"/></button>
                 </div>
             }
             <div class="text-sm text-stone-400 mt-2">@(Tracker.Status.Message ?? "Level and zone come from the game by themselves while you play.")</div>
@@ -166,7 +184,7 @@
                 }
                 else
                 {
-                    <button type="button" class="h-9 text-sm text-violet-300" @onclick="() => IsChangingAccount = true">Opens @Account on poe.ninja. Change</button>
+                    <button type="button" class="h-11 text-sm text-violet-300" @onclick="() => IsChangingAccount = true">Opens @Account on poe.ninja. Change</button>
                 }
             }
             @if (CharacterMessage != null)
@@ -175,7 +193,7 @@
             }
 
             <details class="mt-1">
-                <summary class="cursor-pointer py-2">Other ways</summary>
+                <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-sm text-stone-400">Other ways <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
                 @if (Follower.CanBrowse)
                 {
                     <div class="flex gap-2">
@@ -209,7 +227,9 @@
             }
         </BuildCard>
 
-        <BuildCard Title="Inside the game" Icon="Lucide.Gamepad2">
+        <details class="rounded-xl bg-stone-950/60 px-3">
+            <summary class="flex min-h-12 cursor-pointer items-center gap-2 text-stone-300"><Icon Svg="Lucide.Gamepad2" Class="text-violet-400"/> <span class="grow">Your build inside the game</span> <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+            <div class="pb-3">
             <div class="text-sm text-stone-300">
                 PoE 2 can mark a build in its own passive tree, gem window and inventory. I put your build there each time you follow one.
                 In the game, open the passive tree and pick it in the list at the top left, one entry for each stage.
@@ -222,7 +242,8 @@
                 <ButtonSecondary Disabled="Session.Guide == null" OnClick="() => WritePlanner(Session.Guide!)">Put it there again</ButtonSecondary>
                 <ButtonSecondary OnClick="RemovePlanner">Remove mine</ButtonSecondary>
             </div>
-        </BuildCard>
+            </div>
+        </details>
     </div>
 </div>
 
@@ -236,6 +257,8 @@
 @inject IGuideImporter Importer
 
 @code {
+
+    private const int FewCharacters = 3;
 
     private const long MaximumFileSize = 20 * 1024 * 1024;
 
@@ -259,6 +282,8 @@
     private bool IsProblem { get; set; }
 
     private bool IsBusy { get; set; }
+
+    private bool ShowsAllCharacters { get; set; }
 
     /// <summary>
     /// The build whose texts are open, or null.
@@ -417,6 +442,8 @@
 
         await Library.DeleteAsync(guide.Id);
     });
+
+    private Task ChangeLevelAsync(CharacterState character, int change) => RunAsync(() => Tracker.SetLevelAsync(character.Id, Math.Clamp(character.Level + change, 1, 100)));
 
     private Task WritePlanner(BuildGuide guide) => RunAsync(async () => PlannerMessage = (await Planner.WriteAsync(guide)).Message);
 

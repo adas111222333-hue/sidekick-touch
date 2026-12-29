@@ -1,0 +1,111 @@
+@* What to do with the passive points, as one list. A point can only be spent once, so main tree and weapon sets are never next to each other as if both could be taken. *@
+<div>
+    @if (Plan.Now.Count > 0)
+    {
+        <div class="mb-1.5 font-caps text-lg text-white">@GetTitle()</div>
+        @if (HasSets)
+        {
+            <div class="mb-1.5 text-xs text-stone-300">For the ones with a set, tap <span class="text-white">I or II Weapon Set</span> at the top of the tree in the game first. One point pays for one passive in each set.</div>
+        }
+        <div class="space-y-1">
+            @foreach (var (spend, index) in Plan.Now.Take(ShowsAllNow || Plan.Now.Count <= Few + 2 ? int.MaxValue : Few).Select((x, i) => (x, i)))
+            {
+                <PassivePlanRow @key="GetKey(spend)" Spend="spend" Number="index + 1" Selected="Selected" BestPick="BestPick" OnSelect="OnSelect" OnTake="() => TakeAsync(spend)"/>
+            }
+        </div>
+        @if (Plan.Now.Count > Few + 2)
+        {
+            <button type="button" class="mt-1 h-11 w-full rounded-lg bg-stone-950/60 text-sm text-stone-300" @onclick="() => ShowsAllNow = !ShowsAllNow">@(ShowsAllNow ? "Show less" : $"{Plan.Now.Count - Few} more")</button>
+        }
+        <div class="mt-1.5 text-xs text-stone-400">Tap one to see it in the tree. Tick the last one you took, those before it are ticked too.</div>
+    }
+    else
+    {
+        <div class="mb-1 font-caps text-lg text-white">@(Plan.Open > 0 ? Plan.Open == 1 ? "1 point left over" : $"{Plan.Open} points left over" : "No points to spend")</div>
+        <div class="text-sm text-stone-300">@(Plan.Later.Count > 0 ? "This is what the next ones are for:" : "Your tree has everything this build wants.")</div>
+    }
+
+    @if (Plan.Later.Count > 0)
+    {
+        @if (Plan.Now.Count > 0)
+        {
+            <div class="mt-3 mb-1 font-caps text-white">Later</div>
+        }
+        <div class="mt-1 space-y-1">
+            @foreach (var (spend, index) in Plan.Later.Take(ShowsAllLater ? int.MaxValue : FewLater).Select((x, i) => (x, i)))
+            {
+                <PassivePlanRow @key="GetKey(spend)" Spend="spend" Number="Plan.Now.Count + index + 1" Selected="Selected" BestPick="BestPick" OnSelect="OnSelect" OnTake="() => TakeAsync(spend)"/>
+            }
+        </div>
+        @if (Plan.Later.Count > FewLater)
+        {
+            <button type="button" class="mt-1 h-11 w-full rounded-lg bg-stone-950/60 text-sm text-stone-300" @onclick="() => ShowsAllLater = !ShowsAllLater">@(ShowsAllLater ? "Show less" : "What comes after that")</button>
+        }
+    }
+    @if (!Plan.IsExact)
+    {
+        <div class="mt-1.5 text-xs text-stone-400">Worked out from your level. Load your character or tick what you have, and it gets exact.</div>
+    }
+</div>
+
+@code {
+
+    private const int Few = 10;
+
+    private const int FewLater = 3;
+
+    [Parameter]
+    public required PassivesAdvice Plan { get; set; }
+
+    /// <summary>
+    /// The attribute to pick where the guide doesn't say one.
+    /// </summary>
+    [Parameter]
+    public GameAttribute? BestPick { get; set; }
+
+    /// <summary>
+    /// The passive that is marked in the tree.
+    /// </summary>
+    [Parameter]
+    public int? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnSelect { get; set; }
+
+    /// <summary>
+    /// Called with all passives that were taken, in order.
+    /// </summary>
+    [Parameter]
+    public EventCallback<IReadOnlyList<PassiveAdvice>> OnTake { get; set; }
+
+    private bool ShowsAllNow { get; set; }
+
+    private bool ShowsAllLater { get; set; }
+
+    private bool HasSets => Plan.Now.Any(x => x.IsForSets);
+
+    private string GetTitle()
+    {
+        var count = Plan.Now.Count(x => !x.IsFree);
+        return count switch
+        {
+            0 => "These cost no point",
+            1 => "Spend your point",
+            _ => $"Spend your {count} points",
+        };
+    }
+
+    private static string GetKey(PassiveSpend spend) => string.Join('-', spend.Passives.Select(x => $"{x.Passive.WeaponSet}:{x.Node.Id}"));
+
+    /// <summary>
+    /// Those before it are on the way to it. Of the later ones only those of the same kind, the others don't need each other.
+    /// </summary>
+    private Task TakeAsync(PassiveSpend spend)
+    {
+        var before = Plan.Now.Contains(spend)
+            ? Plan.Now.TakeWhile(x => x != spend)
+            : Plan.Now.Concat(Plan.Later.TakeWhile(x => x != spend).Where(x => x.IsForSets == spend.IsForSets));
+        return OnTake.InvokeAsync([.. before.Append(spend).SelectMany(x => x.Passives)]);
+    }
+
+}

@@ -12,6 +12,8 @@ namespace Sidekick.Builds.Advice;
 /// </remarks>
 internal sealed class PassivesAdvisor(IBuildGameData gameData)
 {
+    private const int MostLevels = 100;
+
     /// <summary>Works out the passives.</summary>
     /// <param name="facts">The character.</param>
     /// <param name="next">The stage after this one, for points that are left over.</param>
@@ -58,19 +60,32 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
             order.AddRange(extra);
         }
 
+        // What the game shows as points to spend. What the sets need comes out of these too.
+        var mostInSets = takenInSets.Values.Max();
+        var open = isExact ? Math.Max(0, total - takenShared - mostInSets) : free;
+        free = Math.Min(free, open);
+        var forSets = open - free;
         var setOrders = new Dictionary<int, List<StagePassive>>();
         var freeSets = new List<int>();
+        var sharedNow = order.Take(free).Select(x => x.NodeId).ToHashSet();
         foreach (var set in Enumerable.Range(1, Math.Max(2, sets.Keys.DefaultIfEmpty(0).Max())))
         {
             var own = sets.GetValueOrDefault(set) ?? [];
-            var rest = OrderRest(own, taken, facts.Stage.PassiveOrderIsGuessed);
+            var rest = OrderRest(own, [.. taken, .. sharedNow], facts.Stage.PassiveOrderIsGuessed);
             var points = Math.Max(0, Math.Min(setPoints, own.Count) - takenInSets[set]);
             if (!isExact)
             {
                 var assumed = Assume(own, rest, points);
                 foreach (var passive in assumed) taken.Add(passive.NodeId);
                 rest = rest.Except(assumed).ToList();
-                points -= assumed.Count;
+
+                // How many points are open is a guess, and one is what the last level gave. When that is for the main tree, there is none for the sets.
+                points = free > 0 && order.Count > 0 ? 0 : points - assumed.Count;
+                takenInSets[set] += assumed.Count;
+            }
+            else
+            {
+                points = Math.Min(points, mostInSets - takenInSets[set] + forSets);
             }
 
             setOrders[set] = rest;
@@ -81,12 +96,22 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
         var ascendancyStarts = ascendancy.Select(x => gameData.FindAscendancy(gameData.FindPassive(x.NodeId)?.Ascendancy)?.StartNodeId ?? 0).Where(x => x > 0).Distinct();
         var ascendancyOrder = OrderRest(ascendancy, [.. taken, .. ascendancyStarts], false);
 
-        var nextShared = Describe(order, free, options.MaxPassives);
-        var nextSets = setOrders.SelectMany(x => Describe(x.Value, freeSets[x.Key - 1], options.MaxPassives).Select((advice, index) => (advice, index))).OrderBy(x => x.index).Select(x => x.advice).Take(options.MaxPassives).ToList();
+        // Taken in the lines above, so without a point for the last one it isn't open any more.
+        if (!isExact && open == 0) open = freeSets.Max();
+        var (now, later) = Plan();
+        if (now.Count == 0 && later.Count > 0)
+        {
+            // Without a free point the first one is still "next" on the tree: it is what the next point is for.
+            later[0] = later[0] with { Passives = later[0].Passives.Select(x => x with { State = AdviceState.Next }).ToList() };
+        }
+
+        var planned = now.Concat(later).ToList();
+        var nextShared = planned.Where(x => !x.IsForSets).SelectMany(x => x.Passives).Take(options.MaxPassives).ToList();
+        var nextSets = planned.Where(x => x.IsForSets).SelectMany(x => x.Passives).Take(options.MaxPassives).ToList();
         var nextAscendancy = Describe(ascendancyOrder, freeAscendancy, options.MaxPassives);
 
         // A passive with a set needs its own place in the list, the same one can be in both sets.
-        var upcoming = nextShared.Concat(nextSets).Concat(nextAscendancy).Where(x => x.State == AdviceState.Next).Select(x => (x.Node.Id, x.Passive.WeaponSet)).ToHashSet();
+        var upcoming = planned.SelectMany(x => x.Passives).Concat(nextAscendancy).Where(x => x.State == AdviceState.Next).Select(x => (x.Node.Id, x.Passive.WeaponSet)).ToHashSet();
         var all = shared.Concat(extra).Concat(sets.Values.SelectMany(x => x)).Concat(ascendancy)
             .Select(x => new PassiveAdvice(GetNode(x.NodeId, facts), x, taken.Contains(x.NodeId) ? AdviceState.Done : upcoming.Contains((x.NodeId, x.WeaponSet)) ? AdviceState.Next : AdviceState.Later, null))
             .ToList();
@@ -99,6 +124,9 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
             PointsFromRewards = facts.ExtraPoints,
             WeaponSetPoints = setPoints,
             Taken = takenShared + takenInSets.Values.Sum(),
+            Open = open,
+            Now = now,
+            Later = later,
             Free = free,
             FreeWeaponSet = freeSets,
             FreeAscendancy = freeAscendancy,
@@ -124,6 +152,85 @@ internal sealed class PassivesAdvisor(IBuildGameData gameData)
             var before = all.Take(all.FindLastIndex(x => known.Contains(x.NodeId)) + 1).Select(x => x.NodeId).ToHashSet();
             var count = Math.Min(points, Math.Max(points - 1, rest.Count(x => before.Contains(x.NodeId))));
             return rest.Where(x => before.Contains(x.NodeId)).Concat(rest.Where(x => !before.Contains(x.NodeId))).Take(Math.Max(0, count)).ToList();
+        }
+
+        // One list for the main tree and the sets, because they are paid with the same points.
+        (List<PassiveSpend> Now, List<PassiveSpend> Later) Plan()
+        {
+            List<PassiveSpend> now = [], waiting = [], unreached = [], blocked = [];
+            var main = Describe(order, free, options.MaxPassives + open);
+
+            var reached = new HashSet<int>([.. taken, .. sharedNow]);
+            var openMain = order.Skip(free).Select(x => x.NodeId).ToHashSet();
+            var waitingFor = new HashSet<int>();
+            var lines = setOrders.ToDictionary(x => x.Key, x => new Queue<PassiveAdvice>(Describe(x.Value, x.Value.Count, x.Value.Count)));
+            foreach (var line in setOrders.Values) FindBlocked(line);
+
+            // One point after the other, and each of them takes one passive in every set that isn't that far yet.
+            var points = forSets;
+            for (var number = takenInSets.Where(x => lines.ContainsKey(x.Key)).Min(x => x.Value) + 1; lines.Values.Any(x => x.Count > 0) && blocked.Count + unreached.Count < options.MaxPassives; number++)
+            {
+                var pair = lines.Where(x => takenInSets[x.Key] < number && x.Value.Count > 0).Select(x => x.Value.Dequeue()).ToList();
+                if (pair.Count == 0) continue;
+
+                var isPaid = isExact && number <= mostInSets;
+                var missing = number - setPoints;
+                if (missing > 0)
+                {
+                    blocked.Add(Wait(pair, GetSource(missing)));
+                }
+                else if (pair.Any(x => waitingFor.Contains(x.Node.Id)))
+                {
+                    unreached.Add(Wait(pair, "When your main tree gets there"));
+                }
+                else if (isPaid || (isExact ? points > 0 : freeSets.Max() > 0 && free == 0 && now.Count == 0))
+                {
+                    if (!isPaid) points--;
+                    now.Add(new PassiveSpend(pair) { IsFree = isPaid });
+                }
+                else
+                {
+                    waiting.Add(Wait(pair, isExact ? null : "If you have weapon set points left"));
+                }
+            }
+
+            // Points for a set that can't be used yet, because its passives hang on the main tree. So they go there, or they would do nothing.
+            var count = Math.Min(main.Count, free + (isExact ? Math.Max(0, points) : 0));
+            now.InsertRange(0, main.Take(count).Select(x => new PassiveSpend([x with { State = AdviceState.Next }])));
+
+            // The points of the next levels are for these, one after the other.
+            var level = facts.Level;
+            var result = waiting.Concat(main.Skip(count).Take(options.MaxPassives).Select(x => Wait([x], null)))
+                .Select(x => x.Reason != null ? x : x with { Reason = level < MostLevels ? $"Level {++level}" : "When you have a free point" })
+                .Concat(unreached)
+                .Concat(blocked)
+                .ToList();
+            return (now, result);
+
+            PassiveSpend Wait(List<PassiveAdvice> passives, string? reason) => new(passives.Select(x => x with { State = AdviceState.Later }).ToList(), reason);
+
+            // A passive of a set can hang on one of the main tree that isn't taken yet.
+            void FindBlocked(List<StagePassive> line)
+            {
+                var own = new HashSet<int>(reached);
+                foreach (var passive in line)
+                {
+                    var connections = gameData.FindPassive(passive.NodeId)?.Connections ?? [];
+                    if (!connections.Any(own.Contains) && connections.Any(x => openMain.Contains(x) || waitingFor.Contains(x))) waitingFor.Add(passive.NodeId);
+                    else own.Add(passive.NodeId);
+                }
+            }
+        }
+
+        string GetSource(int missing)
+        {
+            foreach (var reward in facts.OpenSetPoints)
+            {
+                missing -= reward.Values.WeaponSetPoints;
+                if (missing <= 0) return $"Weapon set points from {reward.AreaName}{(reward.Act > 0 ? $", act {reward.Act}" : "")}";
+            }
+
+            return "Needs more weapon set points";
         }
 
         List<PassiveAdvice> Describe(List<StagePassive> passives, int points, int count)

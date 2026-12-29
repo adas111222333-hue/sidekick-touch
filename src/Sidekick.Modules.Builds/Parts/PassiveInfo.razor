@@ -74,6 +74,12 @@
     [Parameter]
     public int? Order { get; set; }
 
+    /// <summary>
+    /// Why it can't be taken yet, or null.
+    /// </summary>
+    [Parameter]
+    public string? Reason { get; set; }
+
     [Parameter]
     public EventCallback<bool> OnToggle { get; set; }
 
@@ -102,7 +108,8 @@
     private (string Text, string Color) Status => Passive?.State switch
     {
         AdviceState.Done => ("You have it.", "text-emerald-400"),
-        AdviceState.Next => (Order is { } order ? $"Take it next, number {order}." : "Take it next.", "text-amber-300"),
+        AdviceState.Next => ($"{(Reason == null ? "Take it now" : "The next one")}{(Order is { } order ? $", number {order}" : "")}{(Passive.Passive.WeaponSet > 0 ? $", in weapon set {new string('I', Passive.Passive.WeaponSet)}" : "")}.{(Reason == null ? "" : $" {Reason}.")}", "text-amber-300"),
+        AdviceState.Later when Reason != null => ($"In your build. {Reason}.", "text-stone-300"),
         AdviceState.Later => ("In your build, later.", "text-stone-300"),
         AdviceState.Remove => ("Not in your build, give it back.", "text-fuchsia-300"),
         _ when IsTaken => ("You have it.", "text-emerald-400"),

@@ -1,0 +1,57 @@
+@* One passive point of the plan: a passive of the main tree, or one for each weapon set. *@
+<div class="flex items-center rounded-lg @(Spend.Passives.Any(x => x.Node.Id == Selected) ? "bg-violet-950 ring-1 ring-violet-500" : Spend.Reason == null ? "bg-stone-800" : "bg-stone-800/50")">
+    <span class="w-7 shrink-0 text-center text-sm @(Spend.Reason == null ? "text-amber-300" : "text-stone-500")">@Number</span>
+    <div class="grow min-w-0">
+        @foreach (var passive in Spend.Passives)
+        {
+            <button type="button" @key="(passive.Node.Id, passive.Passive.WeaponSet)" class="w-full min-h-12 py-1 text-left flex items-center gap-2.5" @onclick="() => OnSelect.InvokeAsync(passive.Node.Id)">
+                <PassiveIcon NodeId="passive.Node.Id" IsBig="IsBig(passive.Node)"/>
+                <span class="min-w-0 grow">
+                    <span class="flex items-center gap-1.5">
+                        <span class="truncate @(Spend.Reason != null ? "text-stone-300" : IsBig(passive.Node) ? "text-white font-medium" : "text-stone-200")">@GetName(passive)</span>
+                        <SetChip Sets="BuildStyles.GetSets(passive.Passive.WeaponSet)"/>
+                    </span>
+                    <span class="block text-xs text-stone-400 truncate">@(passive.Goal is { } goal && goal.Id != passive.Node.Id ? $"on the way to {goal.Name}" : string.Join(", ", passive.Node.Stats))</span>
+                    @if (passive == Spend.Passives[^1] && Spend.Reason != null)
+                    {
+                        <span class="block text-xs text-amber-200/80">@Spend.Reason</span>
+                    }
+                    else if (passive == Spend.Passives[^1] && Spend.IsFree)
+                    {
+                        <span class="block text-xs text-emerald-300">Costs no point, the other set paid already</span>
+                    }
+                </span>
+            </button>
+        }
+    </div>
+    <button type="button" class="w-11 min-h-12 self-stretch shrink-0 flex items-center justify-center text-stone-400" aria-label="Taken" @onclick="OnTake"><Icon Svg="Lucide.Check"/></button>
+</div>
+
+@code {
+
+    [Parameter]
+    public required PassiveSpend Spend { get; set; }
+
+    /// <summary>
+    /// Its place in the plan, the same number as on the tree.
+    /// </summary>
+    [Parameter]
+    public required int Number { get; set; }
+
+    [Parameter]
+    public int? Selected { get; set; }
+
+    [Parameter]
+    public GameAttribute? BestPick { get; set; }
+
+    [Parameter]
+    public EventCallback<int> OnSelect { get; set; }
+
+    [Parameter]
+    public EventCallback OnTake { get; set; }
+
+    private string GetName(PassiveAdvice passive) => passive.Node.Kind == PassiveKind.Attribute && (passive.Passive.Attribute ?? BestPick) is { } pick ? pick.ToString() : passive.Node.Name;
+
+    private static bool IsBig(PassiveNode node) => node.Kind is PassiveKind.Notable or PassiveKind.Keystone or PassiveKind.JewelSocket;
+
+}

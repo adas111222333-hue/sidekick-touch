@@ -43,6 +43,9 @@ public sealed record NextStep
     /// <summary>The passives to take, in order.</summary>
     public IReadOnlyList<int> NodeIds { get; init; } = [];
 
+    /// <summary>The weapon set of each passive in <see cref="NodeIds"/>, or empty when they are all in <see cref="WeaponSet"/>.</summary>
+    public IReadOnlyList<int> NodeSets { get; init; } = [];
+
     /// <summary>0 for passives that count for both weapon sets, or the weapon set.</summary>
     public int WeaponSet { get; init; }
 

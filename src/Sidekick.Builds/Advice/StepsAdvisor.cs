@@ -322,8 +322,17 @@ internal sealed class StepsAdvisor
     private static void AddPassives(List<NextStep> steps, BuildAdvice advice)
     {
         var passives = advice.Passives;
-        Add(passives.Next, passives.Free, StepKind.Passive, "passive points", "passive point");
-        foreach (var set in passives.NextWeaponSet.GroupBy(x => x.Passive.WeaponSet)) Add(set.ToList(), passives.FreeWeaponSet.ElementAtOrDefault(set.Key - 1), StepKind.WeaponSetPassive, $"points for set {set.Key}", $"point for set {set.Key}");
+        var main = passives.Now.Where(x => !x.IsForSets).SelectMany(x => x.Passives).ToList();
+        Add(main, main.Count, StepKind.Passive, "passive points", "passive point");
+        AddSets(passives.Now.Where(x => x.IsForSets).ToList());
+        if (passives.Now.Count == 0 && passives.Later.Count > 0)
+        {
+            // Only one, since the next point can only be spent once.
+            var next = passives.Later[0];
+            if (next.IsForSets) AddSets([next]);
+            else Add(next.Passives, 0, StepKind.Passive, "", "", next.Reason);
+        }
+
         if (passives.FreeAscendancy > 0) Add(passives.NextAscendancy, passives.FreeAscendancy, StepKind.AscendancyPassive, "ascendancy points", "ascendancy point");
 
         if (passives is { IsExact: true, ToRefund.Count: > 0 })
@@ -340,7 +349,41 @@ internal sealed class StepsAdvisor
             });
         }
 
-        void Add(IReadOnlyList<PassiveAdvice> next, int free, StepKind kind, string points, string point)
+        void AddSets(IReadOnlyList<PassiveSpend> spends)
+        {
+            if (spends.Count == 0) return;
+
+            var taken = spends.SelectMany(x => x.Passives).ToList();
+            var count = spends.Count(x => !x.IsFree);
+            var sets = taken.GroupBy(x => x.Passive.WeaponSet).OrderBy(x => x.Key).ToList();
+            var last = taken[^1];
+            steps.Add(new NextStep
+            {
+                Id = StepIds.Passive(last.Node.Id, last.Passive.WeaponSet),
+                Kind = StepKind.WeaponSetPassive,
+                Title = taken.Count == 1 ? $"Take {last.Node.Name} in set {GetRoman(last.Passive.WeaponSet)}" : $"Take {taken.Count} passives in your weapon sets",
+                Detail = string.Join(". ", sets.Select(x => $"Set {GetRoman(x.Key)}: {string.Join(", ", GetNames(x))}")),
+                When = spends[0].Reason ?? (count == 0 ? "Costs no point" : $"{count} weapon set {(count == 1 ? "point" : "points")}"),
+                Urgency = spends[0].Reason == null ? StepUrgency.Now : StepUrgency.Soon,
+                CanTick = true,
+                NodeIds = taken.Select(x => x.Node.Id).ToList(),
+                NodeSets = taken.Select(x => x.Passive.WeaponSet).ToList(),
+                WeaponSet = last.Passive.WeaponSet,
+            });
+        }
+
+        // The notables say enough, the small ones are on the way.
+        static IEnumerable<string> GetNames(IEnumerable<PassiveAdvice> passives)
+        {
+            const int Most = 3;
+            var all = passives.ToList();
+            var goals = all.Where(x => x.Goal == null).Select(x => x.Node.Name).Distinct().ToList();
+            return (goals.Count > 0 ? goals : [$"{all.Count} to {(all[^1].Goal ?? all[^1].Node).Name}"]).Take(Most);
+        }
+
+        static string GetRoman(int set) => new('I', set);
+
+        void Add(IReadOnlyList<PassiveAdvice> next, int free, StepKind kind, string points, string point, string? reason = null)
         {
             if (next.Count == 0) return;
 
@@ -361,7 +404,7 @@ internal sealed class StepsAdvisor
                 Kind = kind,
                 Title = way.Count == 1 ? $"Take {last.Node.Name}{(pick.Count == 1 ? $" ({pick[0]})" : "")}" : $"Take {way.Count} to {goal.Name}",
                 Detail = last.Goal != null ? $"On the way to {goal.Name}{(goal.Stats.Count > 0 ? $": {goal.Stats[0]}" : "")}" : $"{string.Join(", ", last.Node.Stats.Take(2))}{(way.Count > 1 && pick.Count > 0 ? $". Pick {string.Join(" or ", pick)} on the way" : "")}",
-                When = free > 0 ? $"{free} {(free == 1 ? point : points)}" : "Next level",
+                When = free > 0 ? $"{free} {(free == 1 ? point : points)}" : reason ?? "Next level",
                 Urgency = free > 0 ? StepUrgency.Now : StepUrgency.Soon,
                 CanTick = true,
                 NodeIds = way.Select(x => x.Node.Id).ToList(),

@@ -1,23 +1,31 @@
 @inherits BuildComponent
 
+@* Permanent bonuses of the campaign. The act the character is in comes first, since that is the one that matters now. *@
 <div class="mb-3 text-sm text-stone-300">
-    @Advice.Campaign.Done of @Advice.Campaign.Rewards.Count permanent rewards. Those of finished acts count as done. Tap the check of one you skipped.
     @if (Advice.Campaign.Missed > 0)
     {
-        <span class="text-amber-300">@Advice.Campaign.Missed behind you, go back for the spirit and passive points.</span>
+        <span class="text-amber-300">You missed @Advice.Campaign.Missed. Go back for the spirit and passive points, they stay forever.</span>
+    }
+    else
+    {
+        <span>Bonuses that stay forever: spirit, passive points, resistances. You have @Advice.Campaign.Rewards.Count(IsDone) of @Advice.Campaign.Rewards.Count.</span>
     }
 </div>
 
-@foreach (var act in Advice.Campaign.Rewards.GroupBy(x => x.Reward.Act).OrderBy(x => x.Key == 0).ThenBy(x => x.Key))
+@foreach (var act in Acts)
 {
-    <details class="mb-2 rounded-lg bg-stone-950/60" open="@(act.Key == Advice.Campaign.Act)">
-        <summary class="p-3 cursor-pointer font-caps text-white">@(act.Key == 0 ? "After the campaign" : $"Act {act.Key}") <span class="text-sm text-stone-400">@act.Count(IsDone) of @act.Count()</span></summary>
+    @if (act.Key == FirstAfterTrials)
+    {
+        @Trials
+    }
+    <details class="mb-2 rounded-xl @(act.Key == Advice.Campaign.Act ? "bg-stone-950/80 ring-1 ring-violet-600" : "bg-stone-950/60")" open="@(act.Key == Advice.Campaign.Act || act.Any(IsMissed))" @key="act.Key">
+        <summary class="flex min-h-12 cursor-pointer items-center gap-2 px-3 font-caps text-white"><Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/> @(act.Key == 0 ? "After the campaign" : $"Act {act.Key}")@(act.Key == Advice.Campaign.Act ? ", you are here" : "") <span class="text-sm @(act.All(IsDone) ? "text-emerald-400" : "text-stone-400")">@(act.All(IsDone) ? "all done" : $"{act.Count(IsDone)} of {act.Count()}")</span></summary>
         <div class="px-3 pb-3 space-y-2">
             @if (act.Any(x => !IsDone(x)))
             {
                 <button type="button" class="w-full h-11 rounded-md bg-stone-700 text-white" @onclick="() => SetAll(act.Where(x => !IsDone(x)).ToList())">I did all of these</button>
             }
-            @foreach (var reward in act)
+            @foreach (var reward in act.OrderBy(IsDone))
             {
                 <div class="flex items-center gap-3 rounded-lg p-2 @(reward.IsHere ? "bg-emerald-950 border border-emerald-700" : "bg-stone-800") @(IsDone(reward) ? "opacity-60" : "")">
                     <div class="grow min-w-0">
@@ -56,18 +64,10 @@
         </div>
     </details>
 }
-
-<BuildCard Title="Ascendancy trials" Icon="Lucide.Crown" Class="mt-3">
-    <div class="space-y-2 text-sm">
-        @foreach (var trial in Advice.Campaign.Trials)
-        {
-            <div class="@(trial.IsDone ? "opacity-50" : "")">
-                <span class="font-medium @(trial.CanDoNow ? "text-amber-300" : "text-white")">@trial.Trial.Name, level @trial.Trial.Level: @trial.Trial.Points points</span>
-                <div class="text-stone-300">@trial.Trial.Task</div>
-            </div>
-        }
-    </div>
-</BuildCard>
+@if (FirstAfterTrials == null)
+{
+    @Trials
+}
 
 @inject ICharacterTracker Tracker
 
@@ -75,6 +75,35 @@
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// From the act of the character to the end, and then those that are over.
+    /// </summary>
+    private List<IGrouping<int, CampaignRewardAdvice>> Acts => Advice.Campaign.Rewards.GroupBy(x => x.Reward.Act)
+        .OrderBy(x => Order(x.Key) < Order(Advice.Campaign.Act))
+        .ThenBy(x => Order(x.Key))
+        .ToList();
+
+    /// <summary>
+    /// The trials come right after the act of the character.
+    /// </summary>
+    private int? FirstAfterTrials => Acts.Count > 1 ? Acts[1].Key : null;
+
+    private RenderFragment Trials => @<BuildCard Title="Ascendancy trials" Icon="Lucide.Crown" Class="mb-2">
+        <div class="space-y-2 text-sm">
+            @foreach (var trial in Advice.Campaign.Trials.OrderBy(x => x.IsDone))
+            {
+                <div @key="trial.Trial.Id" class="@(trial.IsDone ? "opacity-50" : "")">
+                    <span class="font-medium @(trial.CanDoNow ? "text-amber-300" : "text-white")">@trial.Trial.Name, level @trial.Trial.Level: @trial.Trial.Points points@(trial.IsDone ? ", done" : trial.CanDoNow ? ", you can do it now" : "")</span>
+                    <div class="text-stone-300">@trial.Trial.Task</div>
+                </div>
+            }
+        </div>
+    </BuildCard>;
+
+    private static int Order(int act) => act == 0 ? int.MaxValue : act;
+
+    private static bool IsMissed(CampaignRewardAdvice reward) => reward.IsPassed && !IsDone(reward) && !reward.Reward.IsOptional;
 
     private Task SetAll(IReadOnlyList<CampaignRewardAdvice> rewards) => RunAsync(async () =>
     {
