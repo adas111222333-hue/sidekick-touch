@@ -1,0 +1,89 @@
+@using Sidekick.Common.Platform
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Settings
+
+@* All keys at a glance. Those for while playing are the ones the player set. *@
+<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" @onclick="OnClose">
+    <div class="page-in w-full max-w-3xl max-h-full overflow-y-auto rounded-2xl border border-stone-700 bg-stone-950 p-5 text-stone-200" @onclick:stopPropagation="true">
+        <div class="mb-4 flex items-center gap-3">
+            <div class="grow font-caps text-2xl text-white">Keys</div>
+            <button type="button" class="h-10 rounded-lg bg-stone-800 px-3 text-sm" @onclick="ChangeAsync">Change them</button>
+            <button type="button" class="size-10 rounded-lg bg-stone-800 flex items-center justify-center" aria-label="Close" @onclick="OnClose"><Icon Svg="Lucide.X"/></button>
+        </div>
+        <div class="grid gap-x-8 gap-y-5 min-[700px]:grid-cols-2">
+            <section>
+                <div class="mb-2 text-sm text-violet-300">While playing</div>
+                <div class="space-y-2">
+                    @foreach (var (label, key) in InGame)
+                    {
+                        <div @key="label" class="flex items-center gap-3"><span class="grow">@label</span><KeybindDisplay Keybind="@key"/></div>
+                    }
+                </div>
+            </section>
+            <section>
+                <div class="mb-2 text-sm text-violet-300">In this window</div>
+                <div class="space-y-2">
+                    @foreach (var (label, key) in InWindow)
+                    {
+                        <div @key="label" class="flex items-center gap-3"><span class="grow">@label</span><KeybindDisplay Keybind="@key"/></div>
+                    }
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+@inject ISettingsService SettingsService
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private static readonly (string Label, string Setting)[] Settings =
+    [
+        ("What is this item worth?", SettingKeys.KeyOpenPriceCheck),
+        ("Open or close Sidekick", DesktopSettingKeys.OpenSidekick),
+        ("Item on the sell pile", DesktopSettingKeys.AddToSellPile),
+        ("Close the prices", SettingKeys.KeyClose),
+        ("Now", DesktopSettingKeys.OpenNow),
+        ("Build", DesktopSettingKeys.OpenBuild),
+        ("Gear", DesktopSettingKeys.OpenGear),
+        ("Money", DesktopSettingKeys.OpenMoney),
+        ("Item in the wiki", SettingKeys.KeyOpenWiki),
+        ("Search your stash for the item", SettingKeys.KeyFindItems),
+    ];
+
+    private static readonly (string Label, string Key)[] InWindow =
+    [
+        ("Menu: Now, Build, Gear, Money, Tools", "1 – 5"),
+        ("Tab to the left or right", "Q / E"),
+        ("Search on this page", "/"),
+        ("Refresh", "R"),
+        ("Go back, or close", "Esc"),
+        ("This list", "?"),
+    ];
+
+    /// <summary>
+    /// Called when the list should go away.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private List<(string Label, string Key)> InGame { get; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        foreach (var (label, setting) in Settings)
+        {
+            if (await SettingsService.GetStringAsync(setting) is { Length: > 0 } key) InGame.Add((label, key));
+        }
+
+        await base.OnInitializedAsync();
+    }
+
+    private async Task ChangeAsync()
+    {
+        await OnClose.InvokeAsync();
+        NavigationManager.NavigateTo("/settings/keys");
+    }
+
+}

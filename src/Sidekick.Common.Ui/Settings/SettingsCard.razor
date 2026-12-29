@@ -1,0 +1,34 @@
+@* One topic of the settings, with a title and a short text about it. *@
+<section class="mb-3 rounded-xl border border-stone-700/60 bg-stone-950/60 p-4">
+    @if (Title != null)
+    {
+        <div class="font-caps text-xl leading-tight text-white">@Title</div>
+    }
+    @if (Hint != null)
+    {
+        <div class="mt-0.5 text-sm text-stone-400">@Hint</div>
+    }
+    <div class="@(Title == null ? "" : "mt-3") flex flex-col gap-3">@ChildContent</div>
+</section>
+
+@code {
+
+    /// <summary>
+    /// What it is about.
+    /// </summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <summary>
+    /// A line below the title, or null.
+    /// </summary>
+    [Parameter]
+    public string? Hint { get; set; }
+
+    /// <summary>
+    /// The settings.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+}

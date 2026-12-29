@@ -42,7 +42,7 @@
         await SettingsService.SetAsync(SettingKeys.LanguageUi, value);
         await UiLanguageProvider.Initialize();
         NavigationManager.NavigateTo("/empty");
-        NavigationManager.NavigateTo("/settings/application");
+        NavigationManager.NavigateTo("/settings/look");
     }
 
 }

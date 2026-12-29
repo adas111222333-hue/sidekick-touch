@@ -200,6 +200,16 @@ public class AvaloniaViewLocator(
     }
 
     /// <inheritdoc/>
+    public void Focus(SidekickViewType type)
+    {
+        // After the window was opened, which waits for the same thread.
+        GetApplication().Dispatcher.Post(() =>
+        {
+            if (GetWindow(type) is { } window) _ = App.RequiredServerAppHost.Application.Services.GetRequiredService<WindowFocus>().TakeAsync(window);
+        });
+    }
+
+    /// <inheritdoc/>
     public bool CanRestart => OperatingSystem.IsLinux();
 
     /// <inheritdoc/>

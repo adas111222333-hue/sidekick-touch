@@ -24,6 +24,11 @@ public static class StartupExtensions
 
         services.AddSidekickInputHandler<CloseOverlayKeybindHandler>();
         services.AddSidekickInputHandler<CloseOverlayWithEscHandler>();
+        services.AddSidekickInputHandler<OpenSidekickKeybindHandler>();
+        services.AddSidekickInputHandler<OpenNowKeybindHandler>();
+        services.AddSidekickInputHandler<OpenBuildKeybindHandler>();
+        services.AddSidekickInputHandler<OpenGearKeybindHandler>();
+        services.AddSidekickInputHandler<OpenMoneyKeybindHandler>();
         services.AddSidekickInputHandler<FindItemKeybindHandler>();
         services.AddSidekickInputHandler<OpenWikiPageKeybindHandler>();
         services.AddSidekickInputHandler<OpenInCraftOfExileHandler>();
@@ -39,6 +44,7 @@ public static class StartupExtensions
         services.SetSidekickDefaultSetting(SettingKeys.EscapeClosesOverlays, true);
         services.SetSidekickDefaultSetting(SettingKeys.OpenHomeOnLaunch, true);
         services.SetSidekickDefaultSetting(SettingKeys.PreferredWiki, WikiSetting.PoeWiki.GetValueAttribute());
+        foreach (var (key, value) in DesktopSettingKeys.Defaults.Concat(NoticeSettingKeys.Defaults)) services.SetSidekickDefaultSetting(key, value);
 
         return services;
     }

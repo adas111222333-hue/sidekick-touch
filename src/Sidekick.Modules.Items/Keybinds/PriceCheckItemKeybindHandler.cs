@@ -12,13 +12,12 @@ namespace Sidekick.Modules.Items.Keybinds;
 public class PriceCheckItemKeybindHandler
 (
     IViewLocator viewLocator,
-    IClipboardProvider clipboardProvider,
+    ItemCopier copier,
     IProcessProvider processProvider,
     ISettingsService settingsService,
     IScopedCacheProvider scopedCacheProvider,
     IInputProvider input,
     ILogger<PriceCheckItemKeybindHandler> logger,
-    ITouchPlatform? touchPlatform = null,
     IItemPicker? itemPicker = null
 ) : KeybindHandler(settingsService, SettingKeys.KeyOpenPriceCheck)
 {
@@ -69,16 +68,7 @@ public class PriceCheckItemKeybindHandler
             }
         }
 
-        var text = await clipboardProvider.Copy();
-        if (text == null && touchPlatform is { HasVirtualInput: true })
-        {
-            // The desktop can refuse the keys, like KDE without its Remote Control permission. Sidekick's own keyboard doesn't need that.
-            await touchPlatform.PrepareAsync();
-            using (touchPlatform.BeginTouchCopy())
-            {
-                text = await clipboardProvider.Copy();
-            }
-        }
+        var text = await copier.CopyAsync();
 
         if (itemPicker is { IsCollecting: true })
         {

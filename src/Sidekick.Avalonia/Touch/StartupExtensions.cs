@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Avalonia.Builds;
+using Sidekick.Avalonia.Notices;
+using Sidekick.Avalonia.Services;
 using Sidekick.Common.Platform;
 using Sidekick.Common.Settings;
 using Sidekick.Common.Ui.Touch;
@@ -24,6 +26,8 @@ public static class StartupExtensions
         services.TryAddSingleton<IItemPicker>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
         services.TryAddSingleton<IPlayerScreen>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
         services.TryAddSingleton<IGameTyper>(serviceProvider => serviceProvider.GetRequiredService<TouchController>());
+        services.TryAddSingleton<WindowFocus>();
+        services.TryAddSingleton<NoticeOverlay>();
         services.TryAddSingleton<BuildHud>();
         services.TryAddSingleton<BuildHudIcons>();
         services.TryAddSingleton<IGuideBrowser, GuideBrowser>();

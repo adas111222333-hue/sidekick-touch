@@ -1,7 +1,7 @@
 ﻿@inherits LayoutComponentBase
 
 <div class="flex flex-wrap gap-x-2 px-2 py-0.5 dark:bg-stone-950">
-    @foreach (var entry in Items)
+    @foreach (var (entry, index) in Items.Select((x, i) => (x, i)))
     {
         if (entry is not NavigationItemProvider.NavigationItem item)
         {
@@ -10,20 +10,26 @@
         }
 
         var isActive = item.IsFor(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).AbsolutePath);
-        <button type="button"
+        <button type="button" data-key-menu
                 onclick="@(() => NavigateTo(item))"
                 class="flex flex-nowrap gap-1 font-caps items-center justify-center rounded-md focus:outline-hidden focus:ring-inset cursor-pointer select-none focus:ring-2 dark:focus:ring-violet-400 py-0.5 px-2 text-base font-medium tracking-wide text-white transition-colors duration-200 @(isActive ? "bg-stone-700 hover:bg-stone-500" : "bg-transparent hover:text-violet-500")">
             <Icon Svg="@item.Icon" Size="UiIconSize.Small"/>
             <div class="text-sm">@item.Label</div>
+            @if (IsMouse && index < KeyHints)
+            {
+                <kbd class="key-hint">@(index + 1)</kbd>
+            }
         </button>
     }
-    @if (HasClose)
+    @if (IsMouse)
     {
-        <button type="button" class="ml-auto flex w-9 items-center justify-center rounded-md text-stone-300 cursor-pointer hover:bg-stone-700 hover:text-white" aria-label="Close" title="Close" @onclick="CurrentView.Close"><Icon Svg="Lucide.X"/></button>
+        <button type="button" class="ml-auto flex w-9 items-center justify-center rounded-md text-stone-300 cursor-pointer hover:bg-stone-700 hover:text-white" aria-label="All keys" title="All keys (?)" @onclick="KeyList.Open"><Icon Svg="Lucide.Keyboard"/></button>
+        <button type="button" class="flex w-9 items-center justify-center rounded-md text-stone-300 cursor-pointer hover:bg-stone-700 hover:text-white" aria-label="Close" title="Close" @onclick="CurrentView.Close"><Icon Svg="Lucide.X"/></button>
     }
 </div>
 
 @inject CurrentView CurrentView
+@inject KeyListState KeyList
 @inject Sidekick.Common.Ui.Touch.TouchMode TouchMode
 @inject NavigationItemProvider NavigationItemProvider
 @inject NavigationManager NavigationManager
@@ -34,13 +40,18 @@
     private List<NavigationItemProvider.NavigationEntry> Items { get; set; } = [];
 
     /// <summary>
-    /// With a finger, the button that opened the window also closes it. With a mouse there is no such button.
+    /// Whether the player has a mouse and a keyboard. With a finger, the button that opened the window also closes it, and nobody needs to know about keys.
     /// </summary>
-    private bool HasClose { get; set; }
+    private bool IsMouse { get; set; }
+
+    /// <summary>
+    /// How many entries have a key.
+    /// </summary>
+    private const int KeyHints = 5;
 
     protected override async Task OnInitializedAsync()
     {
-        HasClose = !await TouchMode.IsOnAsync();
+        IsMouse = !await TouchMode.IsOnAsync();
         await base.OnInitializedAsync();
     }
 

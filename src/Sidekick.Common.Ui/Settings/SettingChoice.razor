@@ -1,0 +1,62 @@
+@using Sidekick.Common.Settings
+@implements IDisposable
+
+@* A few choices next to each other, where one of them is on. *@
+<div>
+    @if (Label != null)
+    {
+        <div class="mb-1 text-base font-medium text-zinc-300">@Label</div>
+    }
+    <div class="segments max-w-xl">
+        @foreach (var (label, value) in Choices)
+        {
+            <button type="button" @key="value" class="grow h-11! @(value == Value ? "is-on" : "")" @onclick="() => SettingsService.SetAsync(SettingKey, value)">@label</button>
+        }
+    </div>
+</div>
+
+@inject ISettingsService SettingsService
+
+@code {
+
+    /// <summary>
+    /// What it is about.
+    /// </summary>
+    [Parameter]
+    public string? Label { get; set; }
+
+    /// <summary>
+    /// The setting.
+    /// </summary>
+    [Parameter]
+    public required string SettingKey { get; set; }
+
+    /// <summary>
+    /// The choices with what is saved for them.
+    /// </summary>
+    [Parameter]
+    public required IReadOnlyList<(string Label, string Value)> Choices { get; set; }
+
+    private string? Value { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        SettingsService.OnSettingsChanged += OnChanged;
+        Value = await SettingsService.GetStringAsync(SettingKey);
+        await base.OnInitializedAsync();
+    }
+
+    private void OnChanged(string[] keys)
+    {
+        if (!keys.Contains(SettingKey)) return;
+
+        _ = InvokeAsync(async () =>
+        {
+            Value = await SettingsService.GetStringAsync(SettingKey);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose() => SettingsService.OnSettingsChanged -= OnChanged;
+
+}

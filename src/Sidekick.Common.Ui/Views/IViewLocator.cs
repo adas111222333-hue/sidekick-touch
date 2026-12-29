@@ -35,6 +35,12 @@ public interface IViewLocator
     void Close(SidekickViewType type);
 
     /// <summary>
+    /// Gives an open view the keyboard. Without this, the game keeps it, so the player can go on playing next to the view.
+    /// </summary>
+    /// <param name="type">The type of view.</param>
+    void Focus(SidekickViewType type) { }
+
+    /// <summary>
     /// Requests a size for a view, replacing its default size. The size is before zoom and is limited to the screen.
     /// </summary>
     /// <param name="owner">The page that requests the size. Only this owner can reset it, and closing the view clears it.</param>

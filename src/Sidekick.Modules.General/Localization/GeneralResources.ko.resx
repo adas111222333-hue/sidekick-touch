@@ -36,9 +36,6 @@
     <data name="Wiki_Key_Open" xml:space="preserve">
     <value>위키 열기</value>
   </data>
-    <data name="Wiki" xml:space="preserve">
-    <value>위키 설정</value>
-  </data>
     <data name="Key_FindItems" xml:space="preserve">
     <value>아이템 찾기</value>
   </data>
