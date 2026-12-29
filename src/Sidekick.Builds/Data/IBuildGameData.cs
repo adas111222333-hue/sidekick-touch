@@ -68,11 +68,33 @@ public interface IBuildGameData
     IReadOnlyList<string> FindJewelStat(string? id);
 
     /// <summary>
+    /// Finds the best base a character can already wear with the same built-in stats as another one, like "Obsidian Dagger" for "Midnight Dirk".
+    /// </summary>
+    /// <param name="name">The base type.</param>
+    /// <param name="level">The level of the character.</param>
+    /// <returns>The base, which can be the same one, or null when it is too early for all of them.</returns>
+    BaseItemInfo? FindWearableBase(string? name, int level);
+
+    /// <summary>
     /// The stats that rare items of a class can have: their texts in English with # for the numbers, by their number on the trade site.
     /// Empty when the class isn't known.
     /// </summary>
     /// <param name="itemClass">The class, like "Daggers".</param>
     IReadOnlyDictionary<long, string> GetRareStats(string? itemClass);
+
+    /// <summary>
+    /// What rare items of a class can have of a stat, on an item that a character can already wear.
+    /// It asks for the level of the character and not of the item, because an item needs 80% of the level of its highest mod:
+    /// from level 65 on a character can wear every mod there is.
+    /// </summary>
+    /// <param name="itemClass">The class, like "Daggers".</param>
+    /// <param name="stats">
+    /// The numbers of the stat on the trade site. It can be several that read the same, only those that the class has count,
+    /// and of these the one that is easier to find.
+    /// </param>
+    /// <param name="characterLevel">The level of the character.</param>
+    /// <returns>The values, or null when no item of the class can have the stat at this level, or the class isn't known (jewels and charms aren't).</returns>
+    StatRange? GetStatRange(string? itemClass, IEnumerable<long> stats, int characterLevel);
 
     /// <summary>Character level needed to use a gem at a gem level.</summary>
     /// <param name="gem">The gem.</param>

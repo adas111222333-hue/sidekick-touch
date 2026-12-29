@@ -355,16 +355,40 @@ def make_items(data, export):
 
 
 # ------------------------------------------------------------------ stats
+# How a tier gets on an item. Without a mark it is a normal mod with one stat.
+ROLL_ESSENCE, ROLL_HYBRID, ROLL_SPECIAL = 1, 2, 4
+
+# A tier that fewer bases of a class than this can have says nothing about the class, like the ring stats of the body armour "Grasping Mail".
+COMMON_BASES = 0.1
+
+
+def trade_texts(data):
+    """The texts of the explicit stats on the trade site by their number."""
+    return dict(re.findall(r'\["id"\] = "explicit\.stat_(\d+)",\s*\["text"\] = "((?:[^"\\]|\\.)*)"', read(data / "TradeSiteStats.lua")))
+
+
+def roll_values(line, trade_text):
+    """The lowest and highest value of a stat as the trade site counts it."""
+    ranges = [(float(low), float(high or low)) for low, high in re.findall(r"\(?(?<![\w.])(-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?)\))?", line)]
+    # Numbers that are part of the text come after the real ones ("chance to fire 2 additional Projectiles"). "Loads an additional bolt" is 1.
+    ranges = ranges[:max(1, trade_text.count("#"))] or [(1, 1)]
+    low, high = (sum(value[i] for value in ranges) / len(ranges) for i in (0, 1))
+    # The trade site has one text for both directions: "20% reduced" is -20 of "#% increased".
+    if "reduced" in line and "reduced" not in trade_text and "increased" in trade_text:
+        low, high = -high, -low
+    return [int(value) if value == int(value) else round(value, 3) for value in (low, high)]
+
 
 def make_rolls(data):
-    """Which stats rare items of a class can have. The trade site has several stats with the same or almost the same text, and only one of them is on a class."""
+    """Which stats rare items of a class can have, and how high. The trade site has several stats with the same or almost the same text, and only one of them is on a class."""
     tag_sets = {}
     for path in sorted((data / "Bases").glob("*.lua")):
         for block in re.findall(r'\nitemBases\["[^"]+"\] = \{(.*?)\n\}', read(path), re.S):
             item_class = ITEM_CLASSES.get(text_of(block, "type"))
             tags = re.search(r"\n\ttags = \{(.*?)\}", block)
-            if item_class and tags:
-                tag_sets.setdefault(item_class, set()).add(frozenset(re.findall(r"(\w+) = true", tags.group(1))))
+            tags = frozenset(re.findall(r"(\w+) = true", tags.group(1))) if tags else frozenset()
+            if item_class and tags and "not_for_sale" not in tags:
+                tag_sets.setdefault(item_class, []).append(tags)
 
     # Some stats only come from an essence.
     essences = {}
@@ -373,22 +397,51 @@ def make_rolls(data):
         for kind, mod in re.findall(r'\["([^"]+)"\] = "([^"]+)"', mods):
             essences.setdefault(mod, set()).add(ITEM_CLASSES.get(other_names.get(kind, kind)))
 
-    texts, classes = {}, {}
-    for mod, body in re.findall(r'\n\t\["([^"]+)"\] = (\{ type = "(?:Prefix|Suffix)".*?\}, \} \}),\n', read(data / "ModItem.lua")):
+    trade, mods = trade_texts(data), []
+    for mod, body in re.findall(r'\n\t\["([^"]+)"\] = (\{ type = "(?:Prefix|Suffix)"[^\n]*)', read(data / "ModItem.lua")):
         keys = re.findall(r'"(\w+)"', re.search(r"weightKey = \{(.*?)\}", body).group(1))
         values = [int(value) for value in re.findall(r"\d+", re.search(r"weightVal = \{(.*?)\}", body).group(1))]
-        stats = {number: clean(re.findall(r'"([^"]*)"', lines)) for number, lines in re.findall(r"\[(\d+)\] = \{(.*?)\}", body[body.index("tradeHashes"):])}
-        for item_class, sets in tag_sets.items():
-            # The first tag that an item has decides.
-            if item_class in essences.get(mod, ()) or any(next((value for key, value in zip(keys, values) if key in tags), 0) > 0 for tags in sets):
-                for number, lines in stats.items():
-                    texts.setdefault(number, re.sub(r"\([\d.]+-[\d.]+\)|\d+(?:\.\d+)?", "#", "\n".join(lines)))
-                    classes.setdefault(item_class, set()).add(int(number))
+        stats = {int(number): "\n".join(clean(re.findall(r'"([^"]*)"', lines))) for number, lines in re.findall(r"\[(\d+)\] = \{(.*?)\}", body[body.index("tradeHashes"):])}
+        mods.append((mod, number_of(body, "level"), text_of(body, "group"), dict(reversed(list(zip(keys, values)))), keys, stats))
 
-    if len(texts) < 100 or len(classes) < 20:
+    texts, groups, rolls, pool, classes = {}, {}, [], {}, []
+    for item_class, sets in sorted(tag_sets.items()):
+        # The first tag that an item has decides whether it can have the mod.
+        fits = {mod: [next((weights[key] for key in keys if key in tags), 0) > 0 for tags in sets] for mod, _, _, weights, keys, _ in mods}
+        # Bases with the same mods are one kind, e.g. the evasion ones. Which kinds have a tier says which tiers can be together on an item.
+        # The few odd bases don't count for that: some body armours and boots add up the stats of all kinds.
+        signatures = list(zip(*fits.values()))
+        common = [signature for signature in dict.fromkeys(signatures) if signatures.count(signature) >= len(sets) * COMMON_BASES]
+        kinds = {signature: index for index, signature in enumerate(common)}
+        kind_of_base = [kinds.get(signature) for signature in signatures]
+        tiers = {}
+        for mod, level, group, _, _, stats in mods:
+            share = sum(fits[mod]) / len(sets)
+            is_essence = share == 0 and item_class in essences.get(mod, ())
+            if share == 0 and not is_essence:
+                continue
+            mark = (ROLL_ESSENCE if is_essence else ROLL_SPECIAL if share < COMMON_BASES else 0) | (ROLL_HYBRID if len(stats) > 1 else 0)
+            mask = sum(1 << kind for kind in {kind for kind, fit in zip(kind_of_base, fits[mod]) if fit and kind is not None})
+            for number, line in stats.items():
+                texts.setdefault(number, re.sub(r"\([\d.]+-[\d.]+\)|\d+(?:\.\d+)?", "#", line))
+                tier = [level, *roll_values(line, trade.get(str(number), texts[number])), mark, groups.setdefault(group, len(groups))]
+                # No kinds: all of them.
+                tiers.setdefault(number, []).append(tier + ([] if is_essence or mask == (1 << len(kinds)) - 1 else [mask]))
+        if not tiers:
+            continue
+        indexes = []
+        for number in sorted(tiers):
+            # Most weapons share their tiers, so each list is written only once.
+            key = json.dumps(sorted(tiers[number]))
+            if key not in pool:
+                pool[key] = len(rolls)
+                rolls.append(sorted(tiers[number]))
+            indexes.append(pool[key])
+        classes.append({"c": item_class, "s": sorted(tiers), "r": indexes})
+
+    if len(texts) < 100 or len(classes) < 20 or len(trade) < 1000:
         sys.exit("The stats of items have another form than expected, nothing was written.")
-    texts = dict(sorted(texts.items(), key=lambda row: int(row[0])))
-    write_lines("rolls.json", {"texts": texts}, "classes", [{"c": name, "s": sorted(numbers)} for name, numbers in sorted(classes.items())])
+    write_lines("rolls.json", {"texts": dict(sorted(texts.items())), "rolls": rolls}, "classes", classes)
 
 
 # ------------------------------------------------------------------ areas

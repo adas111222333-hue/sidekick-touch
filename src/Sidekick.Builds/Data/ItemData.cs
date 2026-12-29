@@ -106,6 +106,23 @@ internal sealed class ItemData
 
     private BaseItemInfo? FindExactBase(string name) => bases.GetValueOrDefault(name) ?? (renamed.TryGetValue(name, out var newName) ? bases.GetValueOrDefault(newName) : null);
 
+    /// <summary>
+    /// Finds the best base of a level with the same built-in stats. Their numbers don't matter, since they grow with the level.
+    /// </summary>
+    /// <param name="wanted">The base.</param>
+    /// <param name="level">The level of the character.</param>
+    public BaseItemInfo? FindWearableBase(BaseItemInfo wanted, int level)
+    {
+        if (wanted.Level <= level) return wanted;
+
+        // Runeforged ones only come from crafting, so hardly anybody sells them.
+        return bases.Values
+            .Where(x => x.ItemClass == wanted.ItemClass && x.Level <= level && !x.Name.StartsWith("Rune", StringComparison.Ordinal) && Open(x).SequenceEqual(Open(wanted), StringComparer.OrdinalIgnoreCase))
+            .MaxBy(x => x.Level);
+
+        static IEnumerable<string> Open(BaseItemInfo item) => item.Stats.Select(x => System.Text.RegularExpressions.Regex.Replace(x, @"\([\d.]+-[\d.]+\)|[\d.]+", "#"));
+    }
+
     private sealed record ItemFile(Dictionary<string, string> Renamed, Dictionary<string, string[]> JewelMods, Dictionary<string, string> Runes, IReadOnlyList<UniqueRow> Uniques, IReadOnlyList<BaseRow> Bases);
 
     private sealed record BaseRow

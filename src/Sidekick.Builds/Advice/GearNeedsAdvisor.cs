@@ -84,7 +84,7 @@ internal sealed partial class GearNeedsAdvisor(IBuildGameData gameData)
         if (wish is not { UniqueName: null, BaseType: { } name } || gameData.FindBase(name) is not { } baseType) return need;
 
         var stats = baseType.Stats.Where(x => slot.IsWeapon() ? !HasCommonSkill.Contains(baseType.ItemClass) || !CommonSkillExpression().IsMatch(x) : !PlainStatExpression().IsMatch(x)).ToList();
-        return stats.Count == 0 || !slot.IsWeapon() && need.Defences == Defences.None ? need : need with { BaseType = baseType.Name, BaseStats = stats, IsBaseWorn = isWorn };
+        return stats.Count == 0 || !slot.IsWeapon() && need.Defences == Defences.None ? need : need with { BaseType = baseType.Name, BaseStats = stats, IsBaseWorn = isWorn, BaseFromLevel = baseType.Level > advice.Character.Level ? baseType.Level : null };
     }
 
     /// <summary>Whether a worn weapon can be the one the passives are for. While leveling, many wear whatever they find.</summary>

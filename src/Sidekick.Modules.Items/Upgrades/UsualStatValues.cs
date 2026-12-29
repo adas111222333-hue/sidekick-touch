@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Sidekick.Modules.Items.Upgrades;
@@ -5,7 +6,7 @@ namespace Sidekick.Modules.Items.Upgrades;
 /// <summary>
 /// About what a good item has of a stat. Rough on purpose: it only makes stats comparable, and says from where on a stat is worth looking for.
 /// </summary>
-internal static class UsualStatValues
+internal static partial class UsualStatValues
 {
     private const double Unknown = 25;
 
@@ -45,6 +46,25 @@ internal static class UsualStatValues
     /// </summary>
     /// <param name="text">The stat in English.</param>
     public static double Get(string text) => Values.Where(x => x.Text.IsMatch(text)).Select(x => (double?)x.Value).FirstOrDefault() ?? Unknown;
+
+    /// <summary>
+    /// Gets what a good item has, but not more than the item of the guide. That one is good enough, and asking for more finds nothing.
+    /// </summary>
+    /// <param name="text">The stat in English.</param>
+    /// <param name="ofGuide">The stat with the numbers of the guide.</param>
+    /// <param name="usual">What a good item has.</param>
+    public static double Limit(string text, string ofGuide, double usual)
+    {
+        var numbers = NumberExpression().Matches(ofGuide).Select(x => double.Parse(x.Value, CultureInfo.InvariantCulture)).ToList();
+        if (numbers.Count == 0 || numbers.Average() <= 0) return usual;
+
+        // "Adds 16 to 28 Physical Damage" is 22 for the trade site.
+        var value = numbers.Average();
+        return usual != Unknown || Values.Any(x => x.Text.IsMatch(text)) ? Math.Min(value, usual) : value;
+    }
+
+    [GeneratedRegex(@"\d+(?:\.\d+)?")]
+    private static partial Regex NumberExpression();
 
     private static Regex Create(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 }

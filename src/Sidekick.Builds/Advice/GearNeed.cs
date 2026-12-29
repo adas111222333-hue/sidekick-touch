@@ -25,6 +25,9 @@ public sealed partial record GearNeed
     /// <summary>The base type of the guide, when it has something other bases of the class don't have.</summary>
     public string? BaseType { get; init; }
 
+    /// <summary>The level of <see cref="BaseType"/> when the character can't wear it yet, or null.</summary>
+    public int? BaseFromLevel { get; init; }
+
     /// <summary>The stats that come with the base type, e.g. "Ambushing Strikes are Lunaris Boosted". Other bases can have them as well.</summary>
     public IReadOnlyList<string> BaseStats { get; init; } = [];
 
@@ -73,7 +76,7 @@ public sealed partial record GearNeed
     /// <param name="kind">What.</param>
     public string? GetReason(GearNeedKind kind) => kind switch
     {
-        GearNeedKind.Base => IsBaseWorn ? $"your {BaseType} has it" : $"it comes with the {BaseType} of your build",
+        GearNeedKind.Base => IsBaseWorn ? $"your {BaseType} has it" : $"it comes with the {BaseType} of your build{(BaseFromLevel is { } level ? $", from level {level}" : "")}",
         GearNeedKind.Defence when DefencePassives > 0 => $"{DefencePassives} passives make it better",
         GearNeedKind.Defence => "the guide wears it",
         GearNeedKind.Spirit => $"for {Shorten(SpiritSkills)}",

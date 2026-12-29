@@ -53,7 +53,7 @@ internal static partial class TradeStatIds
     }
 
     /// <summary>
-    /// Adds the ids for the same stats when they came onto the item in another way, by fracturing or from the Well of Souls.
+    /// Adds the ids for the same stats when they came onto the item in another way, by fracturing, from the Well of Souls or from an essence.
     /// </summary>
     /// <param name="parser">Knows all stats.</param>
     /// <param name="text">The stat.</param>
@@ -63,10 +63,16 @@ internal static partial class TradeStatIds
         var numbers = ids.Select(GetNumber).ToHashSet();
         return ids.Concat(parser.FindInvariant(OpenNumbers(text))
             .SelectMany(x => x.TradeIds ?? [])
-            .Where(x => x.GetStatCategory() is StatCategory.Fractured or StatCategory.Desecrated && GetNumber(x) is { } number && numbers.Contains(number)))
+            .Where(x => x.GetStatCategory() is StatCategory.Fractured or StatCategory.Desecrated or StatCategory.Crafted && GetNumber(x) is { } number && numbers.Contains(number)))
             .Distinct()
             .ToList();
     }
+
+    /// <summary>
+    /// Gets the numbers of stats, which are the same for all ways a stat comes onto an item.
+    /// </summary>
+    /// <param name="ids">The ids.</param>
+    public static IEnumerable<long> GetNumbers(IEnumerable<string> ids) => ids.Select(GetNumber).OfType<long>().Distinct();
 
     private static long? GetNumber(string id) => IdExpression().Match(id) is { Success: true } match ? long.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : null;
 

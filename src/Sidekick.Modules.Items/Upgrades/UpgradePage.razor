@@ -33,7 +33,7 @@
                 {
                     <button type="button" class="shrink-0 h-11 px-3 rounded-xl bg-stone-800 inline-flex items-center gap-2" @onclick="() => OpenInBrowserAsync(authors)"><Icon Svg="Lucide.User"/> The author's search</button>
                 }
-                @if ((Result?.BestUri ?? TradeUri) is { } site)
+                @if (TradeUri is { } site)
                 {
                     <button type="button" class="shrink-0 h-11 px-3 rounded-xl bg-stone-800 inline-flex items-center gap-2" @onclick="() => OpenInBrowserAsync(site)"><Icon Svg="Lucide.ExternalLink"/> More in my browser</button>
                 }
@@ -179,6 +179,16 @@
             }
             else if (Result is { } result)
             {
+                @if (result.Note is { } note)
+                {
+                    <div class="mb-2 rounded-xl border border-amber-800 bg-amber-950/60 px-3 py-2 text-sm text-amber-100 flex items-center gap-3">
+                        <span class="grow">@note</span>
+                        @if (result.LaterBase is { } later)
+                        {
+                            <button type="button" class="shrink-0 h-11 px-3 rounded-lg bg-stone-800 text-white" @onclick="LookAheadAsync">@later.Name for level @later.Level</button>
+                        }
+                    </div>
+                }
                 <div class="mb-2 text-sm text-stone-400">
                     @if (result.Offers.Count == 0)
                     {
@@ -353,6 +363,15 @@
     /// What the build stops working without. A unique is what it is, so there is nothing to choose then.
     /// </summary>
     private GearNeed? Need => (Current ?? Advice) is { } advice && Choices.FirstOrDefault(x => x.Id == (Options.Choice ?? Choices[0].Id)) is not { IsUnique: true } ? Finder.GetNeed(Slot, Options, advice) : null;
+
+    /// <summary>
+    /// Looks for the base of the guide now, to have it when the character gets to its level.
+    /// </summary>
+    private Task LookAheadAsync()
+    {
+        Options.IsWearableNow = false;
+        return ApplyAsync();
+    }
 
     private Task ToggleNeedAsync(GearNeedKind kind)
     {

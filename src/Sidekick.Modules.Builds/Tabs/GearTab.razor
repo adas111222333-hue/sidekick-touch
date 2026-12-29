@@ -79,7 +79,7 @@
                         <div class="text-sm"><span class="text-stone-400">Build:</span> <span class="@(wanted.UniqueName != null ? "text-orange-400" : "text-yellow-200")">@wanted.GetTitle()</span>
                             @if (wanted.FromLevel is { } level && level > Advice.Character.Level)
                             {
-                                <span class="text-xs text-stone-400">from level @level</span>
+                                <span class="ml-1.5 text-xs text-stone-400">from level @level</span>
                             }
                         </div>
                         @if (wanted.Stats.Count > 0)

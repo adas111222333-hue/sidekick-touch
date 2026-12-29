@@ -157,4 +157,10 @@ public class GameDataTests
         Assert.True(stats.ContainsKey(own));
         Assert.False(stats.ContainsKey(other));
     }
+
+    [Theory]
+    [InlineData("Midnight Dirk", 72, "Obsidian Dagger")]
+    [InlineData("Midnight Dirk", 74, "Midnight Dirk")]
+    [InlineData("Midnight Dirk", 20, null)]
+    public void BeforeTheLevelOfABaseASmallerOneWithTheSameStatIsFound(string name, int level, string? expected) => Assert.Equal(expected, Data.FindWearableBase(name, level)?.Name);
 }

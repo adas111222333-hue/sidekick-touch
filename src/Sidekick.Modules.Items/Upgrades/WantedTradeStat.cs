@@ -19,7 +19,28 @@ public sealed record WantedTradeStat(string Text, string Name, IReadOnlyList<str
     public string ItemText { get; init; } = Text;
 
     /// <summary>
+    /// Gets what an item needs to have for the stat to count when there isn't much to choose from.
+    /// </summary>
+    public double Decent { get; init; } = Usual;
+
+    /// <summary>
+    /// Gets a value indicating whether hardly any item of this kind has the stat.
+    /// </summary>
+    public bool IsRare { get; init; }
+
+    /// <summary>
+    /// Gets which resistance it is, like "Fire" or "Elemental", or null.
+    /// </summary>
+    public string? Resistance { get; init; }
+
+    /// <summary>
     /// Gets the ids together with those for the same stat when it was fractured or desecrated.
     /// </summary>
     public IReadOnlyList<string> AllIds { get; init; } = TradeIds;
+
+    /// <summary>
+    /// Gets the ids to look for when it is only nice to have. The trade site limits how much a search can ask for, so the others are only
+    /// used for a stat that hardly comes in the regular way.
+    /// </summary>
+    public IReadOnlyList<string> UsefulIds { get; init; } = TradeIds;
 }

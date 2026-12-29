@@ -41,9 +41,14 @@ public sealed record UpgradeResult
     public string? QueryId { get; init; }
 
     /// <summary>
-    /// The search for the best of the budget, to open it in the player's own browser. Null when the trade site can't rate the items.
+    /// What had to give so that there is something to find, or null.
     /// </summary>
-    public Uri? BestUri { get; init; }
+    public string? Note { get; init; }
+
+    /// <summary>
+    /// The base of the guide and its level, when the character can't wear it yet. Else null.
+    /// </summary>
+    public (string Name, int Level)? LaterBase { get; init; }
 
     /// <summary>
     /// What was looked for, short enough to read.

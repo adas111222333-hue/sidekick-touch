@@ -107,7 +107,13 @@ internal sealed class BuildGameData : IBuildGameData
     public IReadOnlyList<string> FindJewelStat(string? id) => items.Value.FindJewelStat(id);
 
     /// <inheritdoc/>
+    public BaseItemInfo? FindWearableBase(string? name, int level) => FindBase(name) is { } wanted ? items.Value.FindWearableBase(wanted, level) : null;
+
+    /// <inheritdoc/>
     public IReadOnlyDictionary<long, string> GetRareStats(string? itemClass) => rolls.Value.Get(itemClass);
+
+    /// <inheritdoc/>
+    public StatRange? GetStatRange(string? itemClass, IEnumerable<long> stats, int characterLevel) => rolls.Value.GetRange(itemClass, stats, characterLevel);
 
     /// <inheritdoc/>
     public int GetRequiredLevel(GemInfo gem, int gemLevel) => gem.LevelRequirements.Count == 0 ? 1 : gem.LevelRequirements[Math.Clamp(gemLevel - 1, 0, gem.LevelRequirements.Count - 1)];
