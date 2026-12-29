@@ -17,8 +17,20 @@ public sealed record NumbersChange(CharacterNumbers Before, CharacterNumbers Aft
     /// </summary>
     private const double MostPercent = 100;
 
-    /// <summary>How much more damage in percent. Null when the damage isn't known.</summary>
-    public double? Damage => Before.Damage > 0 ? GetPercent(Before.Damage, After.Damage) : null;
+    /// <summary>
+    /// How much more damage in percent, with the skills of both weapon sets. Null when the damage isn't known.
+    /// </summary>
+    public double? Damage => Before.Damage <= 0 ? null : OtherDamage is { } other ? 100 * ((Math.Pow(1 + (MainDamage!.Value / 100), CharacterNumbers.MainShare) * Math.Pow(1 + (other / 100), 1 - CharacterNumbers.MainShare)) - 1) : MainDamage;
+
+    /// <summary>
+    /// How much more damage the skill that counts does, in percent.
+    /// </summary>
+    public double? MainDamage => Before.Damage > 0 ? GetPercent(Before.Damage, After.Damage) : null;
+
+    /// <summary>
+    /// The same for the skill of the other weapon set. Null when only one set does damage.
+    /// </summary>
+    public double? OtherDamage => Before.OtherDamage is > 0 and var before && After.OtherDamage is { } after ? GetPercent(before, after) : null;
 
     /// <summary>How much more damage it takes to kill the character, in percent.</summary>
     public double Toughness => GetPercent(Before.HitPool, After.HitPool);

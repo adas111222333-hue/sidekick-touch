@@ -14,6 +14,12 @@ internal sealed record WearAnswer : EngineAnswer
     /// <summary>The number of the skill that counts.</summary>
     public int Skill { get; init; }
 
+    /// <summary>The weapon set it is used with.</summary>
+    public int Set { get; init; }
+
+    /// <summary>The number of the skill of the other weapon set, or 0.</summary>
+    public int Other { get; init; }
+
     /// <summary>The slots whose item can't be worn.</summary>
     public IReadOnlyList<string> Left { get; init; } = [];
 }
