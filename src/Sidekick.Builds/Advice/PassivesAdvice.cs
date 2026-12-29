@@ -17,10 +17,21 @@ public sealed record PassivesAdvice
     /// <summary>Passives the character is known to have, starts and ascendancy not counted.</summary>
     public int Taken { get; init; }
 
-    /// <summary>Points that should be free to spend now. An estimate when the app doesn't know all passives.</summary>
+    /// <summary>
+    /// All points that can be spent now, the number the game shows. Weapon set points aren't extra ones: each of them needs a point of these as well.
+    /// </summary>
+    public int Open { get; init; }
+
+    /// <summary>What to do with the open points, in order. Everything in it can be taken now, one after the other.</summary>
+    public IReadOnlyList<PassiveSpend> Now { get; init; } = [];
+
+    /// <summary>What comes after that, each with the reason why it has to wait.</summary>
+    public IReadOnlyList<PassiveSpend> Later { get; init; } = [];
+
+    /// <summary>Points of the open ones that go into the main tree. An estimate when the app doesn't know all passives.</summary>
     public int Free { get; init; }
 
-    /// <summary>Weapon set points that should be free per set, index 0 is weapon set 1.</summary>
+    /// <summary>How many passives can be taken in each weapon set now, index 0 is weapon set 1.</summary>
     public IReadOnlyList<int> FreeWeaponSet { get; init; } = [];
 
     /// <summary>Ascendancy points that should be free.</summary>
@@ -29,7 +40,7 @@ public sealed record PassivesAdvice
     /// <summary>True when the free points and the next passives are certain, because the whole tree of the character is known.</summary>
     public bool IsExact { get; init; }
 
-    /// <summary>The passives to take next, in order. Each one is connected to the ones before it.</summary>
+    /// <summary>The next passives of the main tree, in order, whether there are points for them or not. Each one is connected to the ones before it.</summary>
     public IReadOnlyList<PassiveAdvice> Next { get; init; } = [];
 
     /// <summary>The same for weapon set points.</summary>

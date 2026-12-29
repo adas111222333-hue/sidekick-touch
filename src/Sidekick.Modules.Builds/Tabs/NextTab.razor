@@ -1,90 +1,48 @@
 @inherits BuildComponent
 
-<div class="grid grid-cols-3 gap-3">
-    <div class="col-span-2 space-y-2">
-        @if (IsStartingLate)
+@* What to do next, the most important first. One line per thing, and what belongs together is one thing. *@
+<div class="space-y-2">
+    @if (IsStartingLate)
+    {
+        <div class="flex items-center gap-3 rounded-lg border border-violet-600 bg-violet-950 p-3 text-sm">
+            <span class="grow">Already playing this build? The game doesn't tell me which gems you have, so tick them off once.</span>
+            <ButtonPrimary Class="shrink-0 whitespace-nowrap" Disabled="IsTicking" OnClick="TickGems">I have these gems</ButtonPrimary>
+        </div>
+    }
+    @if (Now.Count > 0)
+    {
+        <div class="font-caps text-lg text-white">Do this now</div>
+        @foreach (var group in Now.Take(IsAllShown ? int.MaxValue : MostNow))
         {
-            <div class="flex items-center gap-3 rounded-lg border border-violet-600 bg-violet-950 p-3 text-sm">
-                <span class="grow">Already playing this build? The game doesn't tell me which gems you have, so tick them off once.</span>
-                <ButtonPrimary Class="shrink-0 whitespace-nowrap" Disabled="IsTicking" OnClick="TickGems">I have these gems</ButtonPrimary>
-            </div>
+            <StepGroupRow @key="group.Id" Group="group" OnTick="Tick" OnOpen="OnOpen"/>
         }
-        @foreach (var step in Shown)
+    }
+    else
+    {
+        <div class="rounded-xl bg-stone-800 p-4 text-stone-200">You're all set for now. Keep playing, I tell you when there is something to do.</div>
+    }
+    @if (Soon.Count > 0 && (IsAllShown || ShownSoon > 0))
+    {
+        <div class="pt-1 font-caps text-white">After that</div>
+        @foreach (var group in Soon.Take(IsAllShown ? int.MaxValue : ShownSoon))
         {
-            <StepRow @key="step.Id" Step="step" OnTick="Tick" OnOpen="OnOpen"/>
+            <StepGroupRow @key="group.Id" Group="group" OnTick="Tick" OnOpen="OnOpen"/>
         }
-
-        @if (Advice.NextSteps.Count == 0)
-        {
-            <div class="rounded-lg bg-stone-800 p-4">All done for now. Keep playing, the next step shows up as you level.</div>
-        }
-
-        @if (Advice.AllSteps.Count > Advice.NextSteps.Count)
-        {
-            <button type="button" class="w-full h-11 rounded-md bg-stone-800 text-stone-300" @onclick="() => IsAllShown = !IsAllShown">
-                @(IsAllShown ? "Show less" : $"Show all {Advice.AllSteps.Count} steps")
-            </button>
-        }
-    </div>
-
-    <div class="space-y-3">
-        <SpiritCard Spirit="Advice.Spirit"/>
-
-        <BuildCard Title="Passive points" Icon="Lucide.Sparkles">
-            <div class="grid grid-cols-3 gap-2 text-center">
-                <div><div class="text-xl text-white">@Advice.Passives.Free</div><div class="text-xs text-stone-400">to spend</div></div>
-                <div><div class="text-xl text-white">@Advice.Passives.FreeWeaponSet.DefaultIfEmpty(0).Max()</div><div class="text-xs text-stone-400">weapon set</div></div>
-                <div><div class="text-xl text-white">@Advice.Passives.FreeAscendancy</div><div class="text-xs text-stone-400">ascendancy</div></div>
-            </div>
-            @if (!Advice.Passives.IsExact)
-            {
-                <div class="text-xs text-stone-400 mt-1">Worked out from your level. Tick passives in the tree to make it exact.</div>
-            }
-        </BuildCard>
-
-        <BuildCard Title="Resistances" Icon="Lucide.Shield">
-            @if (Advice.Resistances.IsKnown)
-            {
-                <div class="grid grid-cols-4 gap-1 text-center">
-                    @foreach (var (name, value, color) in Resistances)
-                    {
-                        <div><div class="text-lg @color">@value%</div><div class="text-xs text-stone-400">@name</div></div>
-                    }
-                </div>
-            }
-            <div class="text-sm text-stone-300">@Advice.Resistances.Summary</div>
-        </BuildCard>
-
-        @if (Advice.NextStageChange is { IsEmpty: false } change)
-        {
-            <BuildCard Title="@($"Then: {change.To.Name}")" Icon="Lucide.Flag">
-                <div class="text-sm text-stone-300 space-y-1">
-                    <div class="text-stone-400">@change.To.LevelText</div>
-                    @if (change.NewSkills.Count > 0)
-                    {
-                        <div>New gems: @string.Join(", ", change.NewSkills.Select(x => x.Name))</div>
-                    }
-                    @if (change.DroppedSkills.Count > 0)
-                    {
-                        <div>Drop: @string.Join(", ", change.DroppedSkills.Select(x => x.Name))</div>
-                    }
-                    @if (change.RefundedPassives.Count > 0)
-                    {
-                        <div>Refund @change.RefundedPassives.Count passives, take @change.NewPassives.Count new ones</div>
-                    }
-                    <button type="button" class="h-11 w-full rounded-lg bg-stone-800 text-violet-300" @onclick="@(() => NavigationManager.NavigateTo($"/build/guide/{Uri.EscapeDataString(change.To.Id)}"))">What do I need for it?</button>
-                </div>
-            </BuildCard>
-        }
-
-        <TopicNotes Stage="Advice.Stage" Title="From the guide"/>
-        <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-800 text-sm text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/build/guide"))"><Icon Svg="Lucide.BookOpen"/> Read the whole guide</button>
-    </div>
+    }
+    @if (IsAllShown || Now.Count > MostNow || Soon.Count > ShownSoon)
+    {
+        <button type="button" class="w-full h-11 rounded-lg bg-stone-950/60 text-stone-300" @onclick="() => IsAllShown = !IsAllShown">@(IsAllShown ? "Show less" : $"{Math.Max(0, Now.Count - MostNow) + Soon.Count - ShownSoon} more")</button>
+    }
 </div>
 
-@inject NavigationManager NavigationManager
-
 @code {
+
+    /// <summary>
+    /// More than this isn't read while playing.
+    /// </summary>
+    private const int MostNow = 6;
+
+    private const int MostShown = 7;
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
@@ -97,17 +55,16 @@
 
     private bool IsAllShown { get; set; }
 
-    private IReadOnlyList<NextStep> Shown => IsAllShown ? Advice.AllSteps : Advice.NextSteps;
+    /// <summary>
+    /// Rewards of the campaign that are here or next have a card of their own above the list.
+    /// </summary>
+    private IReadOnlyList<StepGroup> Groups => StepGroups.Create(Advice.AllSteps.Where(x => x is not { Kind: StepKind.CampaignReward, Urgency: StepUrgency.Now }));
 
-    private (string Name, int Value, string Color)[] Resistances =>
-    [
-        ("Fire", Advice.Resistances.Fire, GetColor(Advice.Resistances.Fire, "text-red-400")),
-        ("Cold", Advice.Resistances.Cold, GetColor(Advice.Resistances.Cold, "text-sky-400")),
-        ("Light.", Advice.Resistances.Lightning, GetColor(Advice.Resistances.Lightning, "text-yellow-400")),
-        ("Chaos", Advice.Resistances.Chaos, GetColor(Advice.Resistances.Chaos, "text-fuchsia-400")),
-    ];
+    private List<StepGroup> Now => Groups.Where(x => x.Urgency == StepUrgency.Now).ToList();
 
-    private string GetColor(int value, string color) => value >= Advice.Resistances.Limit ? "text-emerald-400" : color;
+    private List<StepGroup> Soon => Groups.Where(x => x.Urgency != StepUrgency.Now).ToList();
+
+    private int ShownSoon => Math.Clamp(MostShown - Now.Count, 0, Soon.Count);
 
     private bool IsTicking { get; set; }
 

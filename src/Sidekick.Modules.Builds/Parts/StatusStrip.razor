@@ -1,0 +1,55 @@
+@* How the character is doing, in one line. Each part leads to its page. *@
+<div class="grid grid-cols-4 gap-1.5 text-center">
+    <button type="button" class="@Cell" @onclick="@(() => Open(Advice.Campaign.Act > 0 ? "/build/campaign" : "/build/builds"))">
+        <span class="block truncate text-white">Level @Advice.Character.Level</span>
+        <span class="block truncate text-xs text-stone-400">@(Advice.Character.AreaName ?? Advice.Character.Name)</span>
+    </button>
+    <button type="button" class="@Cell" @onclick="@(() => Open("/build/tree"))">
+        <span class="block truncate @(Points > 0 ? "text-amber-300" : "text-white")">@(Points == 0 ? "No points" : Points == 1 ? "1 point" : $"{Points} points")</span>
+        <span class="block truncate text-xs text-stone-400">@(Advice.Passives.FreeAscendancy > 0 ? $"to spend, {Advice.Passives.FreeAscendancy} ascendancy" : "to spend")</span>
+    </button>
+    <button type="button" class="@Cell" @onclick="@(() => Open("/build/gems"))">
+        <span class="block truncate @(Advice.Spirit.Missing > 0 ? "text-red-400" : "text-white")">@Advice.Spirit.NeededNow of @Advice.Spirit.Available</span>
+        <span class="block truncate text-xs text-stone-400">@(Advice.Spirit.Missing > 0 ? $"spirit, {Advice.Spirit.Missing} missing" : "spirit used")</span>
+    </button>
+    <button type="button" class="@Cell" @onclick="@(() => Open("/gear"))">
+        @if (Advice.Resistances.IsKnown)
+        {
+            <span class="flex justify-center gap-1.5 whitespace-nowrap">
+                @foreach (var (value, color) in Resistances)
+                {
+                    <span class="@color">@value</span>
+                }
+            </span>
+            <span class="block truncate text-xs text-stone-400">@(Resistances.Take(3).All(x => x.Value >= Advice.Resistances.Limit) ? "resistances, all fine" : $"resistances, aim for {Advice.Resistances.Limit}")</span>
+        }
+        else
+        {
+            <span class="block truncate text-white">Resistances</span>
+            <span class="block truncate text-xs text-violet-300">show me your gear</span>
+        }
+    </button>
+</div>
+
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private const string Cell = "min-w-0 min-h-13 rounded-xl bg-stone-950/70 px-2 py-1.5 leading-tight";
+
+    [Parameter]
+    public required BuildAdvice Advice { get; set; }
+
+    private int Points => Advice.Passives.Open;
+
+    private (int Value, string Color)[] Resistances =>
+    [
+        (Advice.Resistances.Fire, "text-red-400"),
+        (Advice.Resistances.Cold, "text-sky-400"),
+        (Advice.Resistances.Lightning, "text-yellow-300"),
+        (Advice.Resistances.Chaos, "text-fuchsia-400"),
+    ];
+
+    private void Open(string page) => NavigationManager.NavigateTo(page);
+
+}

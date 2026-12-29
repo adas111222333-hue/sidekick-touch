@@ -243,7 +243,7 @@ internal sealed class BuildSession(IBuildLibrary library, ICharacterTracker trac
                 // A step to give passives back is the other way around.
                 var isTaken = step.Id == StepIds.Refund ? !isDone : isDone;
                 var passives = character.Passives;
-                foreach (var node in step.NodeIds) passives = With(passives, node, step.WeaponSet, isTaken);
+                for (var i = 0; i < step.NodeIds.Count; i++) passives = With(passives, step.NodeIds[i], step.NodeSets.Count > i ? step.NodeSets[i] : step.WeaponSet, isTaken);
                 return character with
                 {
                     Passives = passives,

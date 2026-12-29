@@ -6,7 +6,7 @@
 
 @* The items that were checked last, to look at them again without going back to the game. *@
 <div class="space-y-1.5">
-    @foreach (var item in Items)
+    @foreach (var item in Items.Take(Most))
     {
         <button type="button" @key="item.Text" class="w-full flex items-center gap-3 rounded-lg bg-stone-800 p-2 pr-3 text-left" @onclick="() => Open(item)">
             <ItemTile UniqueName="@(item.Rarity == "Unique" ? item.Name : null)" BaseType="@(item.Type ?? item.Name)" Rarity="@item.Rarity" Fallback="Lucide.Package" Class="size-12"/>
@@ -18,7 +18,10 @@
             {
                 <span class="shrink-0"><PriceDisplay Value="amount" Currency="@item.Currency" Small="true"/></span>
             }
-            <span class="shrink-0 w-24 text-right"><TextAge Date="item.At"/></span>
+            @if (ShowsAge)
+            {
+                <span class="shrink-0 w-24 text-right"><TextAge Date="item.At"/></span>
+            }
         </button>
     }
 </div>
@@ -27,6 +30,18 @@
 @inject NavigationManager NavigationManager
 
 @code {
+
+    /// <summary>
+    /// How many to show.
+    /// </summary>
+    [Parameter]
+    public int Most { get; set; } = int.MaxValue;
+
+    /// <summary>
+    /// Whether to say when it was. In a narrow column the name needs the room.
+    /// </summary>
+    [Parameter]
+    public bool ShowsAge { get; set; } = true;
 
     private IReadOnlyList<RecentItem> Items { get; set; } = [];
 

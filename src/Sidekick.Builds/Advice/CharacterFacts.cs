@@ -32,6 +32,9 @@ internal sealed partial class CharacterFacts
         Rewards = GetRewards(campaign);
         foreach (var (_, values, _) in Rewards) WeaponSetPoints += values.WeaponSetPoints;
 
+        var had = Rewards.Select(x => x.Reward.Id).ToHashSet();
+        OpenSetPoints = campaign.Rewards.Where(x => x.Values.WeaponSetPoints > 0 && !had.Contains(x.Id)).ToList();
+
         foreach (var node in character.Passives.Keys.Select(gameData.FindPassive).OfType<PassiveNode>())
         {
             KnownPassives.Add(node.Id);
@@ -76,6 +79,9 @@ internal sealed partial class CharacterFacts
 
     /// <summary>Weapon set points from rewards.</summary>
     public int WeaponSetPoints { get; }
+
+    /// <summary>The rewards with weapon set points that the character doesn't have yet, in the order they are met.</summary>
+    public IReadOnlyList<CampaignReward> OpenSetPoints { get; }
 
     /// <summary>Normal points that become weapon set points through passives (Master at Arms, Witchhunter). They don't add to the total.</summary>
     public int WeaponSetPointsFromPassives { get; }

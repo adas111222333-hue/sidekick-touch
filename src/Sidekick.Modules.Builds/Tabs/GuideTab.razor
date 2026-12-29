@@ -60,18 +60,6 @@
     </div>
 
     <div class="min-w-0 space-y-3">
-        @if (Searches.Count > 0)
-        {
-            <BuildCard Title="Search in shops" Icon="Lucide.Search">
-                <div class="space-y-2">
-                    @foreach (var search in Searches)
-                    {
-                        <CopyRow @key="search.Text" Label="@search.Label" Text="@search.Text" CanSearch="true" Hint="In a shop or your stash, tap the search box and paste it."/>
-                    }
-                </div>
-            </BuildCard>
-        }
-
         @if (LootFilters.Count > 0)
         {
             <BuildCard Title="Loot filters" Icon="Lucide.Funnel">
@@ -84,23 +72,6 @@
                     }
                 </div>
                 <div class="mt-2 text-sm text-stone-400">Opens in your browser. Tap Follow there, then pick it in the game's options under Game, Item Filter.</div>
-            </BuildCard>
-        }
-
-        @if (Shown.GemPriority.Count > 0)
-        {
-            <GemOrder Stage="Shown"/>
-        }
-
-        @if (Advice.Guide.RewardChoices.Count > 0)
-        {
-            <BuildCard Title="Campaign rewards" Icon="Lucide.Gift">
-                <div class="space-y-1.5 text-sm">
-                    @foreach (var reward in Advice.Guide.RewardChoices)
-                    {
-                        <div class="leading-snug"><span class="text-stone-200">@reward.RewardText</span><span class="block text-xs text-stone-400">@string.Join(" · ", new[] { reward.Act, reward.Area ?? reward.QuestName }.Where(x => !string.IsNullOrEmpty(x)))</span></div>
-                    }
-                </div>
             </BuildCard>
         }
 
@@ -147,8 +118,6 @@
 
     private bool IsComparing { get; set; }
 
-    private IReadOnlyList<GuideSearchString> Searches { get; set; } = [];
-
     private IReadOnlyList<GuideLink> LootFilters { get; set; } = [];
 
     /// <summary>
@@ -183,7 +152,6 @@
         if (isNewText)
         {
             var notes = GuideContent.GetNotes(advice.Guide, stage).ToList();
-            Searches = GuideContent.GetSearchStrings(notes);
             LootFilters = GuideContent.GetLootFilters(notes);
         }
 

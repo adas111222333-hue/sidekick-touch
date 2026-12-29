@@ -1,0 +1,62 @@
+@* One line for steps that are done in one go. A tap leads to where it is done, the arrow shows the single steps. *@
+@{
+    var first = Group.Steps[0];
+    var (icon, color) = BuildStyles.GetStep(first.Kind);
+}
+<div class="rounded-xl @(Group.Urgency == StepUrgency.Now ? "bg-stone-800 border-l-4 border-violet-500" : "bg-stone-800/60 border-l-4 border-stone-700")">
+    <div class="flex items-center gap-2 pr-1.5">
+        <button type="button" class="flex items-center gap-3 grow min-w-0 min-h-14 pl-2.5 py-1.5 text-left" @onclick="() => OnOpen.InvokeAsync(first)">
+            @if (first.NodeIds.Count > 0)
+            {
+                <PassiveIcon NodeId="first.NodeIds[^1]" IsBig="true"/>
+            }
+            else
+            {
+                <GameIcon Art="@GameData.FindGem(first.GemId)?.Art" Class="size-10 shrink-0 rounded-full border border-stone-600">
+                    <span class="size-10 shrink-0 rounded-full flex items-center justify-center @color"><Icon Svg="icon"/></span>
+                </GameIcon>
+            }
+            <span class="min-w-0 grow leading-snug">
+                <span class="flex items-baseline gap-2"><span class="min-w-0 truncate font-medium text-white">@Group.Title</span>@if (Group.When != null) {<span class="shrink-0 text-xs text-amber-200/80">@Group.When</span>}</span>
+                @if (Group.Detail != null)
+                {
+                    <span class="block truncate text-sm text-stone-300">@Group.Detail</span>
+                }
+            </span>
+        </button>
+        @if (Group.Steps.Count > 1)
+        {
+            <button type="button" class="size-11 shrink-0 rounded-full bg-stone-700/60 text-stone-300 flex items-center justify-center" aria-label="@(IsOpen ? "Hide them" : "Show them one by one")" aria-expanded="@IsOpen" @onclick="() => IsOpen = !IsOpen"><Icon Svg="@(IsOpen ? Lucide.ChevronUp : Lucide.ChevronDown)"/></button>
+        }
+        else if (first.CanTick)
+        {
+            <button type="button" class="size-11 shrink-0 rounded-full border-2 border-stone-500 text-stone-500 flex items-center justify-center hover:border-emerald-500" aria-label="Done" @onclick="() => OnTick.InvokeAsync(first)"><Icon Svg="Lucide.Check"/></button>
+        }
+    </div>
+    @if (IsOpen && Group.Steps.Count > 1)
+    {
+        <div class="page-in space-y-1.5 p-1.5 pt-0">
+            @foreach (var step in Group.Steps)
+            {
+                <StepRow @key="step.Id" Step="step" OnTick="OnTick" OnOpen="OnOpen"/>
+            }
+        </div>
+    }
+</div>
+
+@inject IBuildGameData GameData
+
+@code {
+
+    [Parameter]
+    public required StepGroup Group { get; set; }
+
+    [Parameter]
+    public EventCallback<NextStep> OnTick { get; set; }
+
+    [Parameter]
+    public EventCallback<NextStep> OnOpen { get; set; }
+
+    private bool IsOpen { get; set; }
+
+}
