@@ -58,13 +58,28 @@ public class TradeService
     }
 
     /// <summary>
+    /// Shows items that were found already, for example by the price check.
+    /// </summary>
+    /// <param name="result">The search.</param>
+    /// <param name="items">The first items of it.</param>
+    public void Show(TradeSearchResult? result, IEnumerable<Apis.Poe.Trade.Results.TradeResult> items)
+    {
+        version++;
+        IsLoading = false;
+        ResultError = null;
+        SearchError = null;
+        ItemTradeResult = result;
+        TradeItems = [.. items];
+        Changed?.Invoke();
+    }
+
+    /// <summary>
     /// Searches the trade site for items like the given one.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="filters">What to look for.</param>
-    /// <param name="searchAgain">Gets each result, and returns true to search once more after it changed the filters.</param>
     /// <returns>False when something else is shown by now.</returns>
-    public async Task<bool> SearchItems(Item item, List<TradeFilter> filters, Func<TradeSearchResult, bool>? searchAgain = null)
+    public async Task<bool> SearchItems(Item item, List<TradeFilter> filters)
     {
         var search = ++version;
         IsLoading = true;
@@ -72,12 +87,8 @@ public class TradeService
 
         try
         {
-            TradeSearchResult result;
-            do
-            {
-                result = await itemTradeService.Search(item, filters);
-                if (search != version) return false;
-            } while (searchAgain?.Invoke(result) == true);
+            var result = await itemTradeService.Search(item, filters);
+            if (search != version) return false;
 
             ItemTradeResult = result;
         }

@@ -1,0 +1,42 @@
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Exchange
+
+@* Which item it is about. *@
+<div class="flex items-center gap-3">
+    <ItemTile UniqueName="@(Rarity == "Unique" ? Item.InvariantTradeItem?.Name ?? Item.Name : null)" BaseType="@(Item.InvariantTradeItem?.Type ?? Item.InvariantDefinition?.Name ?? Item.Type)" Rarity="@Rarity" Fallback="Lucide.Package" Class="size-14"/>
+    <div class="min-w-0 grow leading-snug">
+        <div class="truncate font-caps text-xl @Color">@(Count > 1 ? $"{Count} × " : "")@(string.IsNullOrEmpty(Item.Name) ? Item.Type : Item.Name)</div>
+        <div class="truncate text-sm text-stone-400">@string.Join(" · ", Details)</div>
+    </div>
+    <span class="shrink-0"><LeagueText/></span>
+</div>
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    private int Count => StackSize.Read(Item.Text.Text);
+
+    private string Rarity => Item.Properties.Rarity.ToString();
+
+    private string Color => Item.Properties.Rarity switch
+    {
+        Sidekick.Game.Parser.Items.Rarity.Unique => "text-orange-400",
+        Sidekick.Game.Parser.Items.Rarity.Rare => "text-yellow-200",
+        Sidekick.Game.Parser.Items.Rarity.Magic => "text-blue-300",
+        _ => "text-white",
+    };
+
+    private IEnumerable<string> Details => new[]
+    {
+        string.IsNullOrEmpty(Item.Name) || Item.Name == Item.Type ? null : Item.Type,
+        Item.Properties.ItemLevel > 0 ? $"item level {Item.Properties.ItemLevel}" : null,
+        Item.Properties.TwiceCorrupted ? "twice corrupted" : Item.Properties.Corrupted ? "corrupted" : null,
+        Item.Properties.Mirrored ? "mirrored" : null,
+        Item.Properties.Unidentified ? "unidentified" : null,
+    }.OfType<string>();
+
+}

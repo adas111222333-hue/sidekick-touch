@@ -117,24 +117,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="Price_Check_Tip" xml:space="preserve">
-    <value>Press {0} over an item in-game to use.</value>
-  </data>
-  <data name="Close_Notification" xml:space="preserve">
-    <value>Closing this window will minimize the application to the system tray.</value>
-  </data>
-  <data name="Item_Box_Legend" xml:space="preserve">
-    <value>Manual Item Check</value>
-  </data>
-  <data name="Item_Box_Text" xml:space="preserve">
-    <value>You can manually copy and paste items from the game into the field below.</value>
-  </data>
-  <data name="Item_Box_Submit" xml:space="preserve">
-    <value>Open Item View</value>
-  </data>
-  <data name="Close_Overlay_Tip" xml:space="preserve">
-    <value>Press {0} to close overlay.</value>
-  </data>
   <data name="Copy_Failed" xml:space="preserve">
     <value>Sidekick couldn't copy an item. Make sure your cursor is over an item in Path of Exile.</value>
   </data>

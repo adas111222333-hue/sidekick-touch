@@ -138,9 +138,6 @@
   <data name="Regex" xml:space="preserve">
     <value>Regex</value>
   </data>
-  <data name="Tab" xml:space="preserve">
-      <value>Area Info</value>
-  </data>
   <data name="Area_Settings" xml:space="preserve">
       <value>Area Settings</value>
   </data>

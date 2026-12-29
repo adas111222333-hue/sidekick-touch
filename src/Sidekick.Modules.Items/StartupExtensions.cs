@@ -30,7 +30,9 @@ public static class StartupExtensions
 
         services.TryAddTransient<TradeResources>();
         services.TryAddScoped<TradeService>();
-        services.TryAddScoped<QuickPriceService>();
+        services.TryAddScoped<PriceCheckService>();
+        services.TryAddSingleton<PriceEstimator>();
+        services.TryAddSingleton<ItemComparer>();
         services.TryAddSingleton<RecentItems>();
         services.TryAddTransient<UpgradeFinder>();
         services.TryAddSingleton<UpgradeMemory>();

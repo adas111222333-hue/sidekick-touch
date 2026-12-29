@@ -1,28 +1,46 @@
+@page "/item"
 @page "/item/recent"
+@using Sidekick.Common.Extensions
+@using Sidekick.Common.Ui.Touch
 @implements IDisposable
 
+@* The items that were checked before, and a place to type one in. *@
 <LayoutMenu>
     <ChildContent>
-        <div class="p-3 text-stone-200">
-            <div class="flex items-center mb-3">
+        <div class="mx-auto max-w-3xl p-3 text-stone-200">
+            <div class="mb-3 flex min-h-11 items-center">
                 <div class="grow font-caps text-lg text-white">Checked lately</div>
                 @if (Recent.All.Count > 0)
                 {
-                    <ButtonSecondary OnClick="Recent.Clear">Forget them</ButtonSecondary>
+                    <button type="button" class="h-11 rounded-lg px-3 text-sm text-stone-300" @onclick="Recent.Clear">Forget them</button>
                 }
             </div>
             @if (Recent.All.Count == 0)
             {
-                <div class="rounded-lg bg-stone-800 p-4 text-stone-300">Nothing yet. Every item you check shows up here with its price.</div>
+                <div class="rounded-xl bg-stone-800 p-4 text-stone-300">Nothing yet. Every item you check shows up here with its price.<div class="mt-2"><TouchTip/></div></div>
             }
             <RecentItemList/>
+
+            <details class="mt-4 rounded-xl bg-stone-950/60 px-3">
+                <summary class="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-stone-300"><Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/> Paste an item</summary>
+                <div class="pb-3">
+                    <FormTextarea @bind-Value="Text"/>
+                    <button type="button" class="mt-2 h-12 w-full rounded-xl bg-violet-700 text-white" @onclick="Check">Check it</button>
+                </div>
+            </details>
         </div>
     </ChildContent>
 </LayoutMenu>
 
 @inject RecentItems Recent
+@inject NavigationManager NavigationManager
 
 @code {
+
+    /// <summary>
+    /// An item as the game copies it.
+    /// </summary>
+    private string? Text { get; set; }
 
     protected override void OnInitialized()
     {
@@ -30,7 +48,12 @@
         base.OnInitialized();
     }
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void Check()
+    {
+        if (!string.IsNullOrWhiteSpace(Text)) NavigationManager.NavigateTo($"/item/{Text.EncodeBase64Url()}");
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
     public void Dispose() => Recent.Changed -= OnChanged;
 
