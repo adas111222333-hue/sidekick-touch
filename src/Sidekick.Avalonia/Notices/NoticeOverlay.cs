@@ -145,6 +145,9 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
         window.Face.Update(shown, GetHint(buttons != null));
         window.IsTouchable = buttons != null && shown.Page != null;
         window.ShowAt(GetPlace(screen, window.GetSize(), buttons));
+
+        // It only gets its font when it is on the screen, and then the text needs another size.
+        window.ShowAt(GetPlace(screen, window.GetSize(), buttons));
         window.Raise();
         window.Face.Opacity = 1;
         if (shown is { Kind: not NoticeKind.Money, IsAnswer: false }) PlaySound(shown);

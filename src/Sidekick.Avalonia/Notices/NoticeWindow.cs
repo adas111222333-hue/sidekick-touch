@@ -37,6 +37,7 @@ public class NoticeWindow : FloatingWindow
     /// </summary>
     public Size GetSize()
     {
+        Face.InvalidateMeasure();
         Face.Measure(Size.Infinity);
         return Face.DesiredSize;
     }
