@@ -1,6 +1,7 @@
 @inherits ShopComponent
 @using System.Globalization
 @using Sidekick.Builds.Advice
+@using Sidekick.Builds.Characters
 @using Sidekick.Builds.Engine
 @using Sidekick.Builds.Items
 @using Sidekick.Builds.Models
@@ -31,6 +32,13 @@ else
             <span class="w-20 text-center leading-tight"><span class="block text-xs text-stone-400">Level</span><span class="block text-white">@Level</span></span>
             <button type="button" class="size-11 rounded-lg bg-stone-800 flex items-center justify-center" aria-label="Higher level" @onclick="() => StepLevelAsync(1)"><Icon Svg="Lucide.Plus"/></button>
         </div>
+        @if (Played != null)
+        {
+            <div class="segments" role="group" aria-label="Whose passives and gems count">
+                <button type="button" class="@(Place.IsSetForGuide ? "" : "is-on")" title="Your own passives, gems and jewels, with this gear" @onclick="() => ChooseCharacterAsync(false)">My character</button>
+                <button type="button" class="@(Place.IsSetForGuide ? "is-on" : "")" title="The passives and gems of the guide, for later" @onclick="() => ChooseCharacterAsync(true)">As in the guide</button>
+            </div>
+        }
         <button type="button" class="h-13 max-w-56 px-3 rounded-xl bg-stone-950/70 text-left leading-tight" aria-label="Another stage of the guide" @onclick="StepStageAsync"><span class="block text-xs text-stone-400">Stage of the guide</span><span class="block truncate text-white">@(Builder.Advice?.Stage.Name)</span></button>
     </div>
     <div class="flex flex-wrap items-center gap-2 mb-3">
@@ -177,7 +185,7 @@ else
                             }
                         </div>
                     }
-                    <SetNumbers Profile="set.Profile" Rarity="set.Rarity" Class="mb-2"/>
+                    <SetNumbers Profile="set.Profile" Rarity="set.Rarity" Before="set.Before" Who="@(set.IsPlayed ? "on your character" : $"for a level {Level} with the passives and gems of the guide")" Class="mb-2"/>
                     @if (GetSkills(set) is { Count: > 1 } skills)
                     {
                         <div class="mb-3 flex flex-wrap items-center gap-1.5 text-sm">
@@ -257,6 +265,7 @@ else
 @inject RoomAdviser Rooms
 @inject UpgradeFinder Finder
 @inject IDamageEngine Engine
+@inject Sidekick.Builds.Data.IBuildGameData GameData
 @inject OutsideBrowser Browser
 @inject Sidekick.Common.Platform.IClipboardProvider Clipboard
 
@@ -277,6 +286,13 @@ else
     private GearSlot? Selected { get; set; }
 
     private IReadOnlyDictionary<GearSlot, string> Own => Session.Character?.Equipment ?? new Dictionary<GearSlot, string>();
+
+    /// <summary>
+    /// The played character when it can play this build. How one of another class would do with it says nothing.
+    /// </summary>
+    private CharacterState? Played => Session is { Character: { Code: not null } played, Guide: { } guide } && GetClass(played.ClassName, played.Ascendancy) is { } own && own == GetClass(guide.ClassName, guide.Ascendancy) ? played : null;
+
+    private string? GetClass(string? name, string? ascendancy) => GameData.FindClass(name ?? GameData.FindAscendancy(ascendancy)?.ClassName)?.Name;
 
     private string Minutes => Builder.Slots.Count switch { > 9 => "5 to 10 minutes", > 5 => "5 minutes", _ => "2 minutes" };
 
@@ -310,6 +326,9 @@ else
         Builder.Changed += Refresh;
         await base.OnInitializedAsync();
         Prepare();
+
+        // A set from before was picked for another character, and its numbers would only confuse.
+        if (Builder is { Set: { } set, Request: { } request } && set.IsPlayed != request.IsPlayed && !IsBusy) await PickAgainAsync();
     }
 
     /// <summary>
@@ -342,6 +361,8 @@ else
             Currency = Book.Current.MoneyCurrency,
             Rarity = Place.SetRarity,
             IsTryingUniques = Place.IsTryingUniques,
+            Played = Played,
+            IsPlayed = Played != null && !Place.IsSetForGuide,
             MainSkill = guide.Stages.Any(x => x.Skills.Any(y => y.Name == Place.SetSkill)) ? Place.SetSkill : null,
         });
     }
@@ -390,6 +411,15 @@ else
     private Task ChooseSkillAsync(string name)
     {
         Place.SetSkill = name;
+        Prepare();
+        return PickAgainAsync();
+    }
+
+    private Task ChooseCharacterAsync(bool isForGuide)
+    {
+        if (Place.IsSetForGuide == isForGuide) return Task.CompletedTask;
+
+        Place.IsSetForGuide = isForGuide;
         Prepare();
         return PickAgainAsync();
     }
@@ -463,7 +493,7 @@ else
     private void Use(SetFile file)
     {
         (Place.SetLevel, Place.SetStageId, Place.SetGoal, Place.SetSkill, Place.IsUsingOwnGear) = (file.Level, file.StageId, file.Goal, file.MainSkill, file.IsUsingOwnGear);
-        (Place.SetRarity, Place.IsTryingUniques) = (file.Rarity, !file.IsWithoutUniques);
+        (Place.SetRarity, Place.IsTryingUniques, Place.IsSetForGuide) = (file.Rarity, !file.IsWithoutUniques, file.IsForGuide);
     }
 
     private Task GoBackAsync(SetFile file)

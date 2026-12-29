@@ -1,3 +1,4 @@
+using Sidekick.Builds.Characters;
 using Sidekick.Builds.Guides;
 using Sidekick.Builds.Models;
 
@@ -14,6 +15,16 @@ namespace Sidekick.Modules.Items.Shop.Set;
 /// <param name="Own">The gear the player has already and wants to use where it is good enough, or nothing.</param>
 public sealed record SetRequest(BuildGuide Guide, string? StageId, int Level, double Budget, SetGoal Goal, IReadOnlyDictionary<GearSlot, string> Own)
 {
+    /// <summary>
+    /// Gets the character that is played when it can play this build, or null.
+    /// </summary>
+    public CharacterState? Played { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the set is for the passives, gems and jewels of <see cref="Played"/>, and not for those of the guide.
+    /// </summary>
+    public bool IsPlayed { get; init; }
+
     /// <summary>
     /// Gets the skill whose damage counts, or null for the strongest one of the guide.
     /// </summary>

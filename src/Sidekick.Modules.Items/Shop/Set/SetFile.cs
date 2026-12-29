@@ -63,6 +63,11 @@ public sealed record SetFile
     public bool IsUsingOwnGear { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the player wanted the passives and gems of the guide instead of those of the own character.
+    /// </summary>
+    public bool IsForGuide { get; init; }
+
+    /// <summary>
     /// How much item rarity is wanted.
     /// </summary>
     public SetRarity Rarity { get; init; }

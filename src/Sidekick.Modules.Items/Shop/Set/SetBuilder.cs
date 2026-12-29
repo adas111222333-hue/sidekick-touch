@@ -474,7 +474,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         var isOther = false;
         lock (gate)
         {
-            if (Request != null && next == subject && request.Goal == Request.Goal && request.Own.Count == Request.Own.Count && request.MainSkill == Request.MainSkill && request.Rarity == Request.Rarity && request.IsTryingUniques == Request.IsTryingUniques && (request.Budget <= 0 || Math.Abs(request.Budget - Request.Budget) < 0.01)) return;
+            if (Request != null && next == subject && request.Goal == Request.Goal && request.Own.Count == Request.Own.Count && request.IsPlayed == Request.IsPlayed && request.Played?.Code == Request.Played?.Code && request.Played?.Passives.Count == Request.Played?.Passives.Count && request.MainSkill == Request.MainSkill && request.Rarity == Request.Rarity && request.IsTryingUniques == Request.IsTryingUniques && (request.Budget <= 0 || Math.Abs(request.Budget - Request.Budget) < 0.01)) return;
 
             isOther = next != subject;
             subject = next;
@@ -849,6 +849,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
                 Goal = request.Goal,
                 MainSkill = request.MainSkill,
                 IsUsingOwnGear = place.IsUsingOwnGear,
+                IsForGuide = place.IsSetForGuide,
                 Rarity = request.Rarity,
                 IsWithoutUniques = !request.IsTryingUniques,
                 Chase = chase,
@@ -883,13 +884,20 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
     private static PlannedCharacter CreateCharacter(SetRequest request, BuildAdvice advice) => new()
     {
-        Key = $"{request.Guide.Id}|{advice.Stage.Id}|{request.Level}",
+        Key = request.IsPlayed ? $"played|{GetVersion(request.Played)}|{request.Level}" : $"{request.Guide.Id}|{advice.Stage.Id}|{request.Level}|{GetVersion(request.Played)}",
         ClassName = request.Guide.ClassName,
         Ascendancy = request.Guide.Ascendancy,
         Level = request.Level,
         Stage = advice.Stage,
         MainSkill = request.MainSkill,
+        Played = request.Played,
+        IsPlayed = request.IsPlayed,
     };
+
+    /// <summary>
+    /// Gets a text that is another one as soon as the character changed in a way that matters here.
+    /// </summary>
+    private static string? GetVersion(CharacterState? played) => played == null ? null : $"{played.Id}|{played.Code?.GetHashCode()}|{played.Passives.Count}|{played.Equipment.Values.Aggregate(0, (sum, x) => sum ^ x.GetHashCode())}";
 
     /// <summary>
     /// Gets the character of the set with everything it wears, to work out more about it. Null before there is a set.
@@ -985,7 +993,11 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
                 .OrderByDescending(x => rating.Get(x.Numbers, x.Points))
                 .Take(MostOptions)
                 .ToList()))
-            .ToDictionary(x => x.slot, x => x.Options)) { Extras = plan, Bare = final.Profile.Numbers };
+            .ToDictionary(x => x.slot, x => x.Options)) { Extras = plan, Bare = final.Profile.Numbers, Before = await GetBeforeAsync(), IsPlayed = request.IsPlayed };
+
+        // The gear of now on the same character, or nobody could tell whether the set is better.
+        async Task<CharacterNumbers?> GetBeforeAsync() =>
+            request.Played?.Equipment is { Count: > 0 } worn && await engine.PlanAsync(character, worn, cancellationToken) is { Numbers.Damage: > 0 } now ? now.Numbers : null;
 
         // Runes and the anoint come last, since they fit any item.
         async Task<(DamageProfile Profile, ExtraPlan? Plan)> FinishAsync()

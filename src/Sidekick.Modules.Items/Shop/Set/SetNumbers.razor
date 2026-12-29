@@ -6,12 +6,18 @@
         <div class="grow min-w-0">
             <div class="truncate text-xs text-stone-400">Damage per second@(Profile.Skill is { } skill ? $", {skill.Name}{(Profile.Other != null ? $" in set {DamageProfile.GetSetName(skill.Set)}" : "")}" : "")</div>
             <div class="font-caps text-3xl leading-none text-white">@Numbers.Damage.ToString("#,0")</div>
+            @GetBefore(Before?.Damage, Numbers.Damage)
         </div>
         <div class="text-right">
             <div class="text-xs text-stone-400">Toughness</div>
             <div class="font-caps text-3xl leading-none text-white">@Numbers.HitPool.ToString("#,0")</div>
+            @GetBefore(Before?.HitPool, Numbers.HitPool)
         </div>
     </div>
+    @if (Who != null)
+    {
+        <div class="mt-1.5 text-xs text-stone-400">Worked out @Who, against a boss.</div>
+    }
     @if (Profile is { Skill: { } main, Other: { } other })
     {
         <div class="mt-1.5 text-sm text-stone-300">With set @DamageProfile.GetSetName(other.Set): <span class="text-white">@((Numbers.OtherDamage ?? 0).ToString("#,0"))</span> with @other.Name. Both count, @main.Name twice as much.</div>
@@ -53,6 +59,26 @@
     [Parameter]
     public string? Class { get; set; }
 
+    /// <summary>
+    /// What the same character has with the gear it wears now, or null.
+    /// </summary>
+    [Parameter]
+    public CharacterNumbers? Before { get; set; }
+
+    /// <summary>
+    /// Whose numbers these are.
+    /// </summary>
+    [Parameter]
+    public string? Who { get; set; }
+
     private CharacterNumbers Numbers => Profile.Numbers;
+
+    private static RenderFragment? GetBefore(double? before, double after)
+    {
+        if (before is not > 0) return null;
+
+        var change = 100 * ((after / before.Value) - 1);
+        return @<div class="mt-1 text-sm text-stone-300 whitespace-nowrap">Your gear: @before.Value.ToString("#,0") <span class="@(change >= 0.5 ? "text-emerald-300" : change <= -0.5 ? "text-red-300" : "text-stone-400")">@change.ToString("+0;-0;+0")%</span></div>;
+    }
 
 }

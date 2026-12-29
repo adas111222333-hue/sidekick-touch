@@ -24,6 +24,16 @@ public sealed record GearSet(IReadOnlyDictionary<GearSlot, SetItem?> Items, Dama
     public CharacterNumbers? Bare { get; init; }
 
     /// <summary>
+    /// Gets what the same character has with the gear it wears now, or null when that isn't known.
+    /// </summary>
+    public CharacterNumbers? Before { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the numbers are those of the played character, and not of one with the passives and gems of the guide.
+    /// </summary>
+    public bool IsPlayed { get; init; }
+
+    /// <summary>
     /// Gets what the set costs in Exalted Orbs, with its runes and the anoint.
     /// </summary>
     public double Price => Items.Values.Sum(x => x?.Price ?? 0) + (Extras?.Price ?? 0);

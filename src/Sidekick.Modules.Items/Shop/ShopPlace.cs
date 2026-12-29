@@ -63,6 +63,11 @@ public sealed class ShopPlace
     public bool IsUsingOwnGear { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the full set is for the passives and gems of the guide, also when the played character has its own.
+    /// </summary>
+    public bool IsSetForGuide { get; set; }
+
+    /// <summary>
     /// The items of the full set that the player bought, by their ids.
     /// </summary>
     public HashSet<string> Bought { get; } = [];

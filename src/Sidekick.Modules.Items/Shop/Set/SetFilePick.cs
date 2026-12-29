@@ -24,6 +24,16 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
     public CharacterNumbers? Bare { get; init; }
 
     /// <summary>
+    /// Gets what the same character has with the gear it wears now, or null when that isn't known.
+    /// </summary>
+    public CharacterNumbers? Before { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the numbers are those of the played character, and not of one with the passives and gems of the guide.
+    /// </summary>
+    public bool IsPlayed { get; init; }
+
+    /// <summary>
     /// Creates it from a set.
     /// </summary>
     /// <param name="set">The set.</param>
@@ -31,7 +41,7 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
         set.Items.ToDictionary(x => x.Key, x => x.Value?.Id),
         set.Profile,
         set.Rating,
-        set.Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetFileOption>)x.Value.Where(y => y.Item != null).Select(y => new SetFileOption(y.Item!.Id, y.Numbers, y.Points)).ToList())) { Extras = set.Extras, Bare = set.Bare };
+        set.Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetFileOption>)x.Value.Where(y => y.Item != null).Select(y => new SetFileOption(y.Item!.Id, y.Numbers, y.Points)).ToList())) { Extras = set.Extras, Bare = set.Bare, Before = set.Before, IsPlayed = set.IsPlayed };
 
     /// <summary>
     /// Gets the set again.
@@ -41,5 +51,5 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
         Items.ToDictionary(x => x.Key, x => x.Value == null ? null : items.GetValueOrDefault(x.Value)),
         Profile,
         Rating,
-        Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetOption>)x.Value.Where(y => items.ContainsKey(y.Id)).Select(y => new SetOption(x.Key, items[y.Id], y.Numbers) { Points = y.Points }).ToList())) { Extras = Extras, Bare = Bare };
+        Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetOption>)x.Value.Where(y => items.ContainsKey(y.Id)).Select(y => new SetOption(x.Key, items[y.Id], y.Numbers) { Points = y.Points }).ToList())) { Extras = Extras, Bare = Bare, Before = Before, IsPlayed = IsPlayed };
 }

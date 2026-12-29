@@ -341,7 +341,17 @@ end
 -- The skills of the character that was loaded, to choose another one of them.
 local knownSkills = { }
 
+-- What the played character wears, by the text the game would copy. The code says more about these items, like which runes are in them.
+local originals = { }
+
+-- The texts of everything the played character wears. That is taken as it is, and new things get full quality, which is easy to add.
+local wornTexts = { }
+
+-- True while the plan is the played character with other gear.
+local isReplanned = false
+
 local function createItem(text)
+	text = originals[text] or text
 	local isFine, item = pcall(function() return new("Item"):Item(text) end)
 	return isFine and item and item.base and item or nil
 end
@@ -374,6 +384,9 @@ local function openBuild(xml)
 	local previous = build.spec
 	hasCharacter = false
 	isPlanned = false
+	isReplanned = false
+	originals = { }
+	wornTexts = { }
 	focus = { }
 	knownSkills = { }
 	keepWeaponSets()
@@ -413,6 +426,41 @@ local function choose(main, isOutdated)
 	}
 end
 
+local function setLevel(level)
+	if level and level ~= build.characterLevel then
+		build.characterLevel = level
+		build.characterLevelAutoMode = false
+	end
+end
+
+local function rememberWorn(texts)
+	for _, text in ipairs(texts or { }) do
+		wornTexts[text] = true
+	end
+end
+
+-- Passives that were taken since the code was made.
+local function takePassives(passives)
+	for _, taken in ipairs(passives or { }) do
+		local node = build.spec.nodes[taken.id]
+		if node and not node.alloc then
+			node.alloc = true
+			node.allocMode = taken.set
+			build.spec.allocNodes[taken.id] = node
+		end
+	end
+	if passives and #passives > 0 then
+		build.spec:BuildAllDependsAndPaths()
+	end
+end
+
+-- The player's own mark of what counts would hide the skill that is chosen here.
+local function forgetMarks()
+	for _, group in ipairs(build.skillsTab.socketGroupList) do
+		group.includeInFullDPS = false
+	end
+end
+
 -- Loads a character: its code as XML, and what changed since the code was made.
 function questions.load(question)
 	local message, isOutdated = openBuild(question.xml)
@@ -420,10 +468,7 @@ function questions.load(question)
 		return { error = message }
 	end
 
-	if question.level and question.level ~= build.characterLevel then
-		build.characterLevel = question.level
-		build.characterLevelAutoMode = false
-	end
+	setLevel(question.level)
 	for slotName, text in pairs(question.items or { }) do
 		local slot = build.itemsTab.slots[slotName]
 		local item = slot and createItem(text)
@@ -432,27 +477,14 @@ function questions.load(question)
 			slot:SetSelItemId(item.id)
 		end
 	end
-	for _, taken in ipairs(question.passives or { }) do
-		local node = build.spec.nodes[taken.id]
-		if node and not node.alloc then
-			node.alloc = true
-			node.allocMode = taken.set
-			build.spec.allocNodes[taken.id] = node
-		end
-	end
-	if question.passives and #question.passives > 0 then
-		build.spec:BuildAllDependsAndPaths()
-	end
+	takePassives(question.passives)
 	build.itemsTab:PopulateSlots()
 	message = calculate()
 	if message then
 		return { error = message }
 	end
 
-	-- The player's own mark of what counts would hide the skill that was chosen here.
-	for _, group in ipairs(build.skillsTab.socketGroupList) do
-		group.includeInFullDPS = false
-	end
+	forgetMarks()
 	local own = build.skillsTab.socketGroupList[build.mainSocketGroup]
 	local skills = getSkills()
 	local chosen, best, current
@@ -543,6 +575,34 @@ end
 -- Skills that come with an item or a passive are listed in a guide like any other. The program makes them by itself as soon as there is
 -- something that gives them, and takes over the gems of the guide then. Until that they do nothing. They have the label "granted".
 
+-- Loads the character that is played to try other gear on it. Its passives, gems and jewels stay, and what it wears is said later.
+function questions.replan(question)
+	local message, isOutdated = openBuild(question.xml)
+	if message then
+		return { error = message }
+	end
+	rememberWorn(question.wornTexts)
+	for slotName, text in pairs(question.unchanged or { }) do
+		local slot = build.itemsTab.slots[slotName]
+		local item = slot and build.itemsTab.items[slot.selItemId]
+		local isFine, raw = pcall(function() return item and item:BuildRaw() end)
+		if isFine and raw then
+			originals[text] = raw
+		end
+	end
+	setLevel(question.level)
+	takePassives(question.passives)
+	forgetMarks()
+	message = calculate()
+	if message then
+		return { error = message }
+	end
+	hasCharacter = true
+	isPlanned = true
+	isReplanned = true
+	return { isOutdated = isOutdated }
+end
+
 -- Loads a character that only exists as a plan, without any gear.
 function questions.plan(question)
 	-- The program has its own numbers for the classes, which are only in the tree.
@@ -555,6 +615,8 @@ function questions.plan(question)
 	if message then
 		return { error = message }
 	end
+
+	rememberWorn(question.wornTexts)
 
 	-- What quests give are passives without a connection. A choice has its options in the same order as the data of the app.
 	local rewards = { }
@@ -595,7 +657,9 @@ end
 local function wear(items)
 	local itemsTab = build.itemsTab
 	for _, slot in ipairs(itemsTab.orderedSlots) do
-		if not slot.nodeId and slot.selItemId ~= 0 then
+		-- Nobody plans flasks and charms, so a played character keeps its own.
+		local isKept = isReplanned and not items[slot.slotName] and (slot.slotName:match("^Flask") or slot.slotName:match("^Charm"))
+		if not slot.nodeId and slot.selItemId ~= 0 and not isKept then
 			itemsTab:DeleteItem(itemsTab.items[slot.selItemId], true)
 		end
 	end
@@ -606,7 +670,9 @@ local function wear(items)
 		if text and text ~= "" then
 			local item = createItem(text)
 			if item and itemsTab:IsItemValidForSlot(item, slot.slotName) then
-				item:NormaliseQuality()
+				if not wornTexts[text] then
+					item:NormaliseQuality()
+				end
 				itemsTab:AddItem(item, true)
 				slot:SetSelItemId(item.id)
 			else
@@ -749,7 +815,7 @@ function questions.try(question)
 		local item = text ~= "" and createItem(text) or nil
 		results[index] = setmetatable({ }, { __jsontype = "object" })
 		if isThere and (text == "" or item and itemsTab:IsItemValidForSlot(item, slot.slotName)) then
-			if item then
+			if item and not wornTexts[text] then
 				item:NormaliseQuality()
 				item:BuildModList()
 			end

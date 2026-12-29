@@ -3,8 +3,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Sidekick.Builds.Campaign;
+using Sidekick.Builds.Characters;
 using Sidekick.Builds.Data;
 using Sidekick.Builds.Guides;
+using Sidekick.Builds.Import;
 using Sidekick.Builds.Models;
 
 namespace Sidekick.Builds.Engine;
@@ -66,9 +68,24 @@ internal sealed partial class PlannedCharacterCode(IBuildGameData gameData, ICam
                     "ConfigSet",
                     new XAttribute("id", 1),
                     new XAttribute("title", "Default"),
-                    new XElement("Input", new XAttribute("name", "resistancePenalty"), new XAttribute("number", GetPenalty(level))))));
+                    new XElement("Input", new XAttribute("name", "resistancePenalty"), new XAttribute("number", GetPenalty(level))),
+                    GetFight(character.Played))));
         var shared = passives.Where(x => x.WeaponSet > 0).GroupBy(x => x.NodeId).Where(x => x.Count() > 1).Select(x => x.Key).ToList();
         return new PlannedCode(root, info.Name, GetRewards(level), shared);
+    }
+
+    /// <summary>
+    /// What is true in a fight of the played character, like a poisoned enemy. poe.ninja says it for every character. What quests gave is a matter of the
+    /// plan.
+    /// </summary>
+    internal static IEnumerable<XElement> GetFight(CharacterState? played)
+    {
+        if (played?.Code is not { } code || PobCode.Decode(code)?.Element("Config") is not { } config) return [];
+
+        var set = config.Elements("ConfigSet").FirstOrDefault(x => (string?)x.Attribute("id") == (string?)config.Attribute("activeConfigSet")) ?? config;
+        return set.Elements("Input")
+            .Where(x => (string?)x.Attribute("name") is { } name && !name.StartsWith("quest", StringComparison.Ordinal) && name != "resistancePenalty")
+            .Select(x => new XElement(x));
     }
 
     /// <summary>

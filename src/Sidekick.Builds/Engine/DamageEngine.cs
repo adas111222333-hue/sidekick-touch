@@ -242,7 +242,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     {
         if (planned?.Key != character.Key)
         {
-            if (brokenPlan == character.Key || planner.Create(character) is not { } plan) return false;
+            if (brokenPlan == character.Key || CreatePlan(character) is not var (question, content)) return false;
 
             // Whatever happens now, the played character isn't there any more.
             loaded = null;
@@ -250,13 +250,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             var stopwatch = Stopwatch.StartNew();
             try
             {
-                var answer = await engine.AskAsync<LoadAnswer>("plan", new Dictionary<string, object?>
-                {
-                    ["xml"] = plan.Root.ToString(SaveOptions.DisableFormatting),
-                    ["class"] = plan.ClassName,
-                    ["rewards"] = plan.Rewards,
-                    ["shared"] = plan.Shared,
-                });
+                var answer = await engine.AskAsync<LoadAnswer>(question, content);
                 planned = new WornPlan(character.Key, answer.IsOutdated);
             }
             catch (EngineException)
@@ -265,7 +259,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
                 throw;
             }
 
-            logger.LogInformation("[Engine] Loaded a planned level {Level} {Class} in {Time} ms.", character.Level, plan.ClassName, stopwatch.ElapsedMilliseconds);
+            logger.LogInformation("[Engine] Loaded a planned level {Level} {Class} in {Time} ms.", character.Level, character.IsPlayed ? "of the player" : character.ClassName, stopwatch.ElapsedMilliseconds);
         }
 
         if (planned.Has(gear, character) && (planned.Profile != null || !needsProfile)) return true;
@@ -291,6 +285,28 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             Profile = skills == null ? null : new DamageProfile(worn.Numbers, skills, skills.FirstOrDefault(x => x.Index == worn.Skill), planned.IsOutdated, skills.FirstOrDefault(x => x.Index == worn.Other)),
         };
         return true;
+    }
+
+    /// <summary>
+    /// Gets the question that loads a character without gear, or null when that isn't possible.
+    /// </summary>
+    private (string Question, Dictionary<string, object?> Content)? CreatePlan(PlannedCharacter character)
+    {
+        if (character.IsPlayed)
+        {
+            if (character.Played is not { Code: { } code } played || PobCode.Decode(code) is not { } root) return null;
+
+            return ("replan", CreateQuestion(root, played with { Level = character.Level }));
+        }
+
+        return planner.Create(character) is not { } plan ? null : ("plan", new Dictionary<string, object?>
+        {
+            ["xml"] = plan.Root.ToString(SaveOptions.DisableFormatting),
+            ["class"] = plan.ClassName,
+            ["rewards"] = plan.Rewards,
+            ["shared"] = plan.Shared,
+            ["wornTexts"] = character.Played?.Equipment.Values.ToList(),
+        });
     }
 
     /// <summary>
@@ -423,6 +439,10 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             ["skill"] = character.MainSkill,
             ["items"] = character.Equipment
                 .Where(x => imported.Equipment.GetValueOrDefault(x.Key) != x.Value)
+                .ToDictionary(x => PlaceNames.Get(x.Key), x => x.Value),
+            ["wornTexts"] = character.Equipment.Values.ToList(),
+            ["unchanged"] = character.Equipment
+                .Where(x => imported.Equipment.GetValueOrDefault(x.Key) == x.Value)
                 .ToDictionary(x => PlaceNames.Get(x.Key), x => x.Value),
             ["passives"] = character.Passives
                 .Where(x => !imported.Passives.ContainsKey(x.Key))

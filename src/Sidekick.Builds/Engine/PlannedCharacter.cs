@@ -1,3 +1,4 @@
+using Sidekick.Builds.Characters;
 using Sidekick.Builds.Guides;
 
 namespace Sidekick.Builds.Engine;
@@ -21,6 +22,16 @@ public sealed record PlannedCharacter
 
     /// <summary>The passives, the ascendancy passives, the skills and the jewels. Its gear isn't used, only what it needs of attributes.</summary>
     public required BuildStage Stage { get; init; }
+
+    /// <summary>
+    /// The character that is played, or null. How it fights counts for the plan as well, or their numbers couldn't be compared.
+    /// </summary>
+    public CharacterState? Played { get; init; }
+
+    /// <summary>
+    /// True to keep everything of <see cref="Played"/> besides its gear. The class, the passives, the skills and the jewels of the stage aren't used then.
+    /// </summary>
+    public bool IsPlayed { get; init; }
 
     /// <summary>
     /// The skill whose damage counts and whose weapon set is used, or null for the strongest one of the stage. That can only be told with a weapon in the gear.
