@@ -13,19 +13,27 @@
 
 **Hold** the button until its ring turns orange, then drag it to move it, or let go for its settings (size, visibility, keyboard).
 
-### With a mouse
+### With a mouse and keys
 
-Without a touchscreen there are no buttons on the screen. Point at an item and press **Ctrl+D**, then close the window with its X, with Space, or with a click next to it. The small build panel stays; the tick in Settings > Touch for it takes it away. The same page has **Show the buttons while playing** if you want the buttons anyway, or never.
+Without a touchscreen there are no buttons on the screen. These keys work while you play, and you can change them in **Settings > Keys**:
+
+| Key | What it does |
+| --- | --- |
+| **Ctrl+D** | What is the item under the mouse worth? |
+| **Alt+G** | Opens Sidekick where you left it, and closes it again. While a notice is there, it shows what that is about. |
+| **Alt+H** | Goes to the deal I just showed you |
+| **Alt+X** | Puts the item under the mouse on your sell pile, without opening anything |
+
+Inside the window: **1** to **5** for the menu, **Q** and **E** for the tabs, **/** to search, **R** to refresh, **Esc** to go back, and **?** for the whole list.
 
 ### Prices
 
-- The price of a rare or magic item shows up by itself: the app picks the stats that make it valuable and looks for items like it, and asks for less when there are none. Change the stats on the left and tap **Search** to look closer, or tap **Price it** to go back. You can turn this off in Settings > Touch.
-- **Tiers**: the line below the price says how many prefixes and suffixes an item has, how well they rolled and whether there is room for more. Tap it to see the tier of each mod and what it could have been.
-- **Craft** next to the prices says what runes or orbs would do for the item, what a good mod costs on average, and if buying a finished one is cheaper. The game keeps the real odds secret, so they are rough.
+- The price is there right away, with how sure it is and why: an estimate from what makes the item good, then what others like it cost on the trade site. **What to do with it** says whether to wear it, sell it, craft on it or leave it.
+- **Adjust** shows the stats it was compared by, to change them yourself. **Look it up anyway** searches for an item that looks like it is worth nothing.
+- **Make it better** says what runes or orbs would do for the item, what a good mod costs on average, and if buying a finished one is cheaper. The game keeps the real odds secret, so they are rough.
 - **Waystones** say if they are safe to run. Tap the mods your build can't handle, and every waystone with one of them is marked from then on.
-- **Checked lately** at the bottom has your last 30 price checks.
-- Every price is also shown in the other orbs: divine, chaos and exalted. In the Shop, **Prices in ...** at the bottom picks the one that comes first.
-- **Sign in for more searches** at the bottom (also in the Shop) opens the trade site in the app. The trade site usually allows more and bigger searches then. Next to it is how many searches are left now; the count goes up again by itself. You don't need it: prices and upgrades work without it. When the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
+- Every price is also shown in the other orbs: divine, chaos and exalted. **Prices in ...** at the bottom picks the one that comes first.
+- **Sign in for more searches** at the bottom opens the trade site in the app. The trade site usually allows more and bigger searches then. You don't need it. When the security check of the site doesn't accept the browser in the app, it offers to use your own browser instead. The sign-in stays on your device.
 
 ### Keyboard
 
@@ -42,7 +50,7 @@ Without a touchscreen there are no buttons on the screen. Point at an item and p
 
 ### Follow a build (PoE 2)
 
-1. Tap the small build button below the purple one, or **Build** in the menu.
+1. Tap the small build button below the purple one, or press Alt+G, and go to **Build**.
 2. **Find a build on Mobalytics** opens the site in the app. Open a build and tap **Follow this build**. You can also copy a link in any browser and open the Build page, paste a link or a Path of Building code (pobb.in works too), or open a downloaded `.build` file.
 3. Play. A small panel in the game shows what to do next. Tick things off, drag it by its top, or tap the top to fold it.
 
@@ -52,17 +60,15 @@ What it knows:
 - **Gems**: what to cut next, which supports go in, and which weapon set each skill belongs to. They look like in the game: full sockets are what you have, blue ones are missing. The check ticks a whole row, and tapping a gem says what it does.
 - **Spirit**: what your build reserves, and when the next spirit reward comes.
 - **Passives**: the whole tree as it looks in the game. Pinch to zoom, drag to move, tap a passive to see what it does, or tap one in the list to fly to it. It shows the next points in order, what you have, weapon set points and refunds. The magnifying glass finds passives by name or stat.
-- **Gear** for both weapon sets, with the stats to look for. Price checks also say if an item is good for your build and better than what you wear.
-- **Upgrades**: tap **Find better** next to a slot in the Gear tab and pick what you want to spend. It looks on the trade site for the stats your build wants there and compares every item with yours, best for the price first. Under **Customize** you choose what counts: skip a stat, nice to have, or a must with the least you want. Search for any stat of the trade site there, like "+2 melee skills". It also has filters for corrupted items, sockets and the item level, and when the guide wants a unique you can look for a rare one instead. Each item shows everything that is on it, the level it needs, what its passives do, and your resistances with it. Resistances only count up to 75%, and losing one you need costs points. **Buy** opens the item in your own browser and brings it to the front.
-- **Real numbers**: how much damage and toughness you gain or lose with an item, in the price check, on the pages with offers and in the Upgrade plan. They come from the calculations of Path of Building, with your own character. Load or update your character once for it (Build > Builds). Conditions like being on low life are off, so compare the numbers with each other and not with the game.
-- **What your build needs**: upgrades only show what keeps the build working. That is the kind of weapon for your skills and passives, for each hand of both weapon sets, the stat or skill that comes with the base of the guide ("Extracts an additional Impale on Hit"), armour, evasion or energy shield, and the spirit your persistent skills use. Untick one of them on the page to do without it.
+- **Real numbers**: how much damage and toughness you gain or lose with an item. They come from the calculations of Path of Building, with your own character and both weapon sets. Load or update your character once for it (Build > Builds). Conditions like being on low life are off, so compare the numbers with each other and not with the game.
+- **What your build needs**: offers only show what keeps the build working. That is the kind of weapon for your skills and passives, for each hand of both weapon sets, the stat or skill that comes with the base of the guide ("Extracts an additional Impale on Hit"), armour, evasion or energy shield, and the spirit your persistent skills use. Untick one of them on the page to do without it.
 - **The author's words**: everything the guide says about a slot, a gem or a notable is right there, under "... says". **Read** in the list of builds opens the whole text.
 - **Stages**: tap the name of the stage at the top for a list of all of them, with how much of each you have. Luxury stages like 💀Overkill only show up when you pick them. **Compare** shows what another stage needs that you don't have yet.
 - **Guide** has the author's texts, links and loot filters. Search texts for vendors go into the game with one tap.
-- **Weapon sets**: the Tree tab shows passives that are in the wrong weapon set, and whether the right weapons are in each set. The Gems tab lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
+- **Weapon sets**: **Build > Tree** shows passives that are in the wrong weapon set, and whether the right weapons are in each set. **Build > Gems** lists which skill belongs to which set. The game doesn't show apps how skills are bound, so you tick those yourself.
 - The build pages open where you left them, also the same part of the passive tree.
-- When a page crashes or stops answering, Sidekick says so and helps you out of it. **Settings → Reset** removes your builds, or resets the whole app. The old files stay in a backup folder. The build page no longer crashes on emoji in the name of a stage, like 💀Overkill: Sidekick brings its own emoji font. A page whose browser froze is restarted within seconds, and **Save a report** puts the logs and builds into one file.
-- **Crash log**: what went wrong is written down, also when Sidekick was gone at once. **Help → Logs** lists the crashes, and **Copy Logs** takes them along for a bug report.
+- When a page crashes or stops answering, Sidekick says so and helps you out of it. **Settings > Reset** removes your builds, or resets the whole app. The old files stay in a backup folder. The build page no longer crashes on emoji in the name of a stage, like 💀Overkill: Sidekick brings its own emoji font. A page whose browser froze is restarted within seconds, and **Save a report** puts the logs and builds into one file.
+- **Crash log**: what went wrong is written down, also when Sidekick was gone at once. The logs in the settings list the crashes, and **Copy Logs** takes them along for a bug report.
 - The floating buttons stay where you put them, and the windows of Sidekick open next to them.
 - A minimized game stays away when another window opens, like an on-screen keyboard.
 - Mobalytics opens in your own browser. Save the page there, and Sidekick picks the build up from your downloads.
@@ -70,25 +76,27 @@ What it knows:
 - Tap any step to jump to its passive, gem or slot. Ticked the wrong one? **Undo** stays there for a few seconds.
 - It also puts the build into the game's own Build Planner, so the game marks your passives and gems.
 
-**Load your character**: tap **Load my character** in the Builds tab. It opens [poe.ninja](https://poe.ninja/account) in your normal browser. Type in your account name once (or copy a link to your page there), then **Update my character** goes straight to your character. Tap the update button there if it shows old gear, because poe.ninja doesn't let apps do that for you.
+**Load your character**: tap **Load my character** on the Builds page. It opens [poe.ninja](https://poe.ninja/account) in your normal browser. Type in your account name once (or copy a link to your page there), then **Update my character** goes straight to your character. Tap the update button there if it shows old gear, because poe.ninja doesn't let apps do that for you.
 
 1. Only the first time: tap **Connect** and log in to Path of Exile like you always do. Your profile there is public at first, you can change that in its settings.
 2. Open your character and tap the copy button at **Import code for Path of Building**.
 
 The app notices the code by itself and shows up again with your gear, gems and passives. Do the same to update it later. Other ways: a page of your character on Mobalytics (its security check often doesn't accept browsers inside of apps), the Path of Building code of your character from anywhere else, or **Read my gear** and a tap on each item you wear.
 
-### Shop (PoE 2)
+### Gear (PoE 2)
 
-**Shop** in the menu helps you to spend your currency well:
+- **My gear** shows what you wear and which slot is the weakest. **Find my best upgrade** looks at one slot after the other for the money you have. Tap a slot to look only there, and choose under **Customize** what counts, like "+2 melee skills". **Best runes and anoint for what I wear** tries every rune and every anoint on your character.
+- **Full set** buys a whole new set for the build you follow, any build and any level: it searches every slot, tries the items together and picks the ones with the most damage and toughness that reach 75% resistances. It weighs + skill levels against raw damage, counts both weapon sets, also tries uniques the guide doesn't name, and tells you which runes, sockets and anoint to add. **Rarity** makes it look for more item rarity. **Which of these can get one more mod?** says which orb could add a good sixth mod, and how likely that is. It is kept, and **Refresh** checks the next day what is still there.
+- **Shopping list** has everything the guide wants that can be bought, the most important first.
 
-- **My build** lists everything your build wants that can be bought, the most important first: gear, lineage gems, jewels, runes, flasks, charms and gems to cut. Each has a price, and at the top is what is still missing. What you wear is left out, tick the rest when you have it. Tap the name of the stage to shop for another one, like the expensive last one, and to see what each of them still costs. The build you follow stays as it is.
-- **Upgrade**: type in what you have. It looks at your weakest slots one by one and shows what helps the most for that money, and what to buy together. When the unique of the guide costs too much, it looks for a rare one instead. That takes a few minutes, because the trade site only allows a few searches at a time. Stop it whenever you like, what was found stays.
-- **Sell**: go through your stash item by item, with taps or with Ctrl+D. Then you get one list with what everything is worth, the best first, and what is probably junk. Currency, gems and uniques have their price at once, rare items with good mods need a search each.
-- **Prices**: what any currency, unique, gem, rune or essence is worth, and whether it goes up or down. Search by name or look through a kind.
-- **Currency** converts between currencies and says which of two prices is cheaper.
-- **Saved**: tap the bookmark on an offer, a search or a price. One tap checks later if it is still there, and if it costs less.
+### Money (PoE 2)
 
-Usual prices are estimates of [poe.ninja](https://poe.ninja/poe2/economy) and at most two hours old when there is a connection. Rare items have no usual price, so those need a search. It never buys anything by itself.
+- **Deals** finds things others sell for much less than they are worth: rare gear, jewels, tablets, uniques, runes, omens and support gems. It knows which stats belong together, and compares each one with others like it before you see it. You hear a sound and see it over the game, with **Show it** and **Go to it**. On the page of the trade site you press **Travel to Hideout** yourself. A deal is a chance, not a promise.
+- **Sell**: go through your stash item by item, with taps or with Alt+X. Then you get one list with what everything is worth, the best first, and what is probably junk.
+- **Prices**: what any currency, unique, gem, rune or essence is worth, whether it goes up or down, and a converter.
+- **Watching**: tap the bookmark on an offer, a search or a price. One tap checks later if it is still there, and if it costs less.
+
+Usual prices are estimates of [poe.ninja](https://poe.ninja/poe2/economy) and at most two hours old when there is a connection. Rare items have no usual price, so those need a search, and the trade site only allows a few at a time. It never buys anything by itself.
 
 ### Get out of the game
 
