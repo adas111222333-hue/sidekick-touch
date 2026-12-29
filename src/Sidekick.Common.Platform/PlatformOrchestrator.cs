@@ -9,6 +9,7 @@ using Sidekick.Common.Crashes;
 using Sidekick.Common.Platform.Linux;
 using Sidekick.Common.Platform.Linux.Crashes;
 using Sidekick.Common.Platform.Linux.Dependencies;
+using Sidekick.Common.Platform.Linux.Libraries;
 using Sidekick.Common.Platform.Linux.Touch;
 using Sidekick.Common.Platform.Linux.Wayland;
 using Sidekick.Common.Platform.Linux.WebKit;
@@ -60,6 +61,9 @@ public static class PlatformOrchestrator
     public static void Initialize()
     {
         if (!IsLinux) return;
+
+        // Must run before anything loads GTK.
+        OwnHarfBuzz.Load();
 
         // Force WebKitGTK and Mesa to avoid GPU-backed rendering paths that can fail on some Linux drivers.
         Linux.X11.Libc.setenv("WEBKIT_DISABLE_DMABUF_RENDERER", "1", 1);
