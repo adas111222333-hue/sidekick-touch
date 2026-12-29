@@ -28,9 +28,9 @@ public class NoticeWindow : FloatingWindow
     public NoticeFace Face { get; } = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
 
     /// <summary>
-    /// Raised when a finger tapped it.
+    /// Raised when a finger tapped it, with whether it was on the button that goes to what it is about.
     /// </summary>
-    public event Action? CardTapped;
+    public event Action<bool>? CardTapped;
 
     /// <summary>
     /// Gets the size it needs, in device independent units.
@@ -43,5 +43,5 @@ public class NoticeWindow : FloatingWindow
     }
 
     /// <inheritdoc/>
-    protected override void OnFingerUp(int id, Point position) => CardTapped?.Invoke();
+    protected override void OnFingerUp(int id, Point position) => CardTapped?.Invoke(Face.IsOnGo(position));
 }

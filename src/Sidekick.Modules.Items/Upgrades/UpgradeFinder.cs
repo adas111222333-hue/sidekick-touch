@@ -133,6 +133,7 @@ public sealed partial class UpgradeFinder
 
     private static readonly Dictionary<string, ItemClass> ItemClasses = new(StringComparer.OrdinalIgnoreCase)
     {
+        [Worth.KnownStats.Tablets] = ItemClass.Tablet,
         ["Rings"] = ItemClass.Ring,
         ["Amulets"] = ItemClass.Amulet,
         ["Belts"] = ItemClass.Belt,
@@ -402,6 +403,13 @@ public sealed partial class UpgradeFinder
     private IReadOnlyDictionary<long, string> GetPossibleStats(StageItem? wanted, GearSlot slot, UpgradeOptions options, BuildAdvice advice) =>
         gameData.GetRareStats(GetItemClass(wanted, GetNeed(slot, options, advice), advice.Gear.Slots.FirstOrDefault(x => x.Slot == slot)?.Equipped, slot));
 
+    /// <summary>
+    /// Gets the kind of item that goes into a slot, like "Daggers".
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="advice">The character and its build.</param>
+    public string? GetItemClass(GearSlot slot, BuildAdvice advice) => GetItemClass(GetWanted(advice, slot), GetNeed(slot, new UpgradeOptions(), advice), null, slot);
+
     private string? GetItemClass(StageItem? wanted) => wanted == null ? null : wanted.ItemClass ?? gameData.FindUnique(wanted.UniqueName)?.ItemClass ?? gameData.FindBase(wanted.BaseType)?.ItemClass;
 
     private static string? GetUsualClass(GearSlot slot) => slot switch
@@ -465,6 +473,25 @@ public sealed partial class UpgradeFinder
         }
 
         return query;
+    }
+
+    /// <summary>
+    /// Looks for a unique by its name, also one that the guide says nothing about.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="baseType">Its base.</param>
+    /// <param name="budget">The highest price in Exalted Orbs.</param>
+    /// <param name="advice">The character and its build.</param>
+    /// <param name="cancellationToken">Cancels the search.</param>
+    /// <returns>The cheapest ones that the character can wear.</returns>
+    public async Task<IReadOnlyList<UpgradeOffer>> FindUniqueAsync(GearSlot slot, string name, string? baseType, int budget, BuildAdvice advice, CancellationToken cancellationToken = default)
+    {
+        var itemClass = gameData.FindUnique(name)?.ItemClass ?? gameData.FindBase(baseType)?.ItemClass;
+        if (itemClass == null) return [];
+
+        var query = CreateQuery(null, advice.Character.Level, budget, new UpgradeOptions());
+        return (await FindUniqueAsync(query, name, baseType, itemClass, slot, advice, cancellationToken)).Offers;
     }
 
     private async Task<UpgradeResult> FindUniqueAsync(Query query, string name, string? baseType, string itemClass, GearSlot slot, BuildAdvice advice, CancellationToken cancellationToken)

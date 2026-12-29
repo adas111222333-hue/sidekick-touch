@@ -19,11 +19,19 @@ public class NoticeFace : Border
 
     private const int MaximumLines = 2;
 
+    /// <summary>
+    /// The least height a finger hits without a look.
+    /// </summary>
+    private const double FingerSize = 44;
+
     private static readonly IBrush Panel = new SolidColorBrush(Color.FromArgb(235, 12, 10, 9));
     private static readonly IBrush Line = new SolidColorBrush(Color.FromArgb(255, 68, 64, 60));
     private static readonly IBrush Muted = SolidColorBrush.Parse("#D6D3D1");
+    private static readonly IBrush GoBackground = SolidColorBrush.Parse("#6D28D9");
     private static readonly IBrush KeyBackground = SolidColorBrush.Parse("#44403C");
     private static readonly IBrush Text = SolidColorBrush.Parse("#FAFAF9");
+
+    private Border? goButton;
 
     /// <summary>
     /// Creates the drawing.
@@ -44,26 +52,24 @@ public class NoticeFace : Border
     /// Shows a message.
     /// </summary>
     /// <param name="notice">The message.</param>
-    /// <param name="hint">What to do for more, like the name of a key, or null.</param>
-    public void Update(Notice notice, string? hint)
+    /// <param name="showHint">What to do for more, like the name of a key, or null.</param>
+    /// <param name="goHint">What to do to go to it, or null.</param>
+    /// <param name="hasFingers">Whether the hints are buttons for a finger.</param>
+    public void Update(Notice notice, string? showHint, string? goHint, bool hasFingers)
     {
         var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(CreateText(notice.Title, 16, Text, FontWeight.SemiBold));
         if (!string.IsNullOrWhiteSpace(notice.Text)) texts.Children.Add(CreateText(notice.Text, 13.5, Muted, FontWeight.Normal));
 
         var row = new DockPanel { HorizontalSpacing = 12, Margin = new Thickness(12, 9, 12, 10) };
-        if (hint != null && notice.Page != null)
+        goButton = null;
+        var buttons = new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        if (goHint != null && notice.Go != null) buttons.Children.Add(goButton = CreateButton(goHint, GoBackground, hasFingers));
+        if (showHint != null && notice.Page != null) buttons.Children.Add(CreateButton(showHint, KeyBackground, hasFingers));
+        if (buttons.Children.Count > 0)
         {
-            var key = new Border
-            {
-                Background = KeyBackground,
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(7, 3),
-                VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = hint, FontSize = 12, Foreground = Text },
-            };
-            DockPanel.SetDock(key, Dock.Right);
-            row.Children.Add(key);
+            DockPanel.SetDock(buttons, Dock.Right);
+            row.Children.Add(buttons);
         }
 
         row.Children.Add(texts);
@@ -71,6 +77,27 @@ public class NoticeFace : Border
         DockPanel.SetDock(stripe, Dock.Left);
         Child = new DockPanel { Children = { stripe, row } };
     }
+
+    /// <summary>
+    /// Whether a finger is on the button that goes to it. Everything else leads to the page.
+    /// </summary>
+    /// <param name="position">Where the finger is, in this drawing.</param>
+    public bool IsOnGo(Point position)
+    {
+        const double slack = 4;
+
+        return goButton is { } button && button.TranslatePoint(default, this) is { } corner && new Rect(corner, button.Bounds.Size).Inflate(slack).Contains(position);
+    }
+
+    private static Border CreateButton(string text, IBrush background, bool isForFinger) => new()
+    {
+        Background = background,
+        CornerRadius = new CornerRadius(isForFinger ? 9 : 5),
+        Padding = isForFinger ? new Thickness(14, 0) : new Thickness(7, 3),
+        MinHeight = isForFinger ? FingerSize : 0,
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock { Text = text, FontSize = isForFinger ? 14 : 12, Foreground = Text, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center },
+    };
 
     private static TextBlock CreateText(string text, double size, IBrush color, FontWeight weight) => new()
     {

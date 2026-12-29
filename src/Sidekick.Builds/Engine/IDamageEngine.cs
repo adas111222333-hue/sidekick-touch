@@ -70,4 +70,49 @@ public interface IDamageEngine
     /// <param name="cancellationToken">Stops waiting.</param>
     /// <returns>The numbers for each item, null for one that doesn't fit. Null when nothing can be worked out.</returns>
     Task<IReadOnlyList<CharacterNumbers?>?> TryInPlaceAsync(PlannedCharacter character, IReadOnlyDictionary<GearSlot, string> gear, GearSlot slot, IReadOnlyList<string> items, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tries runes and soul cores in the empty sockets of everything that is worn, one at a time.
+    /// </summary>
+    /// <param name="outfit">A planned character, or null for the one that is played.</param>
+    /// <param name="names">Only these are tried, or null for all of them.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The items with empty sockets, or null when nothing can be worked out.</returns>
+    Task<IReadOnlyList<SocketPlace>?> GetSocketsAsync(Outfit? outfit, IReadOnlyList<string>? names, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets everything the worn amulet can be anointed with, without trying it.
+    /// </summary>
+    /// <param name="outfit">A planned character, or null for the one that is played.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The choices, or null without an amulet.</returns>
+    Task<AnointChoices?> ListAnointsAsync(Outfit? outfit, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tries passives on the worn amulet.
+    /// </summary>
+    /// <param name="outfit">A planned character, or null for the one that is played.</param>
+    /// <param name="names">The passives. Each takes some milliseconds.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The passives with the numbers of the character, or null when nothing can be worked out.</returns>
+    Task<AnointChoices?> TryAnointsAsync(Outfit? outfit, IReadOnlyList<string> names, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tries uniques in place of what is worn, with usual rolls. Those the character can't wear are left out.
+    /// </summary>
+    /// <param name="outfit">A planned character, or null for the one that is played.</param>
+    /// <param name="slots">The slots.</param>
+    /// <param name="names">The names of the uniques.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The uniques that fit, or null when nothing can be worked out.</returns>
+    Task<IReadOnlyList<UniqueTry>?> TryUniquesAsync(Outfit? outfit, IReadOnlyList<GearSlot> slots, IReadOnlyList<string> names, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets everything that can be added to an item of a planned character.
+    /// </summary>
+    /// <param name="outfit">The character with the item in its gear.</param>
+    /// <param name="slot">The slot of the item.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>What can be added, or null for something that can't be crafted.</returns>
+    Task<CraftOptions?> GetCraftAsync(Outfit outfit, GearSlot slot, CancellationToken cancellationToken = default);
 }

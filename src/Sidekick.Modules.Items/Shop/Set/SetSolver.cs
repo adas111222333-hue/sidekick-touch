@@ -39,7 +39,8 @@ public sealed class SetSolver(SetRating rating, double budget)
     /// <returns>The number of the option for each slot.</returns>
     public int[] Solve(CharacterNumbers start, int[] worn, IReadOnlyList<IReadOnlyList<SetOption>> slots, int mostChanges)
     {
-        var changes = slots.Select(x => x.Select(y => Change.Between(start, y)).ToArray()).ToArray();
+        var begin = SetChange.Of(start);
+        var changes = slots.Select(x => x.Select(y => Change(y)).ToArray()).ToArray();
         var ids = slots.Select(x => x.Select(y => y.Item?.Id).ToArray()).ToArray();
 
         // The same every time, so that the player gets the same answer to the same question.
@@ -78,9 +79,17 @@ public sealed class SetSolver(SetRating rating, double budget)
 
         return best;
 
+        SetChange Change(SetOption option) => SetChange.Between(begin, option.Numbers) with
+        {
+            Score = option.Points,
+            Price = option.Item?.Price ?? 0,
+            Empty = option.Item == null ? 1 : 0,
+            Sockets = option.Item?.RuneSockets ?? 0,
+        };
+
         double Rate(int[] picks)
         {
-            var sum = Change.Of(start);
+            var sum = begin;
             var count = 0;
             for (var i = 0; i < picks.Length; i++)
             {
@@ -96,68 +105,10 @@ public sealed class SetSolver(SetRating rating, double budget)
 
             if (count > mostChanges) return double.MinValue;
 
-            var value = rating.Get(sum.Damage, sum.HitPool, sum.Movement, sum.GetShortage(), sum.Score) - (EmptyPenalty * sum.Empty);
+            var value = rating.Get(sum) - (EmptyPenalty * sum.Empty);
 
             // A set for more money is better than none when the player has too little for the start, but only until there is one that fits.
             return sum.Price > budget ? value - 100 - (10 * (sum.Price / Math.Max(1, budget))) : value - (PriceWeight * sum.Price / Math.Max(1, budget));
         }
-    }
-
-    /// <summary>
-    /// What an item changes, in numbers that can be added up.
-    /// </summary>
-    private readonly record struct Change(double Damage, double HitPool, double Movement, double Fire, double Cold, double Lightning, double Chaos, double Attributes, double Spirit, double Score, double Price, int Empty)
-    {
-        public static Change Of(CharacterNumbers numbers) => new(
-            SetRating.GetLog(numbers.Damage),
-            SetRating.GetLog(numbers.HitPool),
-            Math.Log(Math.Max(0.1, numbers.Movement)),
-            numbers.FireTotal,
-            numbers.ColdTotal,
-            numbers.LightningTotal,
-            numbers.ChaosTotal,
-            numbers.Strength + numbers.Dexterity + numbers.Intelligence,
-            numbers.FreeSpirit,
-            0,
-            0,
-            0);
-
-        public static Change Between(CharacterNumbers start, SetOption option)
-        {
-            var (before, after) = (Of(start), Of(option.Numbers));
-            return new Change(
-                after.Damage - before.Damage,
-                after.HitPool - before.HitPool,
-                after.Movement - before.Movement,
-                after.Fire - before.Fire,
-                after.Cold - before.Cold,
-                after.Lightning - before.Lightning,
-                after.Chaos - before.Chaos,
-                after.Attributes - before.Attributes,
-                after.Spirit - before.Spirit,
-                option.Points,
-                option.Item?.Price ?? 0,
-                option.Item == null ? 1 : 0);
-        }
-
-        public static Change operator +(Change one, Change other) => new(
-            one.Damage + other.Damage,
-            one.HitPool + other.HitPool,
-            one.Movement + other.Movement,
-            one.Fire + other.Fire,
-            one.Cold + other.Cold,
-            one.Lightning + other.Lightning,
-            one.Chaos + other.Chaos,
-            one.Attributes + other.Attributes,
-            one.Spirit + other.Spirit,
-            one.Score + other.Score,
-            one.Price + other.Price,
-            one.Empty + other.Empty);
-
-        public SetShortage GetShortage() => new(
-            Math.Max(0, SetRating.UsualLimit - Fire) + Math.Max(0, SetRating.UsualLimit - Cold) + Math.Max(0, SetRating.UsualLimit - Lightning),
-            Math.Max(0, SetRating.UsualLimit - Chaos),
-            Math.Max(0, Attributes),
-            Math.Max(0, -Spirit));
     }
 }

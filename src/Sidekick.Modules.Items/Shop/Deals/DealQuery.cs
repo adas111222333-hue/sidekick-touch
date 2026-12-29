@@ -151,12 +151,23 @@ internal sealed class DealQuery(StatParser statParser, IBuildGameData gameData, 
         return query;
     }
 
+    /// <summary>
+    /// Asks for something that is the same whoever sells it, like a rune.
+    /// </summary>
+    /// <param name="name">Its name.</param>
+    public static Query CreateGoods(string name)
+    {
+        var query = new Query { Type = name };
+        query.Status.Option = new UpgradeOptions().Status;
+        return query;
+    }
+
     private static Query Create(string itemClass)
     {
         var query = new Query();
         query.Status.Option = new UpgradeOptions().Status;
         query.Filters.GetOrCreateTypeFilters().Filters.Category = new SearchFilterOption(UpgradeFinder.GetCategory(itemClass) ?? "jewel");
-        query.Filters.GetOrCreateTypeFilters().Filters.Rarity = new SearchFilterOption("rare");
+        query.Filters.GetOrCreateTypeFilters().Filters.Rarity = new SearchFilterOption(itemClass == KnownStats.Tablets ? "nonunique" : "rare");
 
         // Corrupted items are cheaper for a reason, and copies of mirrored ones can't be changed either.
         query.Filters.GetOrCreateMiscFilters().Filters.Corrupted = new SearchFilterOption("false");

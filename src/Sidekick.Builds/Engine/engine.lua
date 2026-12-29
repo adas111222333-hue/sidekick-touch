@@ -135,7 +135,9 @@ end
 
 local function getGroupName(group)
 	local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1] or group.displaySkillList and group.displaySkillList[1]
-	return active and active.activeEffect and active.activeEffect.grantedEffect.name or group.displayLabel
+	local name = active and active.activeEffect and active.activeEffect.grantedEffect.name or group.displayLabel
+	-- The game calls the gem "Skeletal Arsonist", and only the program adds a word to it.
+	return name and (tostring(name):gsub("%^%d", ""):gsub(" Minion$", ""))
 end
 
 local function calculate()
@@ -954,13 +956,23 @@ local function try(slot, text, action)
 	return isFine and tryEvaluate({ repSlotName = slot.slotName, repItem = changed }) or nil
 end
 
+-- The slot an item is for: the one that was asked for, else the best one.
+local function getPlace(question)
+	local slot = question.slot and build.itemsTab.slots[question.slot]
+	if not slot then
+		return findSlot(question.text)
+	end
+	local now = hasCharacter and tryEvaluate() or nil
+	return slot, now and try(slot, question.text), now
+end
+
 -- Everything that can still be added to an item, and what the character would have with it.
 function questions.craft(question)
 	local item = createItem(question.text)
 	if not item or not item.affixes or not item.base then
 		return { error = "Not an item that can be crafted." }
 	end
-	local slot, with, now = findSlot(question.text)
+	local slot, with, now = getPlace(question)
 	local found = findModifiers(item)
 	local level = item.itemLevel or 100
 	local groups = { }
@@ -1005,12 +1017,7 @@ function questions.craft(question)
 	}
 end
 
--- What fills the empty sockets of an item the best.
-function questions.runes(question)
-	local item = createItem(question.text)
-	if not item then
-		return { error = "Not an item." }
-	end
+local function getEmptySockets(item)
 	local empty = { }
 	for index = 1, item.itemSocketCount or 0 do
 		local name = item.runes[index]
@@ -1018,11 +1025,144 @@ function questions.runes(question)
 			table.insert(empty, index)
 		end
 	end
-	if #item.runeModLines > 0 and #empty == (item.itemSocketCount or 0) then
-		-- Something is in there that the program doesn't know.
-		empty = { }
+	-- Something is in there that the program doesn't know.
+	return #item.runeModLines > 0 and #empty == (item.itemSocketCount or 0) and { } or empty
+end
+
+-- A list of names as a check. Without a list everything is allowed.
+local function createFilter(names)
+	if not names then
+		return function() return true end
 	end
-	local slot, with, now = findSlot(question.text)
+	local known = { }
+	for _, name in ipairs(names) do
+		known[name:lower()] = true
+	end
+	return function(name) return known[name:lower()] == true end
+end
+
+-- What one rune or soul core does in each worn item that has an empty socket.
+function questions.sockets(question)
+	if not hasCharacter then
+		return { error = "There is no character." }
+	end
+	local isAllowed = createFilter(question.names)
+	local places = { }
+	for _, slot in ipairs(build.itemsTab.orderedSlots) do
+		local worn = isCompared(slot) and build.itemsTab.items[slot.selItemId]
+		local empty = worn and getEmptySockets(worn) or { }
+		if #empty > 0 then
+			local text = worn:BuildRaw()
+			local runes = { }
+			for _, rune in ipairs(build.itemsTab:GetValidRunesForItem(worn)) do
+				if rune.name and rune.name ~= "None" and not rune.isSocketBound and isAllowed(rune.name) then
+					local numbers = try(slot, text, function(changed)
+						changed.runes[empty[1]] = rune.name
+						changed:UpdateRunes()
+					end)
+					if numbers then
+						table.insert(runes, { name = rune.name, text = rune.label, count = rune.limit == 1 and 1 or #empty, numbers = numbers })
+					end
+				end
+			end
+			table.insert(places, { slot = slot.slotName, empty = #empty, numbers = try(slot, text), runes = setmetatable(runes, { __jsontype = "array" }) })
+		end
+	end
+	return { places = setmetatable(places, { __jsontype = "array" }) }
+end
+
+-- What the worn amulet would do with each notable that can be anointed and isn't taken yet.
+function questions.anoints(question)
+	local slot = build.itemsTab.slots["Amulet"]
+	local worn = hasCharacter and slot and build.itemsTab.items[slot.selItemId]
+	if not worn then
+		return { error = "There is no amulet." }
+	end
+	local text = worn:BuildRaw()
+	local isAllowed = createFilter(question.names)
+	local anoints, current = { }, nil
+	for _, line in ipairs(worn.enchantModLines) do
+		current = line.line:match("^Allocates (.+)$") or current
+	end
+	for _, node in pairs(build.spec.nodes) do
+		if node.type == "Notable" and node.recipe and #node.recipe > 0 and not node.ascendancyName and not node.alloc and isAllowed(node.dn) then
+			local numbers
+			if not question.onlyNames then
+				numbers = try(slot, text, function(changed)
+					changed.enchantModLines = { { enchant = true, line = "Allocates " .. node.dn } }
+				end)
+			end
+			table.insert(anoints, {
+				name = node.dn,
+				text = table.concat(node.sd or { }, "\n"),
+				needs = setmetatable(copyTable(node.recipe, true), { __jsontype = "array" }),
+				numbers = numbers,
+			})
+		end
+	end
+	local without = not question.onlyNames and try(slot, text, function(changed) changed.enchantModLines = { } end) or nil
+	return { current = current, numbers = without, anoints = setmetatable(anoints, { __jsontype = "array" }) }
+end
+
+-- What the character would have with uniques instead of what is worn, with usual rolls.
+function questions.uniques(question)
+	if not hasCharacter then
+		return { error = "There is no character." }
+	end
+	local itemsTab = build.itemsTab
+	local isAllowed = createFilter(question.names)
+	local results = { }
+	for _, list in pairs(data.uniques) do
+		for _, raw in pairs(type(list) == "table" and list or { }) do
+			local name = type(raw) == "string" and raw:match("^%s*([^\n]+)")
+			if name and isAllowed(name) then
+				local isFine, item = pcall(function() return new("Item"):Item(raw, "UNIQUE", true) end)
+				if isFine and item and item.base and ((item.requirements and item.requirements.level) or 0) <= build.characterLevel then
+					local lines = { }
+					for _, kind in ipairs({ item.implicitModLines, item.explicitModLines }) do
+						for _, modLine in ipairs(kind) do
+							if not item.CheckModLineVariant or item:CheckModLineVariant(modLine) then
+								table.insert(lines, modLine.line)
+							end
+						end
+					end
+					for _, slotName in ipairs(question.slots) do
+						local slot = itemsTab.slots[slotName]
+						if slot and (slot.weaponSet or slot:IsShown()) and itemsTab:IsItemValidForSlot(item, slotName) then
+							item:NormaliseQuality()
+							item:BuildModList()
+							local isFitting, offHand = true, nil
+							if slotName:match("^Weapon 1") then
+								isFitting, offHand = fitsMainHand(slot, item)
+							end
+							local kept = offHand and offHand.selItemId
+							if not isFitting then
+								offHand.selItemId = 0
+							end
+							local numbers = tryEvaluate({ repSlotName = slotName, repItem = item })
+							if not isFitting then
+								offHand.selItemId = kept
+							end
+							if numbers then
+								table.insert(results, { slot = slotName, name = name, base = item.baseName, lines = setmetatable(copyTable(lines, true), { __jsontype = "array" }), numbers = numbers })
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return { uniques = setmetatable(results, { __jsontype = "array" }) }
+end
+
+-- What fills the empty sockets of an item the best.
+function questions.runes(question)
+	local item = createItem(question.text)
+	if not item then
+		return { error = "Not an item." }
+	end
+	local empty = getEmptySockets(item)
+	local slot, with, now = getPlace(question)
 	local runes = { }
 	if #empty > 0 then
 		for _, rune in ipairs(build.itemsTab:GetValidRunesForItem(item)) do

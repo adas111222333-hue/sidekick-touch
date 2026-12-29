@@ -50,22 +50,21 @@
     <div class="flex flex-wrap gap-2 px-2.5 pb-2.5">
         @if (!Deal.IsGone)
         {
-            <button type="button" class="grow basis-32 h-12 px-3 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-50" disabled="@IsChecking" @onclick="BuyAsync"><Icon Svg="Lucide.ShoppingCart"/> @(IsChecking ? "Is it still there?" : "Buy")</button>
+            <button type="button" class="grow basis-32 h-12 px-3 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-50" disabled="@IsChecking" @onclick="BuyAsync"><Icon Svg="Lucide.ExternalLink"/> @(IsChecking ? "Is it still there?" : "Go to it")</button>
             <button type="button" class="size-12 rounded-xl flex items-center justify-center @(IsSaved ? "bg-violet-950 text-violet-300" : "bg-stone-900 text-stone-300")" aria-label="@(IsSaved ? "Stop watching it" : "Watch it")" title="@(IsSaved ? "Stop watching it" : "Watch it")" @onclick="SaveAsync"><Icon Svg="Lucide.Bookmark"/></button>
         }
         <button type="button" class="h-12 px-3 rounded-xl bg-stone-900 text-sm text-stone-300" @onclick="() => Finder.Hide(Deal)">@(Deal.IsGone ? "Remove" : "Not interested")</button>
     </div>
     @if (link != null && !Deal.IsGone)
     {
-        <button type="button" class="px-3 pb-2 min-h-11 text-left text-sm text-violet-300" @onclick="CopyLinkAsync">@(isCopied ? "Copied, paste it in your browser" : "It opens in your browser. Nothing there? Copy the link")</button>
+        <button type="button" class="px-3 pb-2 min-h-11 text-left text-sm text-violet-300" @onclick="CopyLinkAsync">@(isCopied ? "Copied, paste it in your browser" : "It opens in your browser, press Travel to Hideout there. Nothing opened? Copy the link")</button>
     }
 </div>
 
 @inject DealFinder Finder
-@inject UpgradeFinder Upgrades
+@inject DealOpener Opener
 @inject SavedChecker Saved
 @inject ShopBook Book
-@inject OutsideBrowser Browser
 @inject Sidekick.Common.Platform.IClipboardProvider Clipboard
 
 @code {
@@ -94,14 +93,9 @@
     [Parameter]
     public EventCallback OnToggle { get; set; }
 
-    /// <summary>
-    /// Below this many times the price, it isn't worth the work any more.
-    /// </summary>
-    private const double StillDeal = 1.3;
-
     private CopiedItem Item => Deal.Item.Item;
 
-    private bool IsStillDeal => Deal.Worth >= Deal.Price * StillDeal;
+    private bool IsStillDeal => Deal.Worth >= Deal.Price * DealOpener.StillDeal;
 
     private bool IsChecking { get; set; }
 
@@ -138,24 +132,9 @@
         Message = null;
         try
         {
-            if (await Finder.LookAgainAsync(Deal) is not { } now) return;
-
-            if (now.Worth < now.Price * StillDeal)
-            {
-                Message = "The price went up since I found it. Look at it again before you buy.";
-                if (!IsOpen) await OnToggle.InvokeAsync();
-                return;
-            }
-
-            if (now.Item.ToItem().Offer is not { } offer || Upgrades.GetBuyUri(offer, new UpgradeOptions().Status) is not { } uri) return;
-
-            (link, isCopied) = (uri, false);
-            await Browser.OpenAsync(uri);
-        }
-        catch (Sidekick.Common.Exceptions.SidekickException e)
-        {
-            Message = e.Message;
-            if (!IsOpen) await OnToggle.InvokeAsync();
+            (var found, Message) = await Opener.GoAsync(Deal);
+            if (found != null) (link, isCopied) = (found, false);
+            else if (!IsOpen && !Deal.IsGone) await OnToggle.InvokeAsync();
         }
         finally
         {

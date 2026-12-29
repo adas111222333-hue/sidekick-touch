@@ -40,6 +40,8 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
 
     private static readonly TimeSpan LongestTime = TimeSpan.FromSeconds(10);
 
+    private static readonly TimeSpan ChoiceTime = TimeSpan.FromSeconds(15);
+
     /// <summary>
     /// A message that was only there for a blink, because the player opened a window, comes back later.
     /// </summary>
@@ -66,6 +68,8 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
 
     private string? key;
 
+    private string? goKey;
+
     /// <summary>
     /// Raised on the UI thread when a tapped message wants a page.
     /// </summary>
@@ -91,6 +95,7 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
     {
         place = await settingsService.GetStringAsync(NoticeSettingKeys.Place);
         key = await settingsService.GetStringAsync(DesktopSettingKeys.OpenSidekick);
+        goKey = await settingsService.GetStringAsync(DesktopSettingKeys.GoToDeal);
     }
 
     /// <summary>
@@ -101,11 +106,12 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
     {
         await LoadSettingsAsync();
         window = new NoticeWindow(platform);
-        window.CardTapped += () =>
+        window.CardTapped += isGoing =>
         {
-            var page = shown?.Page;
+            var (page, go) = (shown?.Page, shown?.Go);
             Dismiss();
-            if (page != null) PageRequested?.Invoke(page);
+            if (isGoing && go != null) _ = GoAsync(go);
+            else if (page != null) PageRequested?.Invoke(page);
         };
         board.Added += notice => Dispatcher.UIThread.Post(() => Add(notice));
     }
@@ -142,7 +148,7 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
         waiting.RemoveAt(0);
         shownAt = Stopwatch.GetTimestamp();
         board.Shown = shown;
-        window.Face.Update(shown, GetHint(buttons != null));
+        window.Face.Update(shown, buttons != null ? "Show it" : GetKeyHint(key, "show"), buttons != null ? "Go to it" : GetKeyHint(goKey, "go to it"), buttons != null);
         window.IsTouchable = buttons != null && shown.Page != null;
         window.ShowAt(GetPlace(screen, window.GetSize(), buttons));
 
@@ -211,6 +217,9 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
 
     private static TimeSpan GetTime(Notice notice)
     {
+        // Two things to choose from take a moment longer, and a deal is worth it.
+        if (notice.Go != null) return ChoiceTime;
+
         var time = ShortestTime + TimePerLetter * (notice.Title.Length + (notice.Text?.Length ?? 0));
         return time > LongestTime ? LongestTime : time;
     }
@@ -223,7 +232,19 @@ public sealed class NoticeOverlay(NoticeBoard board, ISettingsService settingsSe
         _ => NoticeSettingKeys.Done,
     };
 
-    private string? GetHint(bool hasFingers) => hasFingers ? "Tap" : string.IsNullOrEmpty(key) ? null : key;
+    private static string? GetKeyHint(string? key, string what) => string.IsNullOrEmpty(key) ? null : $"{key}  {what}";
+
+    private async Task GoAsync(Func<Task> go)
+    {
+        try
+        {
+            await go();
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Notices] Could not go there.");
+        }
+    }
 
     /// <summary>
     /// Below the bar with the life of a boss. At the sides, it is in the middle, where the game has nothing on either side.

@@ -48,6 +48,16 @@ public sealed class ShopPlace
     public string? SetSkill { get; set; }
 
     /// <summary>
+    /// How much item rarity the full set should have.
+    /// </summary>
+    public Set.SetRarity SetRarity { get; set; }
+
+    /// <summary>
+    /// Whether the full set may have uniques that the guide doesn't name.
+    /// </summary>
+    public bool IsTryingUniques { get; set; } = true;
+
+    /// <summary>
     /// Whether the full set may use what the player has already.
     /// </summary>
     public bool IsUsingOwnGear { get; set; }

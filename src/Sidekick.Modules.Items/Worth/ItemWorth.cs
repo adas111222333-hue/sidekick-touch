@@ -235,8 +235,13 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
             return WantedItems.JewelMods.SelectMany(gameData.FindJewelStat)
                 .Select(x => (Text: OpenExpression().Replace(x, "#"), Key: StatKey.Of(OpenExpression().Replace(x, "$2")), Top: OpenExpression().Match(x) is { Success: true } match ? double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : StatKey.GetValue(x) ?? 0))
                 .GroupBy(x => x.Key)
-                .ToDictionary(x => x.Key, x => new ClassStat(x.First().Text, [], x.Max(y => y.Top), x.Max(y => y.Top)));
+                .Select(x => new ClassStat(x.First().Text, [], x.Max(y => y.Top), x.Max(y => y.Top)))
+                .Concat(KnownStats.Get(name))
+                .DistinctBy(x => StatKey.Of(x.Text))
+                .ToDictionary(x => StatKey.Of(x.Text));
         }
+
+        if (name == KnownStats.Tablets) return KnownStats.Get(name).ToDictionary(x => StatKey.Of(x.Text));
 
         return gameData.GetRareStats(name)
             .GroupBy(x => StatKey.Of(x.Value))
@@ -271,7 +276,7 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
     {
         var names = reading.Keys.Select(Describe).Distinct().Take(3).ToList();
         if (reading.Item.IsMagic && grade == ItemGrade.Good && names.Count > 0) return $"{Capitalize(names[0])} is a good start for crafters";
-        if (grade == ItemGrade.Great) return $"{Capitalize(Join(names))} together, {reading.Use.Buyers} {(reading.Use.IsOne ? "pays" : "pay")} a lot for that";
+        if (grade == ItemGrade.Great) return $"{Capitalize(Join(names))}{(names.Count > 1 ? " together" : "")}, {reading.Use.Buyers} {(reading.Use.IsOne ? "pays" : "pay")} a lot for that";
         if (grade == ItemGrade.Good) return $"{Capitalize(Join(names))}, good for {reading.Use.Buyers}";
 
         // The first wish is what they look at first, so a low one explains the most.

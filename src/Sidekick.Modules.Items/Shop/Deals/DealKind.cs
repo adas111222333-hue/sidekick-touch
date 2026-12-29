@@ -29,4 +29,14 @@ public enum DealKind
     /// Uniques, which have a usual price.
     /// </summary>
     Uniques = 4,
+
+    /// <summary>
+    /// Tablets for maps.
+    /// </summary>
+    Tablets = 5,
+
+    /// <summary>
+    /// Runes, soul cores, omens and support gems: things that are the same whoever sells them.
+    /// </summary>
+    Goods = 6,
 }

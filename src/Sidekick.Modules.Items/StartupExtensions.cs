@@ -49,6 +49,8 @@ public static class StartupExtensions
         services.TryAddSingleton<Worth.IItemWorth>(x => x.GetRequiredService<Worth.ItemWorth>());
         services.TryAddSingleton<DealStore>();
         services.TryAddSingleton<DealFinder>();
+        services.TryAddTransient<Extras.ExtraAdviser>();
+        services.AddSidekickInitializableService<Shop.Deals.DealOpener>();
         services.TryAddSingleton<SetStore>();
         services.TryAddSingleton<SetBuilder>();
         services.TryAddTransient<ShoppingListBuilder>();
@@ -73,6 +75,7 @@ public static class StartupExtensions
         services.TryAddTransient<ItemCopier>();
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
         services.AddSidekickInputHandler<AddToSellPileKeybindHandler>();
+        services.AddSidekickInputHandler<GoToDealKeybindHandler>();
 
         services.SetSidekickDefaultSetting(SettingKeys.KeyOpenPriceCheck, "Ctrl+D");
         services.SetSidekickDefaultSetting(SettingKeys.PriceCheckPredictionEnabled, true);

@@ -68,7 +68,25 @@ else if (Deals.Count == 0 && !Finder.IsBusy)
 
 @code {
 
-    private static readonly (DealKind Kind, string Label)[] Kinds = [(DealKind.Jewellery, "Jewellery"), (DealKind.Armour, "Armour"), (DealKind.Weapons, "Weapons"), (DealKind.Jewels, "Jewels"), (DealKind.Uniques, "Uniques")];
+    private static readonly (DealKind Kind, string Label)[] Kinds = [(DealKind.Jewellery, "Jewellery"), (DealKind.Armour, "Armour"), (DealKind.Weapons, "Weapons"), (DealKind.Jewels, "Jewels"), (DealKind.Uniques, "Uniques"), (DealKind.Tablets, "Tablets"), (DealKind.Goods, "Runes, omens, gems")];
+
+    /// <summary>
+    /// The deal a notice led to. It is open and at the top.
+    /// </summary>
+    [Parameter]
+    public string? Wanted { get; set; }
+
+    private string? shownWanted;
+
+    protected override void OnParametersSet()
+    {
+        if (Wanted == null || Wanted == shownWanted) return;
+
+        shownWanted = Opened = Wanted;
+        Sort();
+    }
+
+    private void Sort() => Deals = Finder.Deals.OrderByDescending(x => x.Id == shownWanted).ToList();
 
     private decimal? Budget => Book.GetMoney(Rates);
 
@@ -82,13 +100,13 @@ else if (Deals.Count == 0 && !Finder.IsBusy)
     protected override async Task OnInitializedAsync()
     {
         Finder.Changed += OnFinderChanged;
-        Deals = Finder.Deals;
+        Sort();
         await base.OnInitializedAsync();
     }
 
     private void OnFinderChanged() => _ = InvokeAsync(() =>
     {
-        Deals = Finder.Deals;
+        Sort();
         StateHasChanged();
     });
 

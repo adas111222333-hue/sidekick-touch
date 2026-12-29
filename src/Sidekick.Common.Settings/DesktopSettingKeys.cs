@@ -16,6 +16,11 @@ public static class DesktopSettingKeys
     public const string AddToSellPile = "Key_AddToSellPile";
 
     /// <summary>
+    /// Goes to the deal that was shown above the game.
+    /// </summary>
+    public const string GoToDeal = "Key_GoToDeal";
+
+    /// <summary>
     /// Opens the page with what to do next.
     /// </summary>
     public const string OpenNow = "Key_OpenNow";
@@ -36,13 +41,14 @@ public static class DesktopSettingKeys
     public const string OpenMoney = "Key_OpenMoney";
 
     /// <summary>
-    /// Gets the default values. Only two keys are taken from the start, the pages are one more key away inside of Sidekick. Neither is close to the keys
-    /// for walking and skills, which are pressed all the time while Alt is held to see the loot, and the game has nothing on them.
+    /// Gets the default values. Only three keys are taken from the start, the pages are one more key away inside of Sidekick. None is close to the keys
+    /// for walking and skills, which are pressed all the time while Alt is held to see the loot, and the last one only works while there is a deal.
     /// </summary>
     public static IReadOnlyDictionary<string, object> Defaults { get; } = new Dictionary<string, object>
     {
         [OpenSidekick] = "Alt+G",
         [AddToSellPile] = "Alt+X",
+        [GoToDeal] = "Alt+H",
         [OpenNow] = string.Empty,
         [OpenBuild] = string.Empty,
         [OpenGear] = string.Empty,

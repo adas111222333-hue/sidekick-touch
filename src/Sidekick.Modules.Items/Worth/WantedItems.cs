@@ -143,7 +143,16 @@ internal static class WantedItems
         Jewel("projectile builds", "#% increased Attack Speed", "#% increased Attack Speed with Bows", "#% increased Projectile Damage", "Projectiles have #% chance to Chain an additional time from terrain", "#% increased Critical Damage Bonus", "#% increased Damage with Bows", "#% increased bonuses gained from Equipped Quiver"),
         Jewel("minion builds", "Minions have #% increased Attack and Cast Speed", "Minions deal #% increased Damage", "Minions have #% increased Critical Damage Bonus", "Minions have #% increased Critical Hit Chance", "Minions have #% increased Area of Effect", "Minions have #% to all Elemental Resistances"),
         Jewel("energy shield builds", "#% increased maximum Energy Shield", "#% faster start of Energy Shield Recharge", "#% increased Energy Shield Recharge Rate", "#% increased Energy Shield from Equipped Focus", "#% increased Cast Speed", "#% increased Critical Damage Bonus", "#% increased Spell Damage"),
+        Jewel("builds that fill big circles of passives", KnownStats.Radius + "#% increased Critical Damage Bonus", KnownStats.Radius + "#% increased Critical Spell Damage Bonus", KnownStats.Radius + "#% increased Critical Damage Bonus for Attack Damage", KnownStats.Radius + "#% increased Critical Hit Chance", KnownStats.Radius + "#% increased Critical Hit Chance for Attacks", KnownStats.Radius + "#% increased Critical Hit Chance for Spells", KnownStats.Radius + "#% increased Attack Speed", KnownStats.Radius + "#% increased Cast Speed", KnownStats.Radius + "Minions have #% increased Critical Damage Bonus", KnownStats.Radius + "Minions have #% increased Attack and Cast Speed", KnownStats.Radius + "#% faster start of Energy Shield Recharge") with { Dream = 3 },
         Jewel("elemental builds", "#% increased Elemental Damage", "Damage Penetrates #% Fire Resistance", "Damage Penetrates #% Cold Resistance", "Damage Penetrates #% Lightning Resistance", "#% increased Critical Damage Bonus", "#% increased Magnitude of Shock you inflict", "#% increased Critical Hit Chance"),
+
+        // Tablets: one payoff for what the player farms, and the general ones multiply it. Without a payoff, most of them are thrown away.
+        Tablet("everybody who runs maps", "random modifiers"),
+        Tablet("ritual farmers", "rerolls", Wish("rerolls", 1.5, "Ritual Altars in Map allow rerolling Favours # additional times", "Ritual Altars in Map allow rerolling Favours an additional time"), Wish("omens", 1.2, "Ritual Favours in Map have #% increased chance to be Omens"), Wish("tribute", 0.6, "Monsters Sacrificed at Ritual Altars in Map grant #% increased Tribute"), Wish("free rerolls", 0.5, "Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute")),
+        Tablet("expedition farmers", "remnants", Wish("remnants", 1.6, "Expeditions have #% Surpassing chance to contain an additional Verisium Remnant"), Wish("runic modifiers", 0.9, "Verisium Remnants have #% chance to add an additional Runic Modifier in Map"), Wish("logbooks", 0.7, "#% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map"), Wish("runic monsters", 0.6, "Map contains #% increased number of Runic Monster Markers")),
+        Tablet("abyss farmers", "abysses", Wish("abysses", 1.6, "Map has #% chance to contain four additional Abysses"), Wish("abyssal depths", 0.9, "Abysses in Map have #% increased chance to lead to an Abyssal Depths"), Wish("rare abyss monsters", 0.9, "# additional Rare Monsters are spawned from Abysses in Map"), Wish("desecrated currency", 0.7, "#% increased chance for Desecrated Currency from Abysses in Map")),
+        Tablet("breach farmers", "rare breach monsters", Wish("rare breach monsters", 1.6, "Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised", "Unstable Breaches in Map spawn an additional Rare Monster when Stabilised"), Wish("hiveblood", 0.6, "#% increased Quantity of Hiveblood found in Map"), Wish("wombgifts", 0.6, "#% increased Quantity of Wombgifts found in Map"), Wish("strong breach monsters", 0.6, "#% increased Effectiveness of Rare Breach Monsters in Map")),
+        Tablet("delirium farmers", "splinters", Wish("splinters", 1.1, "#% increased Stack size of Simulacrum Splinters found in Map"), Wish("fracturing mirrors", 0.8, "Delirium Fog in Map spawns #% increased Fracturing Mirrors"), Wish("delirium bosses", 0.7, "Delirium Encounters in Map are #% more likely to spawn Unique Bosses"), Wish("delirium packs", 0.7, "Delirium Monsters in Map have #% increased Pack Size")),
     ];
 
     /// <summary>
@@ -236,6 +245,22 @@ internal static class WantedItems
     {
         Must = "levels",
         WithoutMust = 0.5,
+    };
+
+    private static ItemUse Tablet(string buyers, string must, params BuyerWish[] own) => new(buyers, [KnownStats.Tablets],
+    [
+        .. own,
+        Wish("random modifiers", 1, "Map has # additional random Modifiers", "Map has # additional random Modifier"),
+        Wish("rare monsters", 0.8, "Map has #% increased number of Rare Monsters"),
+        Wish("monster rarity", 0.7, "Map has #% increased Monster Rarity"),
+        Wish("item rarity", 0.8, "#% increased Rarity of Items found in Map"),
+        Wish("strong monsters", 0.7, "Monsters have #% increased Effectiveness"),
+        Wish("pack size", 0.4, "#% increased Pack Size in Map"),
+    ])
+    {
+        Must = must,
+        WithoutMust = 0.45,
+        Dream = 3,
     };
 
     private static ItemUse Jewel(string buyers, params string[] stats) => new(buyers, ["Jewels"], stats.Select((x, i) => Wish(StatName.Get(x).ToLowerInvariant().Replace("critical hit chance", "critical chance").Replace("critical damage bonus", "critical damage"), i < 3 ? 1 : 0.8, x)).ToList()) { Dream = 4 };

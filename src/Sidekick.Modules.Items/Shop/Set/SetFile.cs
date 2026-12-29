@@ -63,6 +63,21 @@ public sealed record SetFile
     public bool IsUsingOwnGear { get; init; }
 
     /// <summary>
+    /// How much item rarity is wanted.
+    /// </summary>
+    public SetRarity Rarity { get; init; }
+
+    /// <summary>
+    /// Whether it leaves out uniques that the guide doesn't name. This way round, older files mean the same as before.
+    /// </summary>
+    public bool IsWithoutUniques { get; init; }
+
+    /// <summary>
+    /// Uniques that no calculation can judge.
+    /// </summary>
+    public IReadOnlyList<ChaseUnique> Chase { get; init; } = [];
+
+    /// <summary>
     /// All items, each of them once.
     /// </summary>
     public IReadOnlyList<SetFileItem> Items { get; init; } = [];

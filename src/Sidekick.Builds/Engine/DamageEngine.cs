@@ -83,9 +83,73 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     }, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<CraftOptions?> GetCraftAsync(string itemText, CancellationToken cancellationToken = default) => UseAsync(async (engine, _) =>
+    public Task<CraftOptions?> GetCraftAsync(string itemText, CancellationToken cancellationToken = default) => UseAsync<CraftOptions>(async (engine, _) => await AskCraftAsync(engine, itemText, null), cancellationToken, needsCharacter: false);
+
+    /// <inheritdoc/>
+    public Task<CraftOptions?> GetCraftAsync(Outfit outfit, GearSlot slot, CancellationToken cancellationToken = default) => outfit.Gear.TryGetValue(slot, out var text)
+        ? WearAndAskAsync<CraftOptions>(outfit, async engine => await AskCraftAsync(engine, text, slot), cancellationToken)
+        : Task.FromResult<CraftOptions?>(null);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<SocketPlace>?> GetSocketsAsync(Outfit? outfit, IReadOnlyList<string>? names, CancellationToken cancellationToken = default) => WearAndAskAsync<IReadOnlyList<SocketPlace>>(outfit, async engine =>
     {
-        var answer = await engine.AskAsync<CraftAnswer>("craft", new Dictionary<string, object?> { ["text"] = itemText });
+        var answer = await engine.AskAsync<ExtrasAnswer>("sockets", new Dictionary<string, object?> { ["names"] = names });
+        return answer.Places
+            .Where(x => PlaceNames.Find(x.Slot) != null && x.Numbers != null)
+            .Select(x => new SocketPlace(PlaceNames.Find(x.Slot)!.Value, x.Empty, x.Numbers!, x.Runes.Select(ToExtra).ToList()))
+            .ToList();
+    }, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<AnointChoices?> ListAnointsAsync(Outfit? outfit, CancellationToken cancellationToken = default) => WearAndAskAsync<AnointChoices>(outfit, async engine =>
+    {
+        var answer = await engine.AskAsync<ExtrasAnswer>("anoints", new Dictionary<string, object?> { ["onlyNames"] = true });
+        return new AnointChoices(answer.Current, null, answer.Anoints.Select(ToExtra).ToList());
+    }, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<AnointChoices?> TryAnointsAsync(Outfit? outfit, IReadOnlyList<string> names, CancellationToken cancellationToken = default) => WearAndAskAsync<AnointChoices>(outfit, async engine =>
+    {
+        AnointChoices? result = null;
+        foreach (var part in names.Chunk(ItemsPerQuestion))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lastUse = DateTime.UtcNow;
+            var answer = await engine.AskAsync<ExtrasAnswer>("anoints", new Dictionary<string, object?> { ["names"] = part });
+            result = new AnointChoices(answer.Current, answer.Numbers, [.. result?.All ?? [], .. answer.Anoints.Select(ToExtra)]);
+        }
+
+        return result;
+    }, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<UniqueTry>?> TryUniquesAsync(Outfit? outfit, IReadOnlyList<GearSlot> slots, IReadOnlyList<string> names, CancellationToken cancellationToken = default) => WearAndAskAsync<IReadOnlyList<UniqueTry>>(outfit, async engine =>
+    {
+        var result = new List<UniqueTry>();
+        foreach (var part in names.Chunk(ItemsPerQuestion))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lastUse = DateTime.UtcNow;
+            var answer = await engine.AskAsync<ExtrasAnswer>("uniques", new Dictionary<string, object?> { ["names"] = part, ["slots"] = slots.Select(PlaceNames.Get).ToList() });
+            result.AddRange(answer.Uniques.Where(x => PlaceNames.Find(x.Slot) != null && x.Numbers != null).Select(x => new UniqueTry(PlaceNames.Find(x.Slot)!.Value, x.Name, x.Base, x.Lines, x.Numbers!)));
+        }
+
+        return result;
+    }, cancellationToken);
+
+    private static ItemExtra ToExtra(ExtrasAnswer.Entry entry) => new(entry.Name, entry.Text, entry.Count, entry.Needs, entry.Numbers);
+
+    /// <summary>
+    /// Asks something about a planned character, or about the one that is played.
+    /// </summary>
+    private Task<T?> WearAndAskAsync<T>(Outfit? outfit, Func<EngineProcess, Task<T?>> action, CancellationToken cancellationToken)
+        where T : class => outfit == null
+        ? UseAsync((engine, _) => action(engine), cancellationToken)
+        : AskAsync(async engine => await WearAsync(engine, outfit.Character, outfit.Gear, needsProfile: false) ? await action(engine) : null, cancellationToken);
+
+    private static async Task<CraftOptions> AskCraftAsync(EngineProcess engine, string itemText, GearSlot? slot)
+    {
+        var answer = await engine.AskAsync<CraftAnswer>("craft", new Dictionary<string, object?> { ["text"] = itemText, ["slot"] = slot is { } place ? PlaceNames.Get(place) : null });
         var tiers = answer.Modifiers.GroupBy(x => (x.Type, x.Group)).ToDictionary(x => x.Key, x => x.OrderBy(y => y.Tier).ToList());
         return new CraftOptions
         {
@@ -97,7 +161,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             IsGuess = answer.IsGuess,
             Modifiers = answer.Modifiers.Select(x => new CraftModifier(x.Type == "Prefix", x.Group, x.Tier, x.Level, x.Text, GetChange(answer.With, Estimate(tiers[(x.Type, x.Group)], x)))).ToList(),
         };
-    }, cancellationToken, needsCharacter: false)!;
+    }
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<CraftAddition>?> GetRunesAsync(string itemText, CancellationToken cancellationToken = default) => GetAdditionsAsync("runes", x => x.Runes, itemText, cancellationToken);

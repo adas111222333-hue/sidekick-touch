@@ -25,6 +25,8 @@ internal static class DealHunts
 
     private static readonly string[] UniqueTypes = ["UniqueAccessories", "UniqueArmours", "UniqueWeapons", "UniqueJewels", "UniqueCharms"];
 
+    private static readonly string[] GoodsTypes = ["LineageSupportGems", "Ritual", "Runes", "SoulCores", "Idols", "Abyss", "Expedition", "Verisium", "Fragments"];
+
     /// <summary>
     /// The classes of rare items, those that sell the best first.
     /// </summary>
@@ -34,6 +36,7 @@ internal static class DealHunts
         (DealKind.Armour, ["Boots", "Body Armours", "Gloves", "Helmets", "Foci", "Quivers", "Bucklers", "Tower Shields", "Crest Shields", "Targes"]),
         (DealKind.Weapons, ["Wands", "Staves", "Bows", "Quarterstaves", "Spears", "Daggers", "Crossbows", "Sceptres", "Two Hand Maces", "One Hand Maces", "Talismans", "Claws", "One Hand Swords", "Two Hand Swords", "Flails", "One Hand Axes", "Two Hand Axes", "Traps"]),
         (DealKind.Jewels, ["Jewels"]),
+        (DealKind.Tablets, [KnownStats.Tablets]),
     ];
 
     /// <summary>
@@ -48,6 +51,23 @@ internal static class DealHunts
     /// Gets the kinds of uniques on poe.ninja.
     /// </summary>
     public static IEnumerable<MarketCategory> UniqueCategories => MarketCategory.All.Where(x => UniqueTypes.Contains(x.Type));
+
+    /// <summary>
+    /// Gets the kinds of goods with a price of their own.
+    /// </summary>
+    public static IEnumerable<MarketCategory> GoodsCategories => MarketCategory.All.Where(x => GoodsTypes.Contains(x.Type));
+
+    /// <summary>
+    /// Gets the goods that can be a deal for this money, those that are traded the most first.
+    /// </summary>
+    /// <param name="entries">All goods with their usual prices.</param>
+    /// <param name="budget">The money of the player in Exalted Orbs.</param>
+    public static IReadOnlyList<DealHunt> GetGoods(IEnumerable<MarketEntry> entries, decimal budget) => entries
+        .Where(x => x.Price >= LeastUniquePrice && x.Price <= budget * MostUniquePrice && x.Traded is not (null or 0))
+        .DistinctBy(x => x.Name)
+        .OrderByDescending(x => x.Traded * x.Price)
+        .Select(x => new DealHunt($"goods|{x.Name}", DealKind.Goods, x.Name, string.Empty, null, x))
+        .ToList();
 
     /// <summary>
     /// Gets the uniques that can be a deal for this money.

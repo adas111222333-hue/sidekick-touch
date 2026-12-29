@@ -1,5 +1,6 @@
 @page "/money"
 @page "/money/{Tab}"
+@page "/money/{Tab}/{Item}"
 @using Sidekick.Modules.Items.Shop
 @using Sidekick.Modules.Items.Shop.Deals
 @using Sidekick.Modules.Items.Shop.Sell
@@ -34,7 +35,7 @@
                         case "watch":
                             <SavedTab/> break;
                         default:
-                            <DealsTab/> break;
+                            <DealsTab Wanted="Item"/> break;
                     }
                 }
             </div>
@@ -58,6 +59,12 @@
 
     [Parameter]
     public string? Tab { get; set; }
+
+    /// <summary>
+    /// The deal to show with everything about it.
+    /// </summary>
+    [Parameter]
+    public string? Item { get; set; }
 
     private string Current => Tabs.Any(x => x.Id == Tab) ? Tab! : Tabs.Any(x => x.Id == Place.Tab) ? Place.Tab : Tabs[0].Id;
 

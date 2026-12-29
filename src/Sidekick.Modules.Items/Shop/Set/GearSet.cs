@@ -1,5 +1,6 @@
 using Sidekick.Builds.Engine;
 using Sidekick.Builds.Models;
+using Sidekick.Modules.Items.Extras;
 
 namespace Sidekick.Modules.Items.Shop.Set;
 
@@ -13,7 +14,22 @@ namespace Sidekick.Modules.Items.Shop.Set;
 public sealed record GearSet(IReadOnlyDictionary<GearSlot, SetItem?> Items, DamageProfile Profile, double Rating, IReadOnlyDictionary<GearSlot, IReadOnlyList<SetOption>> Options)
 {
     /// <summary>
-    /// Gets what the set costs in Exalted Orbs.
+    /// Gets the runes and the anoint for the set. The numbers of the character are with them.
     /// </summary>
-    public double Price => Items.Values.Sum(x => x?.Price ?? 0);
+    public ExtraPlan? Extras { get; init; }
+
+    /// <summary>
+    /// Gets the numbers without runes and anoint, to compare other items with. Null for sets of older versions.
+    /// </summary>
+    public CharacterNumbers? Bare { get; init; }
+
+    /// <summary>
+    /// Gets what the set costs in Exalted Orbs, with its runes and the anoint.
+    /// </summary>
+    public double Price => Items.Values.Sum(x => x?.Price ?? 0) + (Extras?.Price ?? 0);
+
+    /// <summary>
+    /// Gets how much item rarity the gear has, in percent.
+    /// </summary>
+    public double Rarity => Items.Values.Sum(x => x?.Rarity ?? 0);
 }

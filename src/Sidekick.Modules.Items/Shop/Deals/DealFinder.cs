@@ -5,7 +5,6 @@ using Sidekick.Apis.Poe.Trade.Results;
 using Sidekick.Builds.Data;
 using Sidekick.Builds.Items;
 using Sidekick.Common.Exceptions;
-using Sidekick.Common.Notices;
 using Sidekick.Game;
 using Sidekick.Game.Parser;
 using Sidekick.Modules.Items.Shop.Prices;
@@ -29,7 +28,6 @@ namespace Sidekick.Modules.Items.Shop.Deals;
 /// <param name="market">The usual prices of uniques and currencies.</param>
 /// <param name="runner">Goes through a round within the limits of the trade site.</param>
 /// <param name="store">Keeps the deals after a restart.</param>
-/// <param name="notices">Tells the player while the game is in front.</param>
 /// <param name="logger">The logger.</param>
 public sealed class DealFinder
 (
@@ -42,7 +40,6 @@ public sealed class DealFinder
     MarketPrices market,
     ShopRunner runner,
     DealStore store,
-    NoticeBoard notices,
     ILogger<DealFinder> logger
 )
 {
@@ -104,6 +101,11 @@ public sealed class DealFinder
     /// </summary>
     private static readonly TimeSpan NewAge = TimeSpan.FromHours(12);
 
+    /// <summary>
+    /// Goods sell at once, so how long others wait says nothing about them. This is neither new nor old.
+    /// </summary>
+    private static readonly TimeSpan UsualGoodsAge = TimeSpan.FromDays(1);
+
     private static readonly TimeSpan OldAge = TimeSpan.FromDays(3);
 
     private readonly Lock gate = new();
@@ -114,6 +116,11 @@ public sealed class DealFinder
     /// Raised when anything changed.
     /// </summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// Raised when there are new deals.
+    /// </summary>
+    public event Action<IReadOnlyList<Deal>>? Found;
 
     /// <summary>
     /// Gets what goes through the round.
@@ -162,7 +169,8 @@ public sealed class DealFinder
         try
         {
             var hunts = DealHunts.Rares.Where(x => IsWanted(x.Kind)).ToList();
-            if (IsWanted(DealKind.Uniques)) hunts.AddRange(await GetUniquesAsync(budget));
+            if (IsWanted(DealKind.Uniques)) hunts.AddRange(DealHunts.GetUniques(await GetPricesAsync(DealHunts.UniqueCategories), budget));
+            if (IsWanted(DealKind.Goods)) hunts.AddRange(DealHunts.GetGoods(await GetPricesAsync(DealHunts.GoodsCategories), budget));
 
             await runner.RunAsync(DealHunts.Choose(hunts, store.Current.LookedAt, RoundSize), x => x.Title, async (hunt, token) =>
             {
@@ -228,7 +236,8 @@ public sealed class DealFinder
             if (hunt.Unique != null)
             {
                 searches++;
-                return (await FindUniqueAsync(hunt, budget, rates, cancellationToken) is { } unique ? [unique] : [], searches, null);
+                var known = hunt.Kind == DealKind.Goods ? await FindGoodsAsync(hunt, budget, rates, cancellationToken) : await FindUniqueAsync(hunt, budget, rates, cancellationToken);
+                return (known == null ? [] : [known], searches, null);
             }
 
             var (found, count) = await SearchAsync(hunt, cancellationToken);
@@ -323,7 +332,7 @@ public sealed class DealFinder
         if (comparison.Worth < price * LeastFactor || comparison.Worth - price < LeastProfit) return null;
 
         var age = DateTimeOffset.Now - result.Listing.Indexed;
-        var points = (comparison.Total >= 8 ? 1 : 0) + (comparison.Worth >= price * 3 ? 1 : 0) + (age < NewAge ? 1 : age > OldAge ? -1 : 0) + (score is null or >= ItemWorth.GoodScore ? 1 : 0) - (hunt.Unique != null ? 1 : 0);
+        var points = (comparison.Total >= 8 ? 1 : 0) + (comparison.Worth >= price * 3 ? 1 : 0) + (age < NewAge ? 1 : age > OldAge ? -1 : 0) + (score is null or >= ItemWorth.GoodScore ? 1 : 0) + (hunt.Kind switch { DealKind.Uniques => -1, DealKind.Goods => 1, _ => 0 });
         var chance = points >= 3 ? DealChance.Good : points >= 1 ? DealChance.Fair : DealChance.Risky;
         var text = TradeItemText.Create(result.Item, item.ItemClass);
         var offer = new UpgradeOffer(result, text, item, null, (double)price, score ?? 0);
@@ -332,15 +341,39 @@ public sealed class DealFinder
             UsualAge = comparison.UsualAge,
         };
 
-        string GetReason() => hunt.Unique != null
+        string GetReason() => hunt.Kind == DealKind.Goods
+            ? string.Create(CultureInfo.InvariantCulture, $"Sells for about {ShopRates.Format(hunt.Unique!.Price!.Value)} ex each at the currency exchange, right away")
+            : hunt.Unique != null
             ? string.Create(CultureInfo.InvariantCulture, $"Usually about {ShopRates.Format(hunt.Unique.Price!.Value)} ex. Look at its rolls, low ones sell for less")
             : worth.Judge(text)?.Reason ?? $"Wanted by {hunt.Use!.Buyers}";
     }
 
-    private async Task<IReadOnlyList<DealHunt>> GetUniquesAsync(decimal budget)
+    /// <summary>
+    /// Everybody can sell these at the currency exchange in the game for the usual price, so there is nothing to compare.
+    /// </summary>
+    private async Task<Deal?> FindGoodsAsync(DealHunt hunt, decimal budget, ShopRates rates, CancellationToken cancellationToken)
+    {
+        var entry = hunt.Unique!;
+        var found = await tradeService.Search(DealQuery.CreateGoods(entry.Name), GameType.Poe2, cancellationToken: cancellationToken);
+        if (found.Id == null || found.Result is not { Count: > 0 } ids) return null;
+
+        var known = store.Current.Hidden.Concat(store.Current.Deals.Select(x => x.Id)).ToHashSet();
+        var results = await tradeService.GetResults(GameType.Poe2, found.Id, ids.Take(DealComparer.PageSize).ToList(), cancellationToken);
+        var best = results
+            .Where(x => !known.Contains(x.Id) && x.Item is { Corrupted: false })
+            .Select(x => (Result: x, Price: GetPrice(x, rates), Count: Math.Max(1, x.Item.StackSize ?? 1)))
+            .Where(x => x.Price is { } price && price <= budget)
+            .OrderBy(x => x.Price / x.Count)
+            .FirstOrDefault();
+        if (best.Result == null || items.Parse(TradeItemText.Create(best.Result.Item, entry.Category.Label)) is not { } item) return null;
+
+        return Create(hunt, best.Result, item, best.Price!.Value, new DealComparison(entry.Price!.Value * best.Count, found.Total, UsualGoodsAge), null);
+    }
+
+    private async Task<IReadOnlyList<MarketEntry>> GetPricesAsync(IEnumerable<MarketCategory> categories)
     {
         var entries = new List<MarketEntry>();
-        foreach (var category in DealHunts.UniqueCategories)
+        foreach (var category in categories)
         {
             try
             {
@@ -352,7 +385,7 @@ public sealed class DealFinder
             }
         }
 
-        return DealHunts.GetUniques(entries, budget);
+        return entries;
     }
 
     private static decimal? GetPrice(TradeResult result, ShopRates rates) => result.Listing.Price is { Amount: > 0 } price ? rates.Convert(price.Amount, price.Currency, ShopRates.Exalted) : null;
@@ -368,10 +401,7 @@ public sealed class DealFinder
             LookedAt = new Dictionary<string, DateTimeOffset>(x.LookedAt) { [hunt.Id] = DateTimeOffset.Now },
             Deals = [.. isNew, .. x.Deals.Where(y => DateTimeOffset.Now - y.Item.SeenAt < DealAge).Take(MostDeals - isNew.Count)],
         });
-        if (isNew.MaxBy(x => x.Profit) is not { } best) return 0;
-
-        var title = isNew.Count == 1 ? $"Deal: {best.Item.Item.Name}" : $"{isNew.Count} deals found";
-        notices.Add(new Notice(NoticeKind.Money, title, string.Create(CultureInfo.InvariantCulture, $"{ShopRates.Format((decimal)best.Price)} ex, others like it from {ShopRates.Format((decimal)best.Worth)} ex"), "/money/deals"));
+        if (isNew.Count > 0) Found?.Invoke(isNew);
         return isNew.Count;
     }
 

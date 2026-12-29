@@ -29,7 +29,9 @@ internal static partial class StatKey
     {
         var clean = Clean(text);
         var numbers = NumberExpression().Matches(clean).Select(x => double.Parse(x.Value, CultureInfo.InvariantCulture)).ToList();
-        if (numbers.Count == 0) return null;
+
+        // "An additional Abyss" is the same stat as "2 additional Abysses".
+        if (numbers.Count == 0) return clean.Contains(" an additional ", StringComparison.OrdinalIgnoreCase) ? 1 : null;
 
         return numbers.Count > 1 && RangeStatExpression().IsMatch(clean) ? (numbers[0] + numbers[1]) / 2 : numbers[0];
     }

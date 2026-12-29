@@ -13,4 +13,9 @@ public sealed record Notice(NoticeKind Kind, string Title, string? Text = null, 
     /// Gets a value indicating whether it answers something the player did a moment ago, like a hotkey. It is shown at once, whatever the settings say.
     /// </summary>
     public bool IsAnswer { get; init; }
+
+    /// <summary>
+    /// Gets what the second button does, "Go to it", or null when there is nowhere to go.
+    /// </summary>
+    public Func<Task>? Go { get; init; }
 }
