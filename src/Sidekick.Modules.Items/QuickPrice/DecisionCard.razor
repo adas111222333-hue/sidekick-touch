@@ -1,0 +1,221 @@
+@inherits BuildComponent
+@using Sidekick.Builds.Engine
+
+@* Keep it, sell it, or don't bother: what the price and the build say together. *@
+<div class="h-full rounded-xl border p-4 @Color">
+    <div class="flex items-start gap-3">
+        <div class="min-w-0 grow">
+            <div class="text-sm opacity-80">What to do with it</div>
+            <div class="mt-0.5 text-2xl text-white">@Answer.Title</div>
+            <div class="mt-0.5 text-sm">@Answer.Text</div>
+        </div>
+        @if (Slot is { } place && !IsWorn)
+        {
+            <button type="button" class="h-11 shrink-0 rounded-lg bg-stone-950/60 px-3 text-sm" @onclick="() => WearAsync(place)">I wear this</button>
+        }
+    </div>
+
+    @if (IsTrying)
+    {
+        <div class="mt-3 flex items-center gap-3 text-sm text-stone-300"><div class="skeleton h-7 w-28"></div> Trying it on your character...</div>
+    }
+    else if (Effect is { } effect && !IsWorn)
+    {
+        <div class="mt-3"><EffectChips Change="effect.Change" MostDetails="4"/></div>
+    }
+    @foreach (var problem in Verdict?.Problems ?? [])
+    {
+        <div @key="problem" class="mt-1 text-sm text-amber-300">@problem</div>
+    }
+    @if (NeedsCharacter)
+    {
+        <button type="button" class="mt-2 min-h-11 text-left text-sm text-violet-200" @onclick="@(() => Navigation.NavigateTo("/build/builds"))">Load your character once, then I show how much damage and life an item gives you.</button>
+    }
+
+    @if (HasDetails)
+    {
+        <details class="mt-1">
+            <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-sm text-stone-300">For your build <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
+            @if (Verdict?.Best is { } slot)
+            {
+                <div class="flex flex-wrap items-center gap-1 text-xs">
+                    <SetChip Sets="slot.Slot.GetWeaponSet()"/>
+                    @foreach (var stat in slot.Stats)
+                    {
+                        <span class="rounded px-2 py-0.5 @(stat.IsMatch ? "bg-emerald-900 text-emerald-100" : "bg-stone-950/60 text-stone-400 line-through")">@StatName.Get(stat.Wanted.Text)</span>
+                    }
+                </div>
+                @if (Effect == null && slot is { Equipped: { } worn, Differences.Count: > 0 })
+                {
+                    <div class="mt-1 text-sm">Next to @worn.Name: @string.Join(", ", slot.Differences)</div>
+                }
+                @if (Effect == null && Advice is { } advice && ResistanceSwap.Create(advice, slot.Slot) is { } swap)
+                {
+                    <div class="mt-1.5"><ResistanceLine Swap="swap" Item="Verdict.Item"/></div>
+                }
+            }
+            @foreach (var other in Effects.Skip(1).Where(x => !x.Change.IsNothing).Take(1))
+            {
+                <div @key="other.Place" class="mt-1 text-sm text-stone-300">In @(other.Slot?.GetName() ?? "another jewel socket"): @other.Change.Summary</div>
+            }
+            @if (Engine.HasCharacter)
+            {
+                <SkillPicker Class="mt-1" OnChosen="TryAsync"/>
+            }
+            @if (Slot is { } about && Advice is { } own)
+            {
+                <AuthorSays Advice="own" Slot="about"/>
+            }
+        </details>
+    }
+</div>
+
+@inject PriceCheckService Check
+@inject IDamageEngine Engine
+@inject NavigationManager Navigation
+
+@code {
+
+    /// <summary>
+    /// Less than this in Exalted Orbs isn't worth the time it takes to sell a single item.
+    /// </summary>
+    private const decimal WorthOfTime = 1;
+
+    /// <summary>
+    /// The item as the game copies it.
+    /// </summary>
+    [Parameter]
+    public required string ItemText { get; set; }
+
+    private ItemVerdict? Verdict { get; set; }
+
+    /// <summary>
+    /// What it does for the character in each place it fits, the best first. Empty when that can't be worked out.
+    /// </summary>
+    private IReadOnlyList<ItemEffect> Effects { get; set; } = [];
+
+    private bool IsTrying { get; set; }
+
+    private bool IsWorn { get; set; }
+
+    private string? shown;
+
+    private ItemEffect? Effect => Effects.FirstOrDefault();
+
+    private GearSlot? Slot => Effect?.Slot ?? Verdict?.Best?.Slot;
+
+    private bool HasDetails => Verdict?.Best != null || Effects.Count > 0;
+
+    private bool NeedsCharacter => Engine is { IsAvailable: true, HasCharacter: false } && Session.Guide != null && Verdict?.Best != null;
+
+    /// <summary>
+    /// Whether the build has no use for this kind of item. More damage than the worn one doesn't help when the skills and passives are for another weapon.
+    /// </summary>
+    private bool IsWrongKind => Verdict is { Kind: VerdictKind.NotForBuild, Slots.Count: 0, Item.ItemClass: not "Jewels" };
+
+    /// <summary>
+    /// Whether it is better than what is worn, or null when it is about the same or not known.
+    /// </summary>
+    private bool? IsBetter => Verdict?.Misfit != null || IsWrongKind ? false : Effect != null ? Effect.Change.IsBetter : Verdict?.Best?.IsUpgrade;
+
+    private string? Comparison
+    {
+        get
+        {
+            if (Verdict?.Misfit is { } misfit) return misfit;
+            if (IsWrongKind) return "Your build has no use for it";
+            if (Effect is { } effect)
+            {
+                var place = effect.Slot is { } slot ? $"your {slot.GetName().ToLowerInvariant()}" : "your jewel";
+                return effect.Change.IsBetter switch
+                {
+                    true => effect.Worn == null ? "You have nothing there yet" : $"Better than {place}",
+                    false => $"Worse than {place}",
+                    _ => $"About as good as {place}",
+                };
+            }
+
+            return Verdict is { Kind: not VerdictKind.NotAnItem } verdict ? verdict.Summary : null;
+        }
+    }
+
+    private (string Title, string Text, int Mood) Answer
+    {
+        get
+        {
+            var worth = Check.Estimate;
+            if (IsWorn) return ("Keep it", "Saved as what you wear.", 1);
+            if (IsBetter == true || Verdict?.Kind == VerdictKind.Perfect) return ("Keep it", $"{Comparison}.{(worth?.Low >= Check.Rates.Get(ShopRates.Divine) ? " But it also sells well." : "")}", 1);
+            if (Verdict?.KeepForLater is { } later) return ("Keep it for later", later, 1);
+
+            var tail = Comparison == null ? "" : $"{Comparison}. ";
+            if (Check.Item?.InvariantDefinition is { NinjaExchangeItems.Count: > 0 }) return ("Use it or trade it", $"{tail}The Currency Exchange in town takes these, you don't have to list them.", 0);
+            if (Check.IsRunning) return ("One moment", $"{tail}I look up the price first.", 0);
+            if (worth?.Low >= WorthOfTime || worth is { Low: null, Total: 0 }) return ("Sell it", $"{tail}{(worth.Low == null ? "It's rare enough to try." : "Somebody else pays for it.")}", 2);
+            if (Check.Item is { } item && (worth?.Low != null || Check.Outlook is { IsWorthSearch: false, Reason: not null, CanSearch: true })) return ("Not worth selling", $"{tail}{ScrapAdvice.Get(item)}.", 0);
+
+            return ("Up to you", tail.Length > 0 ? tail : "Look up the price first.", 0);
+        }
+    }
+
+    private string Color => Answer.Mood switch
+    {
+        1 => "border-emerald-700 bg-emerald-950 text-emerald-100",
+        2 => "border-amber-700 bg-amber-950/70 text-amber-100",
+        _ => "border-stone-700 bg-stone-800 text-stone-200",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Check.Changed += OnCheckChanged;
+        await base.OnInitializedAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (shown == ItemText) return;
+
+        shown = ItemText;
+        IsWorn = false;
+        Effects = [];
+        Verdict = Session.Evaluate(ItemText);
+        await TryAsync();
+    }
+
+    protected override void OnChanged()
+    {
+        if (IsWorn) return;
+
+        Verdict = Session.Evaluate(ItemText);
+        _ = InvokeAsync(TryAsync);
+    }
+
+    private void OnCheckChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task TryAsync()
+    {
+        if (!Engine.IsAvailable || !Engine.HasCharacter) return;
+
+        var text = ItemText;
+        IsTrying = Effects.Count == 0;
+        StateHasChanged();
+        IReadOnlyList<IReadOnlyList<ItemEffect>>? result = null;
+        await RunAsync(async () => result = await Engine.CompareAsync([text]));
+
+        // Another item is shown by now.
+        if (text != ItemText) return;
+
+        Effects = result?[0] ?? [];
+        IsTrying = false;
+        StateHasChanged();
+    }
+
+    private Task WearAsync(GearSlot slot) => RunAsync(async () => IsWorn = await Session.EquipAsync(ItemText, slot) != null);
+
+    public override void Dispose()
+    {
+        Check.Changed -= OnCheckChanged;
+        base.Dispose();
+    }
+
+}

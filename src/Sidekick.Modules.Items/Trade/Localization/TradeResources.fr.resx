@@ -120,9 +120,6 @@
   <data name="Base_Percentile" xml:space="preserve">
     <value>Centile de base</value>
   </data>
-  <data name="CountString" xml:space="preserve">
-    <value>Affiche {0} sur {1} items</value>
-  </data>
   <data name="Filters_Max" xml:space="preserve">
     <value>Max</value>
   </data>
@@ -132,24 +129,8 @@
   <data name="ForceCategoryHint" xml:space="preserve">
       <value>Sélectionner cette case va limiter les recherches à cette catégorie. La désélectionner va permettre toutes les catégories dans les résultats (explicite, fracturé, etc.).</value>
   </data>
-  <data name="Layout_Cards_Maximized" xml:space="preserve">
-    <value>Résultats détaillés</value>
-  </data>
-  <data name="Layout_Cards_Minimized" xml:space="preserve">
-    <value>Détails minimes</value>
-  </data>
-  <data name="LoadMoreData" xml:space="preserve">
-    <value>Charger plus de résultats</value>
-  </data>
-  <data name="OpenQueryInWebsite" xml:space="preserve">
-    <value>Voici l'URL de la requête actuelle pour le site officiel.
-Cliquez sur le bouton pour l'ouvrir dans votre navigateur.</value>
-  </data>
   <data name="Requires" xml:space="preserve">
     <value>Nécessite</value>
-  </data>
-  <data name="Trade" xml:space="preserve">
-    <value>Trade</value>
   </data>
   <data name="Unidentified" xml:space="preserve">
     <value>Non identifié</value>

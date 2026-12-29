@@ -1,9 +1,30 @@
-﻿@using Sidekick.Modules.Items.Poe2Scout
+@using Sidekick.Common
+@using Sidekick.Game.Parser.Items
+@using Sidekick.Modules.Items.Poe2Scout
 @using Sidekick.Modules.Items.PoeNinja
 @using Sidekick.Modules.Items.PoePrices
 
-<div class="flex flex-col gap-4">
-    <PoeNinjaResults/>
-    <Poe2ScoutResult/>
-    <PoePricesResult/>
-</div>
+@* How the price went over time, for what other sites keep track of. *@
+@if (HasHistory || SidekickFlags.PoePricesEnabled)
+{
+    <div class="flex flex-col gap-4 rounded-xl bg-stone-950/60 p-3">
+        @if (HasHistory)
+        {
+            <PoeNinjaResults/>
+        }
+        @if (Item.Definition.ScoutItems is { Count: > 0 })
+        {
+            <Poe2ScoutResult/>
+        }
+        <PoePricesResult/>
+    </div>
+}
+
+@code {
+
+    [CascadingParameter]
+    public required Item Item { get; set; }
+
+    private bool HasHistory => Item.Definition is { NinjaExchangeItems.Count: > 0 } or { NinjaStashItems.Count: > 0 } or { ScoutItems.Count: > 0 };
+
+}

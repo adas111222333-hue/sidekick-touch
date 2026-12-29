@@ -3,6 +3,7 @@
 @using Sidekick.Common.Settings
 @using Sidekick.Common.Ui.Touch
 @using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.QuickPrice
 @using Sidekick.Modules.Items.Shop.Round
 @inherits ShopComponent
 
@@ -11,7 +12,7 @@
 {
     <div class="rounded-xl bg-stone-800 p-4">
         <div class="text-lg text-white">Find out what your loot is worth</div>
-        <div class="mt-1 text-stone-300">@HowTo You get one list: what sells, for how much, and what is junk.</div>
+        <div class="mt-1 text-stone-300">@HowTo Then I tell you which to sell, for how much, and what to do with the rest.</div>
         @if (Picker != null)
         {
             <button type="button" class="mt-3 h-12 px-5 rounded-xl bg-violet-700 text-white inline-flex items-center gap-2" @onclick="() => Picker.Start(Pile)"><Icon Svg="Lucide.ScanLine"/> Start with the first item</button>
@@ -58,17 +59,14 @@ else
                             }
                             <span class="grow min-w-0 leading-snug">
                                 <span class="block truncate @(item.Rarity switch { "Unique" => "text-orange-400", "Rare" => "text-yellow-200", "Magic" => "text-blue-300", _ => "text-stone-100" })">@(item.Count > 1 ? $"{item.Count} × " : "")@item.Name</span>
-                                <span class="block text-xs text-stone-400">@string.Join(" · ", new[] { item.BaseType == item.Name ? null : item.BaseType, item.Note }.Where(x => x != null))</span>
+                                <span class="block text-xs text-stone-400">@string.Join(" · ", new[] { item.BaseType == item.Name ? null : item.BaseType, GetNote(item) }.Where(x => !string.IsNullOrEmpty(x)))</span>
                             </span>
                             @if (item.Worth is { } worth)
                             {
-                                <span class="shrink-0 text-right leading-tight"><Money Exalted="worth" Rates="Rates" Class="text-lg text-white"/>@if (item.UpTo is { } most) {<span class="block text-xs text-stone-400">up to @Rates.Describe(most * item.Count)</span>}</span>
+                                var (from, to, currency) = PriceText.Get(Rates, worth, item.UpTo * item.Count);
+                                <span class="shrink-0 text-right text-lg text-white">@if (to != null) {<span>@ShopRates.Format(from) <span class="text-sm text-stone-400">to</span> </span>}<Money Amount="@(to ?? from)" Currency="@currency"/></span>
                             }
                         </button>
-                        @if (item.State is SellState.Junk or SellState.Open && !Runner.IsRunning)
-                        {
-                            <button type="button" class="shrink-0 h-11 px-3 rounded-lg text-sm text-violet-300" @onclick="() => SearchAsync([item])">Price it</button>
-                        }
                         <button type="button" class="shrink-0 w-11 h-11 flex items-center justify-center text-stone-400" aria-label="Take it off the list" @onclick="() => Pile.Remove(item)"><Icon Svg="Lucide.X"/></button>
                     </div>
                 }
@@ -101,11 +99,10 @@ else
 
     private IEnumerable<(string Title, string Note, IReadOnlyList<SellItem> Items)> Groups => new (string, string, IReadOnlyList<SellItem>)[]
     {
-        ("Sell these", "the best first", Pile.All.Where(x => x.Worth >= WorthOfTime).OrderByDescending(x => x.Worth).ToList()),
-        ("Not priced yet", "good enough for a search", Open),
-        ("Cheap", "less than an Exalted Orb", Pile.All.Where(x => x.Worth < WorthOfTime).OrderByDescending(x => x.Worth).ToList()),
-        ("Probably junk", "nothing on them that buyers look for, that's a rough guess", Pile.All.Where(x => x.State == SellState.Junk).ToList()),
-        ("No price", "", Pile.All.Where(x => x.State == SellState.Unknown).ToList()),
+        ("Sell these", "the best first, for about this much", Pile.All.Where(x => x.Worth >= WorthOfTime).OrderByDescending(x => x.Worth).ToList()),
+        ("Could be worth something", "I have to look on the trade site", Open),
+        ("Don't bother selling", "less than an Exalted Orb, or nothing buyers want", Pile.All.Where(x => x.Worth < WorthOfTime || x.State == SellState.Junk).OrderByDescending(x => x.Worth ?? 0).ToList()),
+        ("No idea", "tap one to look closer", Pile.All.Where(x => x.State == SellState.Unknown).ToList()),
     }.Where(x => x.Item3.Count > 0);
 
     protected override async Task OnInitializedAsync()
@@ -115,6 +112,11 @@ else
             : $"Point at your items in the stash and press {await Settings.GetStringAsync(SettingKeys.KeyOpenPriceCheck)} on each. Press it on an empty spot when you are done.";
         await base.OnInitializedAsync();
     }
+
+    /// <summary>
+    /// What to do with it when it isn't worth selling, and else how good the price is.
+    /// </summary>
+    private static string? GetNote(SellItem item) => item.State == SellState.Junk || item.Worth < WorthOfTime ? item.Scrap : item.Note;
 
     private Task SearchAsync(IReadOnlyList<SellItem> items) => Runner.RunAsync(items, x => x.Name, async (item, token) => Pile.Update(await Pricer.SearchAsync(item, token)));
 

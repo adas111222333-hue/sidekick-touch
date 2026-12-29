@@ -51,6 +51,11 @@ public sealed record SellItem
     public string? Note { get; init; }
 
     /// <summary>
+    /// What to do with it when nobody buys it.
+    /// </summary>
+    public string Scrap { get; init; } = QuickPrice.ScrapAdvice.Vendor;
+
+    /// <summary>
     /// What all of them are worth in Exalted Orbs.
     /// </summary>
     public decimal? Worth => Price * Count;
