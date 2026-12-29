@@ -39,7 +39,7 @@ internal sealed class DealPlan(TimeProvider clock)
     /// <summary>
     /// After how many steps one of them is looked at again.
     /// </summary>
-    private const int CheckEvery = 8;
+    private const int CheckEvery = 14;
 
     /// <summary>
     /// How many deals an hour of new offers brings before anything is known, and how many hours it takes to believe something else.
@@ -70,7 +70,7 @@ internal sealed class DealPlan(TimeProvider clock)
 
         var stock = GetStock();
         var news = GetNews();
-        var hunt = turn % 2 == 0 ? stock ?? news : news ?? stock;
+        var hunt = turn % 3 == 0 ? stock ?? news : news ?? stock;
         return hunt == null ? null : new DealStep(hunt.IsNew ? $"new {hunt.Title}" : hunt.Title, hunt, null);
 
         DealHunt? GetStock()

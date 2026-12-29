@@ -27,7 +27,14 @@ public sealed class WindowFocus(IServiceProvider serviceProvider, IProcessProvid
     /// </summary>
     private const int EnoughSuccesses = 3;
 
+    /// <summary>
+    /// How often to look whether the page still has the keyboard. Nobody types faster than that after a click.
+    /// </summary>
+    private static readonly TimeSpan LookTime = TimeSpan.FromMilliseconds(120);
+
     private readonly ITouchPlatform? platform = serviceProvider.GetService<ITouchPlatform>();
+
+    private readonly HashSet<Window> watched = [];
 
     /// <summary>
     /// Gives a window the focus. Must be called on the UI thread.
@@ -65,12 +72,43 @@ public sealed class WindowFocus(IServiceProvider serviceProvider, IProcessProvid
                 await Task.Delay(elapsed < TimeSpan.FromSeconds(1) ? 40 : 200);
             }
 
-            // Else the page only gets what is typed while the mouse is over it.
-            if (window.IsVisible && window.TryGetPlatformHandle() is { } own) platform.FocusContent(own.Handle, own.HandleDescriptor);
+            Watch(window);
         }
         catch (Exception e)
         {
             logger.LogError(e, "[Focus] Could not give the window the focus.");
+        }
+    }
+
+    /// <summary>
+    /// Hands the keyboard on to the page for as long as the window is open. The window manager gives it back to the window with every click into it, and
+    /// then nothing arrives that is typed into a field.
+    /// </summary>
+    /// <param name="window">The window. Nothing happens for one that is watched already.</param>
+    public void Watch(Window window)
+    {
+        if (platform is { } touch && watched.Add(window)) _ = WatchAsync(window, touch);
+    }
+
+    private async Task WatchAsync(Window window, ITouchPlatform touch)
+    {
+        try
+        {
+            var input = serviceProvider.GetService<IInputProvider>();
+            while (window.IsVisible)
+            {
+                // The window hears about it, and would stop recording a hotkey.
+                if (input is not { IsRecordingKeybind: true } && window.TryGetPlatformHandle() is { } handle) touch.FocusContent(handle.Handle, handle.HandleDescriptor);
+                await Task.Delay(LookTime);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "[Focus] The page can lose the keyboard.");
+        }
+        finally
+        {
+            watched.Remove(window);
         }
     }
 }

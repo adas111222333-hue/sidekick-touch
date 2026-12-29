@@ -141,6 +141,48 @@ public class LimitHandlerTests
         Assert.Equal(2, handler.Rules[0].Used);
     }
 
+    [Fact]
+    public void RequestsFromBeforeTheStartAreNotAllNew()
+    {
+        var handler = new LimitHandler(new TestClock());
+        handler.HandleResponse(Create("search", ("Ip", "30:300:1800,600:21600:3600", "30:300:0,600:21600:0")));
+
+        // Nobody knows how old they are. The short limit waits to be sure, and the long one doesn't wait for six hours.
+        Assert.Equal(300, handler.Rules[0].GetWait().TotalSeconds, 0);
+        Assert.InRange(handler.Rules[1].GetWait().TotalSeconds, 1, 60);
+
+        // What came since then is new.
+        handler.HandleResponse(Create("search", ("Ip", "30:300:1800,600:21600:3600", "30:300:0,610:21600:0")));
+        Assert.Equal(610, handler.Rules[1].CurrentHitCount);
+    }
+
+    [Fact]
+    public async Task GoesOnAfterARestart()
+    {
+        var clock = new TestClock();
+        var before = new LimitHandler(clock);
+        for (var i = 1; i <= 3; i++)
+        {
+            using (await before.Lease(Search)) before.HandleResponse(Create("search", ("Ip", "3:21600:3600", $"{i}:21600:0")), Search);
+            clock.Pass(TimeSpan.FromHours(1));
+        }
+
+        var after = new LimitHandler(clock);
+        after.Restore(before.Save());
+
+        Assert.Equal(3, after.Rules[0].Used);
+        Assert.Equal(3, after.Rules[0].GetWait().TotalHours, 1);
+        var problem = await Assert.ThrowsAsync<SidekickException>(() => after.Lease(Search));
+        Assert.Contains("3 requests in 6 hours", problem.Message);
+        Assert.Contains("about 3 hours", problem.Message);
+
+        // Another part of the site has its own limits, also when it wasn't asked yet since the start.
+        after.HandleResponse(Create("fetch", ("Ip", "12:4:10", "1:4:0")), Fetch);
+        using (await after.Lease(Fetch))
+        {
+        }
+    }
+
     private static readonly Uri Search = new("https://www.pathofexile.com/api/trade2/search/poe2/Some%20League");
 
     private static readonly Uri Fetch = new("https://www.pathofexile.com/api/trade2/fetch/abc,def?query=x");

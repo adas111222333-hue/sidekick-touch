@@ -10,6 +10,7 @@ using Sidekick.Game.Parser.Filters.Definitions;
 using Sidekick.Game.Parser.Filters.Types;
 using Sidekick.Game.Parser.Items;
 using Sidekick.Game.Parser.Properties;
+using Sidekick.Game.Parser.Properties.Definitions;
 using Sidekick.Game.Parser.QuickPrice;
 using Sidekick.Modules.Items.Shop.Prices;
 using Sidekick.Modules.Items.Worth;
@@ -69,6 +70,16 @@ public sealed class PriceEstimator
     /// When the prices are further apart than this, any of them could be right.
     /// </summary>
     private const decimal CloseTogether = 2;
+
+    /// <summary>
+    /// Up to this level, nobody looks for an item to keep it. So it only competes with others a character of its level can wear.
+    /// </summary>
+    private const int LastEarlyLevel = 40;
+
+    /// <summary>
+    /// A buyer also takes something for a few levels later.
+    /// </summary>
+    private const int LevelMargin = 2;
 
     /// <summary>
     /// Stats that don't make the price can only be looked for when there is nothing else.
@@ -185,11 +196,14 @@ public sealed class PriceEstimator
     public async Task<PriceEstimate> SearchAsync(Item item, List<TradeFilter> filters, string? exceptListingId = null, Action<IReadOnlyList<string>>? onStep = null, CancellationToken cancellationToken = default)
     {
         UseInstantOffers(filters);
-        var selection = await selector.SelectAsync(item, filters, CreateJudge(Judge(item)));
+        var judgement = Judge(item);
+        var selection = await selector.SelectAsync(item, filters, CreateJudge(judgement));
+        var wearLevel = LimitLevel(item, filters, judgement);
         PriceEstimate? strict = null;
         for (var searches = 1;; searches++)
         {
             var lookedFor = selection?.Picks.Select(x => Describe(x.Filter)).ToList() ?? [];
+            if (wearLevel != null) lookedFor.Add($"for level {wearLevel} or less");
             onStep?.Invoke(lookedFor);
             var found = await tradeService.Search(item, filters);
             cancellationToken.ThrowIfCancellationRequested();
@@ -271,6 +285,24 @@ public sealed class PriceEstimator
         {
             if (filter.Options.Any(x => x.Value == PlayerStatusFilterFactory.Securable)) filter.Value = PlayerStatusFilterFactory.Securable;
         }
+    }
+
+    /// <summary>
+    /// Leaves out what the buyers of a low level item can't wear yet. Items with the same stats that need level 70 cost nothing, and those for level 14 can
+    /// be worth a lot.
+    /// </summary>
+    /// <returns>The highest level others may need, or null when that doesn't matter.</returns>
+    private static int? LimitLevel(Item item, List<TradeFilter> filters, ItemJudgement? judgement)
+    {
+        if (item.Game != GameType.Poe2 || item.Properties.Rarity is not (Rarity.Rare or Rarity.Magic)) return null;
+        if (judgement?.WearLevel == null && item.Properties.RequiresLevel is < 1 or > LastEarlyLevel) return null;
+        if (judgement is { Grade: >= ItemGrade.Good, WearLevel: null }) return null;
+
+        var filter = filters.OfType<ExpandableFilter>().SelectMany(x => x.Filters).Concat(filters).OfType<RequiresLevelFilter>().FirstOrDefault();
+        if (filter == null) return null;
+
+        (filter.Checked, filter.Min, filter.Max) = (true, null, item.Properties.RequiresLevel + LevelMargin);
+        return filter.Max;
     }
 
     private ItemJudgement? Judge(Item item)

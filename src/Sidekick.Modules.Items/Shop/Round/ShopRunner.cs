@@ -15,11 +15,18 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
     private const int UsualRequests = 5;
 
     /// <summary>
+    /// How many requests are left for the player, who can check a price meanwhile.
+    /// </summary>
+    private const int UsualReserve = 4;
+
+    /// <summary>
     /// How long it rests when there is nothing to do.
     /// </summary>
     private static readonly TimeSpan Rest = TimeSpan.FromSeconds(10);
 
     private CancellationTokenSource? source;
+
+    private PaceMark? mark;
 
     /// <summary>
     /// Raised when anything here changed.
@@ -71,7 +78,7 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
 
         await RunAsync(entries.Count, async token =>
         {
-            foreach (var entry in entries) await DoAsync(getName(entry), isFree?.Invoke(entry) == true ? 0 : requests, x => action(entry, x), token);
+            foreach (var entry in entries) await DoAsync(getName(entry), isFree?.Invoke(entry) == true ? 0 : requests + UsualReserve, x => action(entry, x), token);
         });
     }
 
@@ -87,6 +94,7 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
     public Task RunEndlessAsync<T>(Func<CancellationToken, Task<T?>> getNext, Func<T, string> getName, Func<T, CancellationToken, Task> action, int requests, int reserve)
         where T : class => RunAsync(0, async token =>
     {
+        mark = pace.Mark();
         while (true)
         {
             var entry = await getNext(token);
@@ -94,7 +102,7 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
             IsResting = entry == null;
             if (entry != null)
             {
-                await DoAsync(getName(entry), requests + reserve, x => action(entry, x), token);
+                await DoAsync(getName(entry), requests + reserve, x => action(entry, x), token, isEndless: true);
                 continue;
             }
 
@@ -116,13 +124,19 @@ public sealed class ShopRunner(TradePace pace, ILogger<ShopRunner> logger) : IDi
         Stop();
     }
 
-    private async Task DoAsync(string name, int requests, Func<CancellationToken, Task> action, CancellationToken cancellationToken)
+    private async Task DoAsync(string name, int requests, Func<CancellationToken, Task> action, CancellationToken cancellationToken, bool isEndless = false)
     {
         Current = name;
         Changed?.Invoke();
+        if (isEndless)
+        {
+            await pace.WaitForShareAsync(mark ?? pace.Mark(), ShowWaiting, cancellationToken);
+            mark = pace.Mark();
+        }
+
         if (requests > 0)
         {
-            await pace.WaitAsync(requests, ShowWaiting, cancellationToken);
+            await pace.WaitAsync(requests, ShowWaiting, cancellationToken, isWork: true);
             IsWaiting = false;
             Changed?.Invoke();
         }

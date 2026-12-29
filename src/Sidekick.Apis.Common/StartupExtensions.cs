@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Sidekick.Apis.Common.Cloudflare;
 using Sidekick.Apis.Common.Limiter;
 using Sidekick.Apis.Common.States;
+using Sidekick.Common;
 
 namespace Sidekick.Apis.Common;
 
@@ -12,7 +13,7 @@ public static class StartupExtensions
     {
         services.TryAddSingleton<ICloudflareService, CloudflareService>();
         services.TryAddSingleton<IApiStateProvider, ApiStateProvider>();
-        services.TryAddSingleton<ApiLimiterProvider>();
+        services.TryAddSingleton(_ => new ApiLimiterProvider(SidekickPaths.GetDataFilePath("limits.json")));
 
         return services;
     }

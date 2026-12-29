@@ -63,7 +63,28 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
 
     private const string AnyLevels = "# to level of all";
 
-    private readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, ClassStat>> stats = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Up to this level, items are bought to level a new character faster. The best stats of the endgame can't be on them, so they are compared with what is
+    /// possible at their level.
+    /// </summary>
+    private const int LastLevelingLevel = 55;
+
+    /// <summary>
+    /// The level of the best bases.
+    /// </summary>
+    private const double TopBaseLevel = 75;
+
+    /// <summary>
+    /// How much of the numbers of the best base the first one has. In between they grow about evenly.
+    /// </summary>
+    private const double FirstBaseShare = 0.1;
+
+    /// <summary>
+    /// The tiers only change every few levels.
+    /// </summary>
+    private const int LevelStep = 5;
+
+    private readonly ConcurrentDictionary<(string Name, int Level), IReadOnlyDictionary<string, ClassStat>> stats = new();
 
     /// <inheritdoc/>
     public ItemJudgement? Judge(string text)
@@ -78,17 +99,37 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
         if (worthItem.Lines.Count > 0 && worthItem.Lines.All(x => !known.ContainsKey(x.Key)) && worthItem.ItemClass != "Jewels") return null;
 
         var grade = GetGrade(reading);
+        if (grade < ItemGrade.Good && JudgeForLeveling(worthItem) is { } early) return early;
+
         return new ItemJudgement(Math.Round(reading.Score), grade, GetReason(reading, grade), GetJudgedStats(reading, known));
+    }
+
+    /// <summary>
+    /// Says whether an item is one of the best a character of its level can wear. Only those are worth something, since everything else is on the ground.
+    /// </summary>
+    private ItemJudgement? JudgeForLeveling(WorthItem item)
+    {
+        if (item.RequiredLevel is < 1 or > LastLevelingLevel || item.ItemClass is "Jewels" or KnownStats.Tablets) return null;
+
+        var level = (item.RequiredLevel + LevelStep - 1) / LevelStep * LevelStep;
+        if (Read(item, level) is not { Score: >= GreatScore } reading) return null;
+
+        var names = reading.Keys.Select(Describe).Distinct().Take(3).ToList();
+        return new ItemJudgement(Math.Round(reading.Score), ItemGrade.Good, $"Great for level {item.RequiredLevel}: {Join(names)}. Players who level a new character can pay for that", GetJudgedStats(reading, GetStats(item.ItemClass, level)))
+        {
+            WearLevel = item.RequiredLevel,
+        };
     }
 
     /// <summary>
     /// Finds out who wants an item the most.
     /// </summary>
     /// <param name="item">The item.</param>
+    /// <param name="level">The level of the character it is for.</param>
     /// <returns>Null when nobody buys rare items of this class.</returns>
-    internal WorthReading? Read(WorthItem item) => WantedItems.Uses
+    internal WorthReading? Read(WorthItem item, int level = AnyLevel) => WantedItems.Uses
         .Where(x => x.Classes.Contains(item.ItemClass, StringComparer.OrdinalIgnoreCase))
-        .Select(x => Read(item, x))
+        .Select(x => Read(item, x, level))
         .MaxBy(x => x.Score);
 
     /// <summary>
@@ -96,16 +137,17 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="use">The buyer.</param>
-    internal WorthReading Read(WorthItem item, ItemUse use)
+    /// <param name="level">The level of the character it is for.</param>
+    internal WorthReading Read(WorthItem item, ItemUse use, int level = AnyLevel)
     {
-        var parts = use.Wishes.Select(x => ReadPart(item, x)).OfType<WorthPart>().OrderByDescending(x => x.Points).ToList();
+        var parts = use.Wishes.Select(x => ReadPart(item, x, level)).OfType<WorthPart>().OrderByDescending(x => x.Points).ToList();
         var dream = use.Wishes.Select(x => x.Weight).OrderDescending().Take(use.Dream).Sum();
         var score = 100 * Math.Min(1, parts.Sum(x => x.Points) / dream);
         if (use.Must is { } must && parts.FirstOrDefault(x => x.Wish.Name == must)?.Quality is not > 0.3) score *= use.WithoutMust;
         if (item.IsCorrupted) score *= CorruptedShare;
 
         // One great stat on a magic item is what crafters start with.
-        if (item.IsMagic) score = parts.FirstOrDefault(x => x.Wish.Weight >= 0.9 && x.Quality > 0.85) != null ? Math.Max(score, GoodScore) : score * 0.6;
+        if (item.IsMagic) score = level == AnyLevel && parts.FirstOrDefault(x => x.Wish.Weight >= 0.9 && x.Quality > 0.85) != null ? Math.Max(score, GoodScore) : score * 0.6;
 
         var best = parts.Count > 0 ? parts[0].Points : 0;
         return new WorthReading(item, use, score, parts, parts.Where(x => x.Quality > 0.15 && x.Points >= best * KeyShare).Take(MostKeys).ToList());
@@ -116,14 +158,15 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
     /// </summary>
     /// <param name="itemClass">The class.</param>
     /// <param name="wish">The wish.</param>
+    /// <param name="level">The level of the character it is for.</param>
     /// <returns>The best value and the numbers of the stats, or null when the class can't have it.</returns>
-    internal (double Top, IReadOnlyList<long> Ids)? GetTop(string itemClass, BuyerWish wish)
+    internal (double Top, IReadOnlyList<long> Ids)? GetTop(string itemClass, BuyerWish wish, int level = AnyLevel)
     {
-        var known = GetStats(itemClass);
+        var known = GetStats(itemClass, level);
         switch (wish.Sum)
         {
             case WishSum.AllDamage or WishSum.PhysicalDamage or WishSum.ElementalDamage:
-                return GetTopDamage(itemClass, wish.Sum) is > 0 and var damage ? (damage, []) : null;
+                return GetTopDamage(itemClass, wish.Sum, level) is > 0 and var damage ? (damage, []) : null;
             case WishSum.Defences:
                 return (1, []);
             default:
@@ -131,7 +174,7 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
                 if (found.Count == 0) return null;
 
                 // Nobody has the best of both levels, but one more than the best of one is around.
-                return (found.Max(x => x.Top) + (wish.Sum == WishSum.Levels ? 1 : 0), found.SelectMany(x => x.Ids).Distinct().ToList());
+                return (found.Max(x => x.Top) + (wish.Sum == WishSum.Levels && level == AnyLevel ? 1 : 0), found.SelectMany(x => x.Ids).Distinct().ToList());
         }
     }
 
@@ -139,11 +182,12 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
     /// Gets the armour, evasion and energy shield of the best items of a class.
     /// </summary>
     /// <param name="itemClass">The class.</param>
-    internal (double Armour, double Evasion, double EnergyShield) GetTopDefences(string itemClass)
+    /// <param name="level">The level of the character it is for.</param>
+    internal (double Armour, double Evasion, double EnergyShield) GetTopDefences(string itemClass, int level = AnyLevel)
     {
         if (WantedItems.Limits.GetValueOrDefault(itemClass) is not { } limit) return default;
 
-        var known = GetStats(itemClass);
+        var known = GetStats(itemClass, level);
         return (Get(limit.Armour, "armour"), Get(limit.Evasion, "evasion rating"), Get(limit.EnergyShield, "energy shield"));
 
         double Get(double best, string name)
@@ -152,13 +196,13 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
 
             var flat = (known.GetValueOrDefault($"# to {name}") ?? known.GetValueOrDefault($"# to maximum {name}"))?.Top ?? 0;
             var increased = known.Where(x => x.Key.StartsWith("#% increased ", StringComparison.Ordinal) && x.Key.Contains(name.Split(' ')[0], StringComparison.Ordinal) && !x.Key.Contains("recharge", StringComparison.Ordinal)).Select(x => x.Value.Top).DefaultIfEmpty(0).Max();
-            return (best + flat) * (1 + (increased * SecondModShare / 100)) * BestQuality;
+            return ((best * GetBaseShare(level)) + flat) * (1 + (increased * SecondModShare / 100)) * BestQuality;
         }
     }
 
-    private WorthPart? ReadPart(WorthItem item, BuyerWish wish)
+    private WorthPart? ReadPart(WorthItem item, BuyerWish wish, int level)
     {
-        if (GetTop(item.ItemClass, wish) is not { } limit) return null;
+        if (GetTop(item.ItemClass, wish, level) is not { } limit) return null;
 
         switch (wish.Sum)
         {
@@ -169,11 +213,11 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
             case WishSum.AllDamage:
                 return CreateDamage(item.PhysicalDps + item.ElementalDps);
             case WishSum.Defences:
-                var top = GetTopDefences(item.ItemClass);
+                var top = GetTopDefences(item.ItemClass, level);
                 return Create(Math.Min(1, Share(item.Armour, top.Armour) + Share(item.Evasion, top.Evasion) + Share(item.EnergyShield, top.EnergyShield)), []);
         }
 
-        var known = GetStats(item.ItemClass);
+        var known = GetStats(item.ItemClass, level);
         var found = wish.Stats.Select((x, i) => (Order: i, Key: StatKey.Of(x)))
             .SelectMany(x => item.Lines.Where(y => y.Key == x.Key && y.Value != null).GroupBy(y => y.Key).Select(y => (x.Order, Value: y.Sum(z => z.Value!.Value), Lines: y.ToList(), Stat: known.GetValueOrDefault(x.Key))))
             .Where(x => x.Stat != null)
@@ -198,15 +242,17 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
         static double Share(double value, double top) => top > 0 ? value / top : 0;
     }
 
+    private static double GetBaseShare(int level) => Math.Min(1, FirstBaseShare + ((1 - FirstBaseShare) * level / TopBaseLevel));
+
     private static double GetQuality(double roll, double common = CommonRoll, double perfect = PerfectRoll) => Math.Pow(Math.Clamp((roll - common) / (perfect - common), 0, 1), 1.2);
 
-    private double GetTopDamage(string itemClass, WishSum kind)
+    private double GetTopDamage(string itemClass, WishSum kind, int level)
     {
         if (WantedItems.Limits.GetValueOrDefault(itemClass) is not { Damage: > 0 } limit) return 0;
 
-        var known = GetStats(itemClass);
+        var known = GetStats(itemClass, level);
         var speed = limit.Speed * (1 + (Get("#% increased attack speed").Top / 100));
-        var physical = (limit.Damage + Get("adds # to # physical damage").Top) * (1 + (Get("#% increased physical damage").Highest / 100)) * BestQuality * speed;
+        var physical = ((limit.Damage * GetBaseShare(level)) + Get("adds # to # physical damage").Top) * (1 + (Get("#% increased physical damage").Highest / 100)) * BestQuality * speed;
 
         // Three great rolls of three elements are on no weapon anybody has seen.
         var elements = new[] { "fire", "cold", "lightning" }.Select(x => Get($"adds # to # {x} damage").Top).OrderDescending().ToList();
@@ -227,9 +273,11 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
     /// Gets everything items of a class can have.
     /// </summary>
     /// <param name="itemClass">The class.</param>
+    /// <param name="level">The level of the character it is for.</param>
     /// <returns>The stats by their text without numbers, see <see cref="StatKey"/>.</returns>
-    internal IReadOnlyDictionary<string, ClassStat> GetStats(string itemClass) => stats.GetOrAdd(itemClass, name =>
+    internal IReadOnlyDictionary<string, ClassStat> GetStats(string itemClass, int level = AnyLevel) => stats.GetOrAdd((itemClass.ToLowerInvariant(), level), _ =>
     {
+        var name = itemClass;
         if (name == "Jewels")
         {
             return WantedItems.JewelMods.SelectMany(gameData.FindJewelStat)
@@ -245,7 +293,7 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
 
         return gameData.GetRareStats(name)
             .GroupBy(x => StatKey.Of(x.Value))
-            .Select(x => (x.Key, Text: x.First().Value, Ids: x.Select(y => y.Key).ToList(), Range: gameData.GetStatRange(name, x.Select(y => y.Key), AnyLevel)))
+            .Select(x => (x.Key, Text: x.First().Value, Ids: x.Select(y => y.Key).ToList(), Range: gameData.GetStatRange(name, x.Select(y => y.Key), level)))
             .Where(x => x.Range != null)
             .ToDictionary(x => x.Key, x => new ClassStat(x.Text, x.Ids, x.Range!.Top, Math.Max(Math.Abs(x.Range.Highest), Math.Abs(x.Range.Lowest))));
     });

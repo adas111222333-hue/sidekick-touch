@@ -38,7 +38,7 @@ internal sealed class DealSearcher(IItemTradeService tradeService, DealQuery que
     /// </summary>
     private const int StockPages = 2;
 
-    private const int NewPages = 6;
+    private const int NewPages = 4;
 
     private const int ComparisonPages = 2;
 

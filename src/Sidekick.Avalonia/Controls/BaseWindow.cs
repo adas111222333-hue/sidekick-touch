@@ -54,6 +54,7 @@ public abstract class BaseWindow : Window
     {
         if (!OperatingSystem.IsWindows())
         {
+            ServiceProvider.GetService<Services.WindowFocus>()?.Watch(this);
             return;
         }
 

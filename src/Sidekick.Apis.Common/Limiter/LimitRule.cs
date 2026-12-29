@@ -11,7 +11,17 @@ namespace Sidekick.Apis.Common.Limiter;
 /// <param name="timeProvider">The clock.</param>
 public class LimitRule(string policy, string name, int maxHitCount, int timePeriod, TimeProvider timeProvider)
 {
+    /// <summary>
+    /// From this many seconds on, it matters a lot how old the requests are that somebody else made.
+    /// </summary>
+    private const int LongPeriod = 3600;
+
     private readonly Lock hitsLock = new();
+
+    /// <summary>
+    /// Whether the site told its count already since the start.
+    /// </summary>
+    private bool isSynchronized;
 
     /// <summary>
     /// When the requests that still count were made, the oldest first.
@@ -105,8 +115,41 @@ public class LimitRule(string policy, string name, int maxHitCount, int timePeri
             // The site counted the last one when it arrived there, which is later than it was sent.
             if (hits.Count > 0) hits[^1] = now;
 
-            // Nobody knows how old the ones from elsewhere are.
-            while (hits.Count < hitCount) hits.Add(now);
+            // Nobody knows how old the ones from elsewhere are. The first time they can be from any time of a long period. If all of them counted as new,
+            // the player would wait for hours after a restart. Only the one that was just answered is new for sure. Later on, all were made since the last
+            // answer.
+            var unknown = hitCount - hits.Count;
+            var isSpread = !isSynchronized && TimePeriod >= LongPeriod;
+            for (var i = 1; i <= unknown; i++) hits.Add(isSpread ? now - (TimeSpan.FromSeconds(TimePeriod) * (1 - (i / (double)unknown))) : now);
+            if (unknown > 0) hits.Sort();
+            isSynchronized = true;
+        }
+    }
+
+    /// <summary>
+    /// Goes on with the requests from before a restart.
+    /// </summary>
+    /// <param name="saved">The limit as it was.</param>
+    internal void Restore(SavedLimit saved)
+    {
+        lock (hitsLock)
+        {
+            // Nothing can be from the future, unless the clock was changed.
+            var now = timeProvider.GetUtcNow();
+            hits.AddRange(saved.Hits.Select(DateTimeOffset.FromUnixTimeSeconds).Where(x => x <= now).Order());
+            if (saved.BlockedUntil is { } until && DateTimeOffset.FromUnixTimeSeconds(until) is var end && end > now && end < now.AddDays(1)) blockedUntil = end;
+        }
+    }
+
+    /// <summary>
+    /// Gets everything that is needed to go on after a restart.
+    /// </summary>
+    internal SavedLimit Save()
+    {
+        lock (hitsLock)
+        {
+            CountHits();
+            return new SavedLimit(Policy, Name, MaxHitCount, TimePeriod, BlockedUntil?.ToUnixTimeSeconds(), hits.Select(x => x.ToUnixTimeSeconds()).ToList());
         }
     }
 

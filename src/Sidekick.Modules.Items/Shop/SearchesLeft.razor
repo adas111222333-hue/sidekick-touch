@@ -24,9 +24,16 @@
 @code {
 
     /// <summary>
-    /// The policy of the site for searches. Loading the found items has its own, which is never used up first.
+    /// The policy of the site for searches.
     /// </summary>
     private const string SearchPolicy = "trade-search";
+
+    /// <summary>
+    /// Loading the found items has its own. Only the longest limit of it can be used up before that of the searches.
+    /// </summary>
+    private const string FetchPolicy = "trade-fetch";
+
+    private const int LongPeriod = 3600;
 
     /// <summary>
     /// Limits that are over sooner than this are not worth a thought.
@@ -40,7 +47,7 @@
     /// </summary>
     private int? Left => Searches.Where(x => x.TimePeriod >= ShortestPeriod).Min(x => (int?)(x.MaxHitCount - x.Used));
 
-    private IEnumerable<LimitRule> Searches => (Handler?.Rules ?? []).Where(x => x.Policy.StartsWith(SearchPolicy, StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<LimitRule> Searches => (Handler?.Rules ?? []).Where(x => x.Policy.StartsWith(SearchPolicy, StringComparison.OrdinalIgnoreCase) || (x.TimePeriod >= LongPeriod && x.Policy.StartsWith(FetchPolicy, StringComparison.OrdinalIgnoreCase)));
 
     protected override void OnInitialized()
     {

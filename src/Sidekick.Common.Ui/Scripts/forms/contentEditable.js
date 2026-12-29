@@ -34,6 +34,14 @@
     };
     element.addEventListener("blur", blur);
 
+    // A new line is no part of a number, and would make it unreadable.
+    const keydown = (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        element.blur();
+    };
+    element.addEventListener("keydown", keydown);
+
     const setValue = (value) => {
         const element = document.getElementById(elementId);
         element.innerHTML = value;
@@ -63,6 +71,7 @@
         element.removeEventListener("input", input);
         element.removeEventListener("focus", focus);
         element.removeEventListener("blur", blur);
+        element.removeEventListener("keydown", keydown);
         element.removeEventListener("wheel", wheel);
     }
 

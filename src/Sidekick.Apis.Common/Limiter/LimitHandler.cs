@@ -72,10 +72,7 @@ public sealed class LimitHandler(TimeProvider? timeProvider = null)
         while (true)
         {
             var wait = GetWait(uri);
-            if (wait > LongestWait)
-            {
-                throw new SidekickException($"The site only allows a few requests and wants a break. Try again in {(int)Math.Ceiling(wait.TotalMinutes)} minutes.");
-            }
+            if (wait > LongestWait) throw new SidekickException(Explain(uri, wait));
 
             if (wait > TimeSpan.Zero)
             {
@@ -130,12 +127,53 @@ public sealed class LimitHandler(TimeProvider? timeProvider = null)
     }
 
     /// <summary>
+    /// Goes on with the limits from before a restart.
+    /// </summary>
+    /// <param name="saved">The limits as they were.</param>
+    public void Restore(SavedLimits saved)
+    {
+        foreach (var (part, policy) in saved.Policies) policies.TryAdd(part, policy);
+        lock (rulesLock)
+        {
+            if (Rules.Count > 0) return;
+
+            Rules = saved.Rules.Where(x => x is { MaxHitCount: > 0, TimePeriod: > 0 }).Select(x =>
+            {
+                var rule = new LimitRule(x.Policy, x.Name, x.MaxHitCount, x.TimePeriod, clock);
+                rule.Restore(x);
+                return rule;
+            }).ToList();
+        }
+
+        Show();
+    }
+
+    /// <summary>
+    /// Gets everything that is needed to go on after a restart.
+    /// </summary>
+    public SavedLimits Save() => new(new Dictionary<string, string>(policies), Rules.Select(x => x.Save()).ToList());
+
+    /// <summary>
     /// Gets how long a request has to wait.
     /// </summary>
-    private TimeSpan GetWait(Uri? uri)
+    private TimeSpan GetWait(Uri? uri) => GetRules(uri).Select(x => x.GetWait()).DefaultIfEmpty(TimeSpan.Zero).Max();
+
+    private IEnumerable<LimitRule> GetRules(Uri? uri)
     {
         var isKnown = policies.TryGetValue(GetPart(uri), out var policy);
-        return Rules.Where(x => !isKnown || x.Policy == policy).Select(x => x.GetWait()).DefaultIfEmpty(TimeSpan.Zero).Max();
+        return Rules.Where(x => !isKnown || x.Policy == policy);
+    }
+
+    /// <summary>
+    /// Says why it has to wait. Without the reason, a wait of hours looks like something is broken.
+    /// </summary>
+    private string Explain(Uri? uri, TimeSpan wait)
+    {
+        var minutes = (int)Math.Ceiling(wait.TotalMinutes);
+        var time = minutes >= 90 ? $"about {Math.Round(wait.TotalHours):0} hours" : minutes == 1 ? "a minute" : $"{minutes} minutes";
+        return GetRules(uri).MaxBy(x => x.GetWait()) is { BlockedUntil: null, TimePeriod: >= 3600 } rule
+            ? $"The site allows {rule.MaxHitCount} requests in {rule.TimePeriod / 3600} hours, and they are used up. Try again in {time}."
+            : $"The site only allows a few requests and wants a break. Try again in {time}.";
     }
 
     /// <summary>
