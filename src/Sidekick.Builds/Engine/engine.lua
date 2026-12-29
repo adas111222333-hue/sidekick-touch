@@ -84,6 +84,15 @@ end
 
 local build = launcher.main.modes["BUILD"]
 
+-- The program frees a skill from its weapon set while no weapon fits it. A planned character starts without any gear, and would lose what the
+-- guide says about its skills.
+local function keepWeaponSets()
+	local class = common.classes.SkillsTab
+	if class then
+		class.ReconcileSocketGroupWeaponSets = function() return false end
+	end
+end
+
 -- The numbers a player looks at. Those of a minion count when the skill has one.
 local function getNumbers(output)
 	local function get(name)
@@ -140,7 +149,7 @@ end
 local focus = { }
 
 -- Below this part of the main damage, a skill of the other set is only there for its effect.
-local otherShare = 0.1
+local otherShare = 0.03
 
 local function indexOf(group)
 	for index, other in ipairs(build.skillsTab.socketGroupList) do
@@ -365,7 +374,9 @@ local function openBuild(xml)
 	isPlanned = false
 	focus = { }
 	knownSkills = { }
+	keepWeaponSets()
 	launcher.main:SetMode("BUILD", false, "Sidekick", xml)
+	keepWeaponSets()
 	runCallback("OnFrame")
 	local message = getError()
 	if message or build.spec == previous or not build.calcsTab or not build.calcsTab.mainOutput then
