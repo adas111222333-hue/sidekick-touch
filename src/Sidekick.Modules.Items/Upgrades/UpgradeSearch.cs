@@ -15,8 +15,9 @@ namespace Sidekick.Modules.Items.Upgrades;
 /// <param name="query">What every search asks for besides the stats.</param>
 /// <param name="stats">The stats that the player wants.</param>
 /// <param name="needed">The groups that every item must have, for the build.</param>
+/// <param name="mostSearches">How often it may ask.</param>
 /// <param name="logger">The logger.</param>
-internal sealed class UpgradeSearch(IItemTradeService tradeService, Query query, IReadOnlyList<WantedTradeStat> stats, IReadOnlyList<StatFilterGroup> needed, ILogger logger)
+internal sealed class UpgradeSearch(IItemTradeService tradeService, Query query, IReadOnlyList<WantedTradeStat> stats, IReadOnlyList<StatFilterGroup> needed, int mostSearches, ILogger logger)
 {
     /// <summary>
     /// The trade site gives out ten items at a time.
@@ -37,8 +38,6 @@ internal sealed class UpgradeSearch(IItemTradeService tradeService, Query query,
     /// With more than this, one more stat makes hardly a difference.
     /// </summary>
     private const int TooManyItems = 1000;
-
-    private const int MostSearches = 4;
 
     private const string ElementalResistances = "pseudo.pseudo_total_elemental_resistance";
 
@@ -135,7 +134,7 @@ internal sealed class UpgradeSearch(IItemTradeService tradeService, Query query,
                 // After too much was asked for, this is as good as it gets.
                 var isLast = few != null;
                 found = result;
-                if (isLast || result.Total <= ManyItems || isGood || Count >= MostSearches) break;
+                if (isLast || result.Total <= ManyItems || isGood || Count >= mostSearches) break;
 
                 if (count < most) count = Math.Min(most, count + (result.Total > TooManyItems ? 2 : 1));
                 else if (most > 0 && wished.Any(x => Math.Floor(x.Good) > Math.Floor(x.Decent))) isGood = true;
@@ -144,10 +143,10 @@ internal sealed class UpgradeSearch(IItemTradeService tradeService, Query query,
             else
             {
                 if (few == null || result.Total > few.Total) few = result;
-                if (found != null || count == 0 || Count >= MostSearches) break;
+                if (found != null || count == 0 || Count >= mostSearches) break;
 
                 // A search that finds nothing says that it is far off. The last one allowed has to find something.
-                count = Count == MostSearches - 1 ? Math.Min(count - 1, 1) : result.Total == 0 ? count / 2 : count - 1;
+                count = Count == mostSearches - 1 ? Math.Min(count - 1, 1) : result.Total == 0 ? count / 2 : count - 1;
             }
         }
 

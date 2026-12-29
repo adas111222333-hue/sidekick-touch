@@ -1,3 +1,5 @@
+using Sidekick.Builds.Models;
+
 namespace Sidekick.Builds.Engine;
 
 /// <summary>
@@ -47,4 +49,25 @@ public interface IDamageEngine
     /// <summary>Chooses the skill whose damage counts.</summary>
     /// <param name="name">Its name.</param>
     Task ChooseSkillAsync(string name);
+
+    /// <summary>Works out a character that only exists as a plan. It works without a character of the player.</summary>
+    /// <param name="character">The character.</param>
+    /// <param name="gear">
+    /// Everything it wears, as the game copies it. All other slots are empty. What can't be worn, like an off hand next to a two-handed weapon, is left out.
+    /// </param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The numbers, or null when they can't be worked out.</returns>
+    Task<DamageProfile?> PlanAsync(PlannedCharacter character, IReadOnlyDictionary<GearSlot, string> gear, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Tries items in one slot of a planned character. The numbers are the same as those of <see cref="PlanAsync"/> with the item in the gear, as long as
+    /// the character has a <see cref="PlannedCharacter.MainSkill"/>. Without one, the strongest skill with the given gear counts for every item.
+    /// </summary>
+    /// <param name="character">The character.</param>
+    /// <param name="gear">What it wears besides.</param>
+    /// <param name="slot">The slot.</param>
+    /// <param name="items">The items as the game copies them. An empty text means that the slot is empty.</param>
+    /// <param name="cancellationToken">Stops waiting.</param>
+    /// <returns>The numbers for each item, null for one that doesn't fit. Null when nothing can be worked out.</returns>
+    Task<IReadOnlyList<CharacterNumbers?>?> TryInPlaceAsync(PlannedCharacter character, IReadOnlyDictionary<GearSlot, string> gear, GearSlot slot, IReadOnlyList<string> items, CancellationToken cancellationToken = default);
 }

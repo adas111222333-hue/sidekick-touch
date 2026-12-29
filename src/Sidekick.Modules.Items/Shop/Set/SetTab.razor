@@ -1,0 +1,367 @@
+@inherits ShopComponent
+@using System.Globalization
+@using Sidekick.Builds.Advice
+@using Sidekick.Builds.Engine
+@using Sidekick.Builds.Items
+@using Sidekick.Builds.Models
+@using Sidekick.Common.Ui.Navigation
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Characters
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Shop.Round
+@using Sidekick.Modules.Items.Upgrades
+
+@* A full set for the followed build, picked for the money, the level and the goal of the player. *@
+@if (Session.Guide is not { } guide)
+{
+    <ShopNote Button="Choose a build">Follow a build first, any you like. Then I put a full set together for it, also when you don't play it yet.</ShopNote>
+}
+else if (!Engine.IsAvailable)
+{
+    <ShopNote>This version of the app comes without the damage calculation, and a set can't be picked without it.</ShopNote>
+}
+else
+{
+    <div class="flex flex-wrap items-center gap-2 mb-2">
+        <div class="flex items-center rounded-xl bg-stone-950/70 p-1">
+            <button type="button" class="size-11 rounded-lg bg-stone-800 flex items-center justify-center" aria-label="Lower level" @onclick="() => StepLevelAsync(-1)"><Icon Svg="Lucide.Minus"/></button>
+            <span class="w-20 text-center leading-tight"><span class="block text-xs text-stone-400">Level</span><span class="block text-white">@Level</span></span>
+            <button type="button" class="size-11 rounded-lg bg-stone-800 flex items-center justify-center" aria-label="Higher level" @onclick="() => StepLevelAsync(1)"><Icon Svg="Lucide.Plus"/></button>
+        </div>
+        <button type="button" class="h-13 max-w-56 px-3 rounded-xl bg-stone-950/70 text-left leading-tight" aria-label="Another stage of the guide" @onclick="StepStageAsync"><span class="block text-xs text-stone-400">Stage of the guide</span><span class="block truncate text-white">@(Builder.Advice?.Stage.Name)</span></button>
+        <MoneyInput OnSet="ChangeAsync"/>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+        <div class="segments">
+            @foreach (var (goal, label) in Goals)
+            {
+                <button type="button" @key="goal" class="@(goal == Place.SetGoal ? "is-on" : "")" @onclick="() => ChooseGoalAsync(goal)">@label</button>
+            }
+        </div>
+        @if (Own.Count > 0)
+        {
+            <button type="button" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 bg-stone-800" @onclick="ToggleOwnAsync"><Icon Svg="@(Place.IsUsingOwnGear ? Lucide.SquareCheck : Lucide.Square)"/> Use my gear too</button>
+        }
+        @if (!IsBusy && Builder.Left.Count > 0)
+        {
+            <button type="button" class="grow min-h-12 px-4 rounded-xl bg-emerald-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-40" disabled="@(Budget is not > 0)" @onclick="Start"><Icon Svg="Lucide.Sparkles"/> @(Builder.IsStarted ? $"Go on, {Builder.Left.Count} left" : "Find my full set")</button>
+        }
+    </div>
+    <RunnerBar Runner="Builder.Runner"/>
+    @if (Builder.IsPlanning)
+    {
+        <div class="page-in mb-3 rounded-xl border border-violet-700 bg-violet-950 px-3 py-2.5 text-sm text-violet-100 flex items-center gap-3"><span class="skeleton h-5 w-16 shrink-0"></span> Trying what fits together best. That takes a moment.</div>
+    }
+
+    @if (Budget is not > 0)
+    {
+        <ShopNote>Type in what you can spend. I search every slot, try the items together on a level @Level character with this build, and pick the set with the most damage and toughness that reaches 75% resistances. That takes a few minutes, because the trade site only allows a few searches at a time.</ShopNote>
+    }
+    else if (Builder.IsFailed)
+    {
+        <ShopNote>This build couldn't be worked out. The guide may lack its passives or skills. The Upgrade page still finds items for it.</ShopNote>
+    }
+    else if (Builder.Set == null && !IsBusy)
+    {
+        <div class="rounded-xl bg-stone-800 p-4 text-stone-300">I'll look at <span class="text-white">@Builder.Slots.Count slots</span> for <span class="text-white">@guide.Name</span>@(guide.ClassName != null ? $", a level {Level} {guide.Ascendancy ?? guide.ClassName}" : "") and pick what works best together. It takes about @Minutes. You can close this and play meanwhile, it goes on by itself.</div>
+    }
+
+    @if (Builder.Set != null || IsBusy)
+    {
+        <div class="flex flex-wrap items-start gap-3">
+            <div class="grow basis-[26rem] min-w-0 max-w-xl min-[860px]:sticky min-[860px]:top-16">
+                <GameInventory Items="Worn" Busy="Searching" Labels="Labels" Selected="Selected" SelectedChanged="Select" ShowsSet2="@Builder.Slots.Any(x => x is GearSlot.Weapon2 or GearSlot.Offhand2)"/>
+                @if (Builder.Set is { } priced)
+                {
+                    <div class="mt-2 flex items-center gap-3 rounded-xl bg-stone-950/70 px-3 py-2">
+                        <span class="grow text-sm text-stone-300">All together@(Bought > 0 ? $", {Bought} bought" : "")</span>
+                        <span class="text-right leading-tight"><Money Exalted="(decimal)priced.Price" Rates="Rates" ShowsOthers="true" Class="text-lg text-white"/></span>
+                    </div>
+                }
+            </div>
+            <div class="grow basis-[24rem] min-w-0">
+                @if (Builder.Set is { } set)
+                {
+                    @if (Selected is { } slot)
+                    {
+                        <div class="page-in mb-3" @key="slot">
+                            @if (set.Items.GetValueOrDefault(slot) is { } item)
+                            {
+                                <GameTooltip Item="item.Item">
+                                    <Footer>
+                                        <div class="p-2">
+                                            @if (item.Offer is { } offer)
+                                            {
+                                                <div class="flex flex-wrap gap-2">
+                                                    @if (Finder.GetBuyUri(offer, new UpgradeOptions().Status) is { } buy)
+                                                    {
+                                                        <button type="button" class="grow basis-40 h-12 px-3 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2" @onclick="() => BuyAsync(item, buy)"><Icon Svg="Lucide.ShoppingCart"/> Buy @if (offer.Result.Listing.Price is { } price) {<span class="[&_*]:text-white!"><PriceDisplay Value="price.Amount" Currency="@price.Currency" Small="true"/></span>}</button>
+                                                    }
+                                                    <button type="button" class="h-12 px-3 rounded-xl text-sm inline-flex items-center gap-2 @(Place.Bought.Contains(item.Id) ? "bg-emerald-800 text-white" : "bg-stone-800 text-stone-200")" @onclick="() => ToggleBoughtAsync(slot, item)"><Icon Svg="@(Place.Bought.Contains(item.Id) ? Lucide.SquareCheck : Lucide.Square)"/> Got it</button>
+                                                    <button type="button" class="h-12 px-3 rounded-xl bg-stone-800 text-sm text-stone-200" @onclick="() => RemoveAsync(item)">Sold already</button>
+                                                </div>
+                                                @if (link != null && linkId == item.Id)
+                                                {
+                                                    <button type="button" class="mt-1 h-11 text-sm text-violet-300" @onclick="CopyLinkAsync">@(isCopied ? "Copied, paste it in your browser" : "It opens in your browser. Nothing there? Copy the link")</button>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <div class="py-2 text-center text-sm text-emerald-300">You have this already, keep it.</div>
+                                            }
+                                        </div>
+                                    </Footer>
+                                </GameTooltip>
+                            }
+                            else
+                            {
+                                <div class="rounded-xl bg-stone-800 p-3 text-sm text-stone-300">@(Searching.Contains(slot) ? $"Still looking for {slot.GetName()}." : $"Nothing for {slot.GetName()}: there was nothing on sale that fits, or the money is better spent on the other slots.")</div>
+                            }
+                            @if (Builder.IsPinned(slot))
+                            {
+                                <button type="button" class="mt-2 w-full h-11 rounded-xl bg-stone-800 text-sm text-violet-200" @onclick="() => PinAsync(slot, null)">You chose this one. Let me choose again</button>
+                            }
+                            @if (set.Options.GetValueOrDefault(slot) is { Count: > 0 } options)
+                            {
+                                <div class="mt-3 mb-1.5 font-caps text-lg text-white">Instead of it</div>
+                                <div class="space-y-1.5">
+                                    @foreach (var option in options)
+                                    {
+                                        var other = option.Item!;
+                                        var change = new NumbersChange(set.Profile.Numbers, option.Numbers);
+                                        <button type="button" @key="other.Id" class="w-full min-h-14 flex items-center gap-3 rounded-lg bg-stone-800 px-2 py-1.5 text-left" @onclick="() => PinAsync(slot, other.Id)">
+                                            <ItemTile UniqueName="@(other.Item.IsUnique ? other.Item.Name : null)" BaseType="@other.Item.BaseType" Rarity="@other.Item.Rarity" Fallback="BuildStyles.GetSlotIcon(slot)" Class="size-11"/>
+                                            <span class="grow min-w-0 leading-snug">
+                                                <span class="block truncate text-sm @(other.Item.IsUnique ? "text-orange-400" : "text-yellow-200")">@other.Item.Name</span>
+                                                <span class="block text-xs text-stone-300">@change.Summary</span>
+                                                <span class="block truncate text-xs text-stone-400">@string.Join(", ", change.GetDetails().Take(3).Select(x => x.Text))</span>
+                                            </span>
+                                            <span class="shrink-0 text-right leading-tight">@if (other.Offer == null) {<span class="text-sm text-emerald-300">yours</span>} else {<Money Exalted="(decimal)other.Price" Rates="Rates" Class="text-white"/>}</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    <SetNumbers Profile="set.Profile" Class="mb-2"/>
+                    @if (GetSkills(set) is { Count: > 1 } skills)
+                    {
+                        <div class="mb-3 flex flex-wrap items-center gap-1.5 text-sm">
+                            <span class="text-stone-400">Damage of</span>
+                            @foreach (var name in skills)
+                            {
+                                <button type="button" @key="name" disabled="@IsBusy" class="h-11 px-3 rounded-lg disabled:opacity-60 @(name == set.Profile.Skill?.Name ? "bg-violet-700 text-white" : "bg-stone-800 text-stone-300")" @onclick="() => ChooseSkillAsync(name)">@name</button>
+                            }
+                        </div>
+                    }
+                    @foreach (var note in GetNotes(set))
+                    {
+                        <div @key="note" class="mb-2 rounded-lg border border-amber-800 bg-amber-950/60 px-3 py-2 text-sm text-amber-100">@note</div>
+                    }
+                    @if (Selected == null)
+                    {
+                        <div class="text-sm text-stone-400">Tap an item to see it, buy it or take another one.</div>
+                    }
+                }
+                else
+                {
+                    <div class="rounded-xl border border-stone-700/60 bg-stone-950/70 p-4 text-stone-300">
+                        <div class="font-caps text-3xl text-white">@Builder.FoundCount</div>
+                        <div class="text-sm">items found so far. Once every slot has some, I try them together. You can close this and play meanwhile, it goes on by itself.</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+
+@inject SetBuilder Builder
+@inject UpgradeFinder Finder
+@inject IDamageEngine Engine
+@inject OutsideBrowser Browser
+@inject Sidekick.Common.Platform.IClipboardProvider Clipboard
+
+@code {
+
+    private const int MostLevel = 100;
+
+    private const int MostSkills = 5;
+
+    private static readonly (SetGoal Goal, string Label)[] Goals = [(SetGoal.Balanced, "Balanced"), (SetGoal.Damage, "More damage"), (SetGoal.Toughness, "Harder to kill")];
+
+    private double? Budget => Book.GetMoney(Rates) is { } money ? (double)money : null;
+
+    private int Level => Place.SetLevel ?? Math.Max(1, Session.Character?.Level ?? 80);
+
+    private bool IsBusy => Builder.IsBusy || Builder.IsPlanning;
+
+    private GearSlot? Selected { get; set; }
+
+    private IReadOnlyDictionary<GearSlot, string> Own => Session.Character?.Equipment ?? new Dictionary<GearSlot, string>();
+
+    private string Minutes => Builder.Slots.Count switch { > 9 => "5 to 10 minutes", > 5 => "5 minutes", _ => "2 minutes" };
+
+    private int Bought => Builder.Set?.Items.Values.Count(x => x != null && Place.Bought.Contains(x.Id)) ?? 0;
+
+    private IReadOnlyDictionary<GearSlot, CopiedItem?> Worn => Builder.Slots.ToDictionary(x => x, x => Builder.Set?.Items.GetValueOrDefault(x)?.Item);
+
+    private IReadOnlySet<GearSlot> Searching => Builder.Runner.IsRunning && Builder.Set == null ? Builder.Left.ToHashSet() : [];
+
+    private IReadOnlyDictionary<GearSlot, string> Labels => (Builder.Set?.Items ?? new Dictionary<GearSlot, SetItem?>())
+        .Where(x => x.Value != null)
+        .ToDictionary(x => x.Key, x => x.Value!.Offer == null ? "yours" : Place.Bought.Contains(x.Value.Id) ? "got it" : GetPrice(x.Value.Price));
+
+    private Uri? link;
+
+    private string? linkId;
+
+    private bool isCopied;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Builder.Changed += Refresh;
+        await base.OnInitializedAsync();
+        Prepare();
+    }
+
+    protected override void OnChanged() => Prepare();
+
+    private string GetPrice(double price) => Rates.Get(ShopRates.Divine) is { } divine && price >= (double)divine / 2
+        ? $"{ShopRates.Format((decimal)price / divine)} div"
+        : $"{ShopRates.Format((decimal)price)} ex";
+
+    private void Prepare()
+    {
+        if (Session.Guide is not { } guide) return;
+
+        var stage = guide.FindStage(Place.SetStageId) != null ? Place.SetStageId : null;
+        Builder.Prepare(new SetRequest(guide, stage, Level, Budget ?? 0, Place.SetGoal, Place.IsUsingOwnGear ? Own : new Dictionary<GearSlot, string>())
+        {
+            MainSkill = guide.Stages.Any(x => x.Skills.Any(y => y.Name == Place.SetSkill)) ? Place.SetSkill : null,
+        });
+    }
+
+    /// <summary>
+    /// What was found is only right for the level and the money it was looked for.
+    /// </summary>
+    private Task ChangeAsync()
+    {
+        Prepare();
+        return Task.CompletedTask;
+    }
+
+    private Task StepLevelAsync(int step)
+    {
+        Place.SetLevel = Math.Clamp(Level + step, 1, MostLevel);
+        return ChangeAsync();
+    }
+
+    /// <summary>
+    /// Goes to the next stage a character of this level can play.
+    /// </summary>
+    private Task StepStageAsync()
+    {
+        if (Session.Guide is not { } guide || Builder.Advice is not { } advice) return Task.CompletedTask;
+
+        var stages = guide.Stages.Where(x => x.MinLevel <= Level).ToList();
+        if (stages.Count == 0) return Task.CompletedTask;
+
+        Place.SetStageId = stages[(stages.FindIndex(x => x.Id == advice.Stage.Id) + 1) % stages.Count].Id;
+        return ChangeAsync();
+    }
+
+    private Task ChooseGoalAsync(SetGoal goal)
+    {
+        Place.SetGoal = goal;
+        Prepare();
+        return PickAgainAsync();
+    }
+
+    /// <summary>
+    /// The skills of the guide that do damage. Path of Building also knows plain attacks, which nobody uses.
+    /// </summary>
+    private List<string> GetSkills(GearSet set) => set.Profile.Skills.Select(x => x.Name).Where(x => Builder.Advice?.Stage.Skills.Any(y => y.Name == x) == true).Distinct().Take(MostSkills).ToList();
+
+    private Task ChooseSkillAsync(string name)
+    {
+        Place.SetSkill = name;
+        Prepare();
+        return PickAgainAsync();
+    }
+
+    private Task ToggleOwnAsync()
+    {
+        Place.IsUsingOwnGear = !Place.IsUsingOwnGear;
+        Prepare();
+        return PickAgainAsync();
+    }
+
+    private void Select(GearSlot slot) => Selected = Selected == slot ? null : slot;
+
+    private void Start() => _ = Builder.RunAsync();
+
+    /// <summary>
+    /// Picks again from what was found, which needs no search.
+    /// </summary>
+    private Task PickAgainAsync() => Builder.Set == null || Builder.IsBusy ? Task.CompletedTask : LoadAsync(() => Builder.PlanAsync(Closed));
+
+    private Task PinAsync(GearSlot slot, string? id)
+    {
+        Builder.Pin(slot, id);
+        return PickAgainAsync();
+    }
+
+    private Task RemoveAsync(SetItem item)
+    {
+        Builder.Remove(item.Id);
+        return PickAgainAsync();
+    }
+
+    /// <summary>
+    /// What was bought stays in the set, whatever else changes.
+    /// </summary>
+    private Task ToggleBoughtAsync(GearSlot slot, SetItem item)
+    {
+        if (!Place.Bought.Remove(item.Id)) Place.Bought.Add(item.Id);
+        Builder.Pin(slot, Place.Bought.Contains(item.Id) ? item.Id : null);
+        return Task.CompletedTask;
+    }
+
+    private Task BuyAsync(SetItem item, Uri uri)
+    {
+        (link, linkId, isCopied) = (uri, item.Id, false);
+        return Browser.OpenAsync(uri);
+    }
+
+    private async Task CopyLinkAsync()
+    {
+        if (link == null) return;
+
+        await Clipboard.SetText(link.AbsoluteUri);
+        isCopied = true;
+    }
+
+    /// <summary>
+    /// What the player should know about the set.
+    /// </summary>
+    private IEnumerable<string> GetNotes(GearSet set)
+    {
+        var numbers = set.Profile.Numbers;
+        var low = new[] { ("fire", numbers.FireTotal), ("cold", numbers.ColdTotal), ("lightning", numbers.LightningTotal) }.Where(x => x.Item2 < SetRating.UsualLimit - 0.5).ToList();
+        if (low.Count > 0 && !IsBusy) yield return $"75% isn't possible with what is on sale for this money. {string.Join(" and ", low.Select(x => $"{x.Item1} is at {x.Item2:0}%"))}. Runes in empty sockets can fill that up.";
+        if (numbers.FreeSpirit < -0.5) yield return $"Your skills need {-numbers.FreeSpirit:0} more spirit. Turn one off, or take an amulet with spirit.";
+
+        var attributes = new[] { ("strength", numbers.Strength), ("dexterity", numbers.Dexterity), ("intelligence", numbers.Intelligence) }.Where(x => x.Item2 >= 1).ToList();
+        if (attributes.Count > 0) yield return $"You need {string.Join(" and ", attributes.Select(x => $"{x.Item2:0} more {x.Item1}"))}. Take that on travel passives.";
+
+        foreach (var (slot, unique) in Builder.TooExpensive) yield return $"The guide wants {unique} in {slot.GetName()}, but that costs too much for this money.";
+    }
+
+    public override void Dispose()
+    {
+        Builder.Changed -= Refresh;
+        base.Dispose();
+    }
+
+}

@@ -23,6 +23,36 @@ public sealed class ShopPlace
     public string? OfferId { get; set; }
 
     /// <summary>
+    /// The level the full set is for, or null for the one of the character.
+    /// </summary>
+    public int? SetLevel { get; set; }
+
+    /// <summary>
+    /// The stage of the guide the full set is for, or null for the one that fits its level.
+    /// </summary>
+    public string? SetStageId { get; set; }
+
+    /// <summary>
+    /// What the full set is made for.
+    /// </summary>
+    public Set.SetGoal SetGoal { get; set; }
+
+    /// <summary>
+    /// The skill whose damage counts for the full set, or null for the strongest one of the guide.
+    /// </summary>
+    public string? SetSkill { get; set; }
+
+    /// <summary>
+    /// Whether the full set may use what the player has already.
+    /// </summary>
+    public bool IsUsingOwnGear { get; set; }
+
+    /// <summary>
+    /// The items of the full set that the player bought, by their ids.
+    /// </summary>
+    public HashSet<string> Bought { get; } = [];
+
+    /// <summary>
     /// What was searched for on the price page.
     /// </summary>
     public string Search { get; set; } = "";

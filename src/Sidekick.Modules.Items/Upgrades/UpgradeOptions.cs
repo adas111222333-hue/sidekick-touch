@@ -69,6 +69,19 @@ public sealed class UpgradeOptions
     public Dictionary<string, UpgradeWish> Wishes { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the least an item may cost in Exalted Orbs, or null. The trade site starts with the cheapest and shows only a hundred, so with
+    /// a lot of money the good ones are never seen otherwise.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? MinimumPrice { get; set; }
+
+    /// <summary>
+    /// Gets or sets how often the trade site may be asked for one result. Less is enough when many slots are looked at.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int MostSearches { get; set; } = 4;
+
+    /// <summary>
     /// The least number of stats the items must have, by their text.
     /// </summary>
     public Dictionary<string, double> Minimums { get; set; } = [];

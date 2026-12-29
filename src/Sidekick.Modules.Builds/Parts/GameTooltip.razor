@@ -1,0 +1,42 @@
+@* An item the way the game shows it when the mouse is over it. *@
+<div class="game-panel game-tooltip font-caps @GetRarity(Item) @Class">
+    <div class="game-tooltip-header">
+        <span class="game-ornament"></span>
+        <span class="min-w-0">
+            @foreach (var name in Names)
+            {
+                <span class="block wrap-break-word">@name</span>
+            }
+        </span>
+        <span class="game-ornament is-right"></span>
+    </div>
+    <div class="game-tooltip-body">
+        @foreach (var (section, index) in Sections.Select((x, i) => (x, i)))
+        {
+            @if (index > 0)
+            {
+                <div class="game-separator"></div>
+            }
+            @foreach (var line in section)
+            {
+                <div class="@line.Color">
+                    @foreach (var part in line.Parts)
+                    {
+                        <span class="@part.Color">@part.Text</span>
+                    }
+                    @for (var i = 0; i < line.Sockets; i++)
+                    {
+                        <span class="game-socket"></span>
+                    }
+                </div>
+            }
+        }
+        @if (Footer != null)
+        {
+            <div class="game-separator"></div>
+            @Footer
+        }
+    </div>
+</div>
+
+@inject IBuildGameData GameData

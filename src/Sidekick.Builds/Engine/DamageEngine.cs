@@ -1,8 +1,12 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
+using Sidekick.Builds.Campaign;
 using Sidekick.Builds.Characters;
+using Sidekick.Builds.Data;
 using Sidekick.Builds.Import;
+using Sidekick.Builds.Models;
 
 namespace Sidekick.Builds.Engine;
 
@@ -12,13 +16,22 @@ namespace Sidekick.Builds.Engine;
 /// <param name="files">Where the engine is.</param>
 /// <param name="tracker">Knows the character.</param>
 /// <param name="parser">Reads what the character had when its code was made.</param>
+/// <param name="gameData">The gems and passives of planned characters.</param>
+/// <param name="campaign">What quests give planned characters.</param>
 /// <param name="logger">The logger.</param>
-internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker, PobParser parser, ILogger<DamageEngine> logger) : IDamageEngine, IDisposable
+internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker, PobParser parser, IBuildGameData gameData, ICampaignData campaign, ILogger<DamageEngine> logger) : IDamageEngine, IDisposable
 {
     /// <summary>
     /// The engine needs as much memory as a web page. The game can have it back after this time without questions.
     /// </summary>
     private static readonly TimeSpan IdleTime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// How many items are tried with one question. The engine only answers when all are done, and on a slow computer one can take a third of a second.
+    /// </summary>
+    private const int ItemsPerQuestion = 25;
+
+    private readonly PlannedCharacterCode planner = new(gameData, campaign);
 
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -32,6 +45,16 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     /// What the engine has loaded, and what came out of it. Null profile for a character it can't work with.
     /// </summary>
     private (CharacterState Character, DamageProfile? Profile)? loaded;
+
+    /// <summary>
+    /// The planned character the engine has loaded instead of the played one.
+    /// </summary>
+    private WornPlan? planned;
+
+    /// <summary>
+    /// The key of the last planned character that can't be loaded, so it isn't tried again for every item.
+    /// </summary>
+    private string? brokenPlan;
 
     /// <inheritdoc/>
     public event Action? Changed;
@@ -126,13 +149,119 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         Changed?.Invoke();
     }
 
+    /// <inheritdoc/>
+    public Task<DamageProfile?> PlanAsync(PlannedCharacter character, IReadOnlyDictionary<GearSlot, string> gear, CancellationToken cancellationToken = default) =>
+        AskAsync(async engine => await WearAsync(engine, character, gear, needsProfile: true) ? planned?.Profile : null, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<CharacterNumbers?>?> TryInPlaceAsync(PlannedCharacter character, IReadOnlyDictionary<GearSlot, string> gear, GearSlot slot, IReadOnlyList<string> items, CancellationToken cancellationToken = default) => AskAsync<IReadOnlyList<CharacterNumbers?>>(async engine =>
+    {
+        if (!await WearAsync(engine, character, gear, needsProfile: false)) return null;
+
+        var result = new List<CharacterNumbers?>(items.Count);
+        foreach (var part in items.Chunk(ItemsPerQuestion))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lastUse = DateTime.UtcNow;
+            var answer = await engine.AskAsync<TryAnswer>("try", new Dictionary<string, object?> { ["slot"] = PlaceNames.Get(slot), ["items"] = part });
+            result.AddRange(answer.Results.Select(x => x.Numbers));
+        }
+
+        return result;
+    }, cancellationToken);
+
     /// <summary>
-    /// Starts the engine and loads the character when that is needed, and asks it something.
+    /// Brings the planned character up to date.
+    /// </summary>
+    /// <returns>False when it can't be loaded.</returns>
+    private async Task<bool> WearAsync(EngineProcess engine, PlannedCharacter character, IReadOnlyDictionary<GearSlot, string> gear, bool needsProfile)
+    {
+        if (planned?.Key != character.Key)
+        {
+            if (brokenPlan == character.Key || planner.Create(character) is not { } plan) return false;
+
+            // Whatever happens now, the played character isn't there any more.
+            loaded = null;
+            planned = null;
+            var stopwatch = Stopwatch.StartNew();
+            try
+            {
+                var answer = await engine.AskAsync<LoadAnswer>("plan", new Dictionary<string, object?>
+                {
+                    ["xml"] = plan.Root.ToString(SaveOptions.DisableFormatting),
+                    ["class"] = plan.ClassName,
+                    ["rewards"] = plan.Rewards,
+                    ["shared"] = plan.Shared,
+                });
+                planned = new WornPlan(character.Key, answer.IsOutdated);
+            }
+            catch (EngineException)
+            {
+                brokenPlan = character.Key;
+                throw;
+            }
+
+            logger.LogInformation("[Engine] Loaded a planned level {Level} {Class} in {Time} ms.", character.Level, plan.ClassName, stopwatch.ElapsedMilliseconds);
+        }
+
+        if (planned.Has(gear, character.MainSkill) && (planned.Profile != null || !needsProfile)) return true;
+
+        // Unknown until the answer is there, so an error in between can't leave the wrong gear behind.
+        planned = new WornPlan(planned.Key, planned.IsOutdated);
+        var worn = await engine.AskAsync<WearAnswer>("wear", new Dictionary<string, object?>
+        {
+            ["items"] = gear.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => PlaceNames.Get(x.Key), x => x.Value),
+            ["skill"] = character.MainSkill,
+            ["all"] = needsProfile,
+        });
+        if (worn.Left.Count > 0) logger.LogWarning("[Engine] The planned character can't wear what is in {Slots}.", string.Join(", ", worn.Left));
+
+        var skills = worn.Skills?.OrderByDescending(x => x.Damage).ToList();
+        planned = planned with
+        {
+            // A copy, as the caller may go on with the same dictionary.
+            Gear = gear.ToDictionary(x => x.Key, x => x.Value),
+            MainSkill = character.MainSkill,
+            Profile = skills == null ? null : new DamageProfile(worn.Numbers, skills, skills.FirstOrDefault(x => x.Index == worn.Skill), planned.IsOutdated),
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// Loads the played character when that is needed, and asks something about it.
     /// </summary>
     private async Task<T?> UseAsync<T>(Func<EngineProcess, DamageProfile?, Task<T?>> action, CancellationToken cancellationToken, bool needsCharacter = true)
         where T : class
     {
-        if (!IsAvailable || (needsCharacter && !HasCharacter)) return null;
+        if (needsCharacter && !HasCharacter) return null;
+
+        return await AskAsync(async engine =>
+        {
+            var character = tracker.Current is { Code: not null } current ? current : null;
+            if (character == null)
+            {
+                if (needsCharacter) return null;
+
+                if (loaded != null || planned != null)
+                {
+                    loaded = null;
+                    planned = null;
+                    await engine.AskAsync<EngineAnswer>("forget", []);
+                }
+            }
+
+            var profile = character == null ? null : await LoadAsync(engine, character);
+            return profile == null && needsCharacter ? null : await action(engine, profile);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Starts the engine when that is needed, and asks it something. Only one at a time.
+    /// </summary>
+    private async Task<T?> AskAsync<T>(Func<EngineProcess, Task<T?>> action, CancellationToken cancellationToken)
+        where T : class
+    {
+        if (!IsAvailable) return null;
 
         await gate.WaitAsync(cancellationToken);
         try
@@ -140,9 +269,6 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             // It can end by itself, like when the memory is full. Then a new one gets one more chance.
             for (var attempt = 0; attempt < 2; attempt++)
             {
-                var character = tracker.Current is { Code: not null } current ? current : null;
-                if (needsCharacter && character == null) return null;
-
                 try
                 {
                     if (process is not { IsRunning: true })
@@ -150,6 +276,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
                         process?.Dispose();
                         process = null;
                         loaded = null;
+                        planned = null;
 
                         // Not on the thread that draws the page.
                         process = await Task.Run(() => EngineProcess.StartAsync(files, logger), cancellationToken);
@@ -157,14 +284,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
 
                     lastUse = DateTime.UtcNow;
                     idle ??= new Timer(_ => _ = EndWhenIdleAsync(), null, IdleTime, TimeSpan.FromMinutes(1));
-                    if (character == null && loaded != null)
-                    {
-                        loaded = null;
-                        await process.AskAsync<EngineAnswer>("forget", []);
-                    }
-
-                    var profile = character == null ? null : await LoadAsync(process, character);
-                    return profile == null && needsCharacter ? null : await action(process, profile);
+                    return await action(process);
                 }
                 catch (EngineException e)
                 {
@@ -202,10 +322,17 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             return changed;
         }
 
-        if (PobCode.Decode(character.Code!) is not { } root) return null;
+        if (PobCode.Decode(character.Code!) is not { } root)
+        {
+            // Else a planned character would be taken for the played one.
+            if (planned != null) await engine.AskAsync<EngineAnswer>("forget", []);
+            planned = null;
+            return null;
+        }
 
         // Remembered before, so a character it can't read isn't tried again for every item.
         loaded = (character, null);
+        planned = null;
         var answer = await engine.AskAsync<LoadAnswer>("load", CreateQuestion(root, character));
         var skills = (answer.Skills ?? []).OrderByDescending(x => x.Damage).ToList();
         var result = new DamageProfile(answer.Numbers, skills, skills.FirstOrDefault(x => x.Index == answer.Skill), answer.IsOutdated);
@@ -248,6 +375,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             process?.Dispose();
             process = null;
             loaded = null;
+            planned = null;
         }
         finally
         {

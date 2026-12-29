@@ -244,6 +244,8 @@ public sealed partial class UpgradeFinder
         options.IsCorrupted,
         options.MinimumItemLevel,
         options.MinimumSockets,
+        options.MinimumPrice,
+        options.MostSearches,
         Ignored = options.Ignored.Order().ToList(),
         Need = advice == null ? null : GetNeed(slot, options, advice),
         Stats = GetStats(slot, options, advice),
@@ -299,13 +301,13 @@ public sealed partial class UpgradeFinder
                 : $"Your build wants a {need.BaseType}, but that needs level {need.BaseFromLevel}. The {baseType} has the same built-in stat and you can wear it now, but it is weaker. Untick the stat to see stronger ones without it.";
             var needed = AddNeed(query, need, options, baseType);
             var damage = slot.IsWeapon() ? WeaponDamage.Find(itemClass, wanted?.Stats ?? []) : null;
-            var (cheapest, results) = await FindItemsAsync(query, stats, needed, damage, worn, cancellationToken);
+            var (cheapest, results) = await FindItemsAsync(query, stats, needed, damage, worn, options.MostSearches, cancellationToken);
             if (cheapest.Total == 0 && results.Count == 0 && isBaseNeeded && baseType != null)
             {
                 // Something close is more useful than an empty page.
                 query.Type = null;
                 needed = AddNeed(query, need, options, null);
-                (cheapest, results) = await FindItemsAsync(query, stats, needed, damage, worn, cancellationToken);
+                (cheapest, results) = await FindItemsAsync(query, stats, needed, damage, worn, options.MostSearches, cancellationToken);
                 if (results.Count > 0)
                 {
                     note = $"Nobody sells a fitting item with \"{need.GetText(GearNeedKind.Base)}\" right now{(isTooEarly ? $" that you can wear before level {need.BaseFromLevel}" : "")}. These are other {itemClass.ToLowerInvariant()} with the stats you want.";
@@ -447,10 +449,11 @@ public sealed partial class UpgradeFinder
             };
         }
 
-        if (budget != null)
+        if (budget != null || options.MinimumPrice != null)
         {
             query.Filters.GetOrCreateTradeFilters().Filters.Price = new StatFilterValue
             {
+                Min = options.MinimumPrice,
                 Max = budget,
             };
         }
@@ -538,10 +541,10 @@ public sealed partial class UpgradeFinder
     /// <summary>
     /// Looks for items in the way that says the most about them. For weapons to attack with that is their damage, and for everything else it is how many of the stats they have.
     /// </summary>
-    private async Task<(TradeSearchResult Cheapest, List<TradeResult> Items)> FindItemsAsync(Query query, List<WantedTradeStat> stats, List<StatFilterGroup> needed, WeaponDamage? damage, CopiedItem? worn, CancellationToken cancellationToken)
+    private async Task<(TradeSearchResult Cheapest, List<TradeResult> Items)> FindItemsAsync(Query query, List<WantedTradeStat> stats, List<StatFilterGroup> needed, WeaponDamage? damage, CopiedItem? worn, int mostSearches, CancellationToken cancellationToken)
     {
         // What is already in the damage would count twice.
-        var search = new UpgradeSearch(tradeService, query, damage == null ? stats : stats.Where(x => x.Wish == UpgradeWish.Must || !WeaponDamage.Includes(x.ItemText)).ToList(), needed, logger);
+        var search = new UpgradeSearch(tradeService, query, damage == null ? stats : stats.Where(x => x.Wish == UpgradeWish.Must || !WeaponDamage.Includes(x.ItemText)).ToList(), needed, mostSearches, logger);
         List<TradeResult> best = [];
         if (damage != null)
         {

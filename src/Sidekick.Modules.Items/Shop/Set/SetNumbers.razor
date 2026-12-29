@@ -1,0 +1,44 @@
+@using Sidekick.Builds.Engine
+
+@* The numbers of a planned character, like on the character page of the game. *@
+<div class="@Class rounded-xl border border-stone-700/60 bg-stone-950/70 p-3">
+    <div class="flex items-end gap-4">
+        <div class="grow min-w-0">
+            <div class="truncate text-xs text-stone-400">Damage per second@(Profile.Skill is { } skill ? $", {skill.Name}" : "")</div>
+            <div class="font-caps text-3xl leading-none text-white">@Numbers.Damage.ToString("#,0")</div>
+        </div>
+        <div class="text-right">
+            <div class="text-xs text-stone-400">Toughness</div>
+            <div class="font-caps text-3xl leading-none text-white">@Numbers.HitPool.ToString("#,0")</div>
+        </div>
+    </div>
+    <div class="mt-2 grid grid-cols-4 gap-1.5 text-center">
+        @foreach (var (name, value, color) in new[] { ("Life", Numbers.Life, "text-red-300"), ("Energy shield", Numbers.EnergyShield, "text-cyan-200"), ("Evasion", Numbers.Evasion, "text-emerald-300"), ("Armour", Numbers.Armour, "text-stone-200") })
+        {
+            <div @key="name" class="rounded-lg bg-stone-900 py-1.5"><div class="@color">@value.ToString("#,0")</div><div class="text-xs text-stone-400">@name</div></div>
+        }
+    </div>
+    <div class="mt-1.5 grid grid-cols-4 gap-1.5 text-center">
+        @foreach (var (name, value, color, isImportant) in new[] { ("Fire", Numbers.FireTotal, "text-orange-400", true), ("Cold", Numbers.ColdTotal, "text-sky-300", true), ("Lightning", Numbers.LightningTotal, "text-yellow-300", true), ("Chaos", Numbers.ChaosTotal, "text-fuchsia-300", false) })
+        {
+            <div @key="name" class="rounded-lg bg-stone-900 py-1.5">
+                <div class="@color">@Math.Min(value, Limit).ToString("0")%@if (value > Limit) {<span class="text-xs text-stone-400"> (@value.ToString("0"))</span>}</div>
+                <div class="text-xs @(isImportant && value < Limit - 0.5 ? "text-amber-300" : "text-stone-400")">@name</div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+
+    private const double Limit = SetRating.UsualLimit;
+
+    [Parameter]
+    public required DamageProfile Profile { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private CharacterNumbers Numbers => Profile.Numbers;
+
+}

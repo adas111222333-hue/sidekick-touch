@@ -1,0 +1,121 @@
+@* What a character wears, laid out like the inventory of the game. *@
+<div class="game-panel game-doll font-caps @Class">
+    <div class="game-doll-side">
+        @if (ShowsSet2)
+        {
+            <div class="game-doll-tabs" role="group" aria-label="Weapon set">
+                <button type="button" class="@(IsSet2 ? "" : "is-on")" aria-label="Weapon set 1" aria-pressed="@(IsSet2 ? "false" : "true")" @onclick="() => IsSet2 = false">I</button>
+                <button type="button" class="@(IsSet2 ? "is-on" : "")" aria-label="Weapon set 2" aria-pressed="@(IsSet2 ? "true" : "false")" @onclick="() => IsSet2 = true">II</button>
+            </div>
+        }
+        @Show(IsSet2 ? GearSlot.Weapon2 : GearSlot.Weapon1, "grow-4")
+        @Show(GearSlot.Gloves, "grow-2")
+    </div>
+    <div class="game-doll-middle">
+        @Show(GearSlot.Helmet, "col-start-2 row-start-1")
+        @Show(GearSlot.Amulet, "is-small col-start-3 row-start-1 self-end")
+        @Show(GearSlot.Ring1, "is-small col-start-1 row-start-2 self-center")
+        @Show(GearSlot.BodyArmour, "col-start-2 row-start-2")
+        @Show(GearSlot.Ring2, "is-small col-start-3 row-start-2 self-center")
+        @Show(GearSlot.Belt, "col-start-2 row-start-3")
+    </div>
+    <div class="game-doll-side">
+        @if (ShowsSet2)
+        {
+            @* Keeps both hands at the same height. *@
+            <div class="game-doll-tabs"></div>
+        }
+        @Show(IsSet2 ? GearSlot.Offhand2 : GearSlot.Offhand1, "grow-4")
+        @Show(GearSlot.Boots, "grow-2")
+    </div>
+</div>
+
+@inject IBuildGameData GameData
+
+@code {
+
+    /// <summary>
+    /// The items by slot. A slot that is missing here, or has null, is shown empty.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public required IReadOnlyDictionary<GearSlot, CopiedItem?> Items { get; set; }
+
+    /// <summary>
+    /// The slots that something is searched for right now.
+    /// </summary>
+    [Parameter]
+    public IReadOnlySet<GearSlot>? Busy { get; set; }
+
+    /// <summary>
+    /// Short texts at the bottom of slots, like a price.
+    /// </summary>
+    [Parameter]
+    public IReadOnlyDictionary<GearSlot, string>? Labels { get; set; }
+
+    /// <summary>
+    /// The slot that is lit up. A weapon of the other set also brings that set to the front.
+    /// </summary>
+    [Parameter]
+    public GearSlot? Selected { get; set; }
+
+    [Parameter]
+    public EventCallback<GearSlot> SelectedChanged { get; set; }
+
+    /// <summary>
+    /// Whether the character uses the second weapon set, which adds the tabs to switch between them.
+    /// </summary>
+    [Parameter]
+    public bool ShowsSet2 { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private bool IsSet2 { get; set; }
+
+    private GearSlot? LastSelected { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // Only a new selection, or any other change on the page would take the player back from the set they just opened.
+        if (Selected != LastSelected)
+        {
+            LastSelected = Selected;
+            if (Selected is { } slot && slot.IsWeapon())
+            {
+                IsSet2 = slot.GetWeaponSet() == WeaponSets.Set2;
+            }
+        }
+
+        IsSet2 &= ShowsSet2;
+    }
+
+    private string? GetArt(CopiedItem item) => (item.IsUnique ? GameData.FindUnique(item.Name)?.Art : null) ?? GameData.FindBase(item.BaseType ?? item.Name)?.Art;
+
+    private string GetTitle(GearSlot slot, CopiedItem? item, string? label) => string.Join(", ", new[] { slot.GetName(), item?.Name ?? "empty", label }.Where(x => !string.IsNullOrEmpty(x)));
+
+    private RenderFragment Show(GearSlot slot, string place) => __builder =>
+    {
+        var item = Items.GetValueOrDefault(slot);
+        var label = Labels?.GetValueOrDefault(slot);
+        var isBusy = Busy?.Contains(slot) == true;
+        <button type="button" @key="slot" class="game-slot @GameTooltip.GetRarity(item) @(Selected == slot ? "is-selected" : "") @(isBusy ? "is-busy" : "") @place"
+                aria-label="@GetTitle(slot, item, label)" aria-pressed="@(Selected == slot ? "true" : "false")" aria-busy="@(isBusy ? "true" : "false")" @onclick="() => SelectedChanged.InvokeAsync(slot)">
+            @if (item == null)
+            {
+                <SlotShape Slot="slot" Class="game-slot-shape"/>
+            }
+            else
+            {
+                <GameIcon Art="@GetArt(item)" Class="game-slot-art">
+                    <SlotShape Slot="slot" Class="game-slot-shape is-worn"/>
+                </GameIcon>
+            }
+            @if (!string.IsNullOrEmpty(label))
+            {
+                <span class="game-slot-label">@label</span>
+            }
+        </button>
+    };
+
+}

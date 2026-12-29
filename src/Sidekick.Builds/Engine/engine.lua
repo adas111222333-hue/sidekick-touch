@@ -92,8 +92,10 @@ local function getNumbers(output)
 		return type(value) == "number" and value == value and math.abs(value) < 1e15 and value or 0
 	end
 	local minion = output.Minion and tonumber(output.Minion.CombinedDPS) or 0
+	-- For some skills the program adds up a single hit without its poison and the like, instead of what they do in a second.
+	local combined = math.max(get("CombinedDPS"), get("TotalDPS") + get("TotalDotDPS"))
 	return {
-		damage = math.max(get("FullDPS"), get("CombinedDPS") + (minion == minion and minion or 0)),
+		damage = math.max(get("FullDPS"), combined + (minion == minion and minion or 0)),
 		life = get("Life"),
 		energyShield = get("EnergyShield"),
 		mana = get("Mana"),
@@ -107,6 +109,14 @@ local function getNumbers(output)
 		cold = get("ColdResist"),
 		lightning = get("LightningResist"),
 		chaos = get("ChaosResist"),
+		-- Without the limit, to see what is too much and what a worse item would still leave.
+		fireTotal = get("FireResistTotal"),
+		coldTotal = get("ColdResistTotal"),
+		lightningTotal = get("LightningResistTotal"),
+		chaosTotal = get("ChaosResistTotal"),
+		maximumFire = get("FireResist") + get("MissingFireResist"),
+		maximumCold = get("ColdResist") + get("MissingColdResist"),
+		maximumLightning = get("LightningResist") + get("MissingLightningResist"),
 		-- What is missing for the gear and the gems.
 		strength = math.max(0, get("ReqStr") - get("Str")),
 		dexterity = math.max(0, get("ReqDex") - get("Dex")),
@@ -125,6 +135,34 @@ local function calculate()
 	return getError()
 end
 
+-- The passives of weapon sets of a planned character, when some of them are in two sets. The program knows only one set for each, so they are
+-- taken for the set that is looked at. Nil when there are none, like for every character with a code.
+local setPassives, setInUse
+
+-- Returns whether that changed something.
+local function useSet(set)
+	if not setPassives or setInUse == set then
+		return false
+	end
+	setInUse = set
+	local spec = build.spec
+	for _, passive in ipairs(setPassives) do
+		local node = spec.nodes[passive.id]
+		if node then
+			node.alloc = true
+			node.allocMode = passive.sets[1]
+			for _, other in ipairs(passive.sets) do
+				if other == set then
+					node.allocMode = set
+				end
+			end
+			spec.allocNodes[passive.id] = node
+		end
+	end
+	spec:BuildAllDependsAndPaths()
+	return true
+end
+
 -- The damage of each skill, to choose from. Skills without any are left out.
 local function getSkills()
 	local calcs = build.calcsTab.calcs
@@ -133,6 +171,7 @@ local function getSkills()
 	for index, group in ipairs(build.skillsTab.socketGroupList) do
 		if group.enabled then
 			build.mainSocketGroup = index
+			useSet(build.skillsTab:GetSocketGroupWeaponSet(group))
 			local isFine, output = pcall(function()
 				local env = calcs.initEnv(build, "CALCULATOR")
 				calcs.perform(env, true)
@@ -159,11 +198,14 @@ local questions = { }
 -- Without a character, only what doesn't depend on one can be answered.
 local hasCharacter = false
 
--- Loads a character: its code as XML, and what changed since the code was made.
-function questions.load(question)
+-- True while the character is one that only exists as a plan, whose gear changes with every question.
+local isPlanned = false
+
+-- Opens a build. Returns what went wrong or nil, and whether its passive tree is an old one.
+local function openBuild(xml)
 	-- Codes can be older than the program. It asks what to do then, and nobody is there to answer.
 	local isOutdated = false
-	local xml = question.xml:gsub('targetVersion="[%d_]*"', 'targetVersion="' .. liveTargetVersion .. '"', 1)
+	xml = xml:gsub('targetVersion="[%d_]*"', 'targetVersion="' .. liveTargetVersion .. '"', 1)
 	xml = xml:gsub('treeVersion="([%d_]*)"', function(version)
 		local file = io.open("TreeData/" .. version .. "/tree.lua")
 		if file then
@@ -178,15 +220,26 @@ function questions.load(question)
 	end
 	local previous = build.spec
 	hasCharacter = false
+	isPlanned = false
+	setPassives, setInUse = nil, nil
 	launcher.main:SetMode("BUILD", false, "Sidekick", xml)
 	runCallback("OnFrame")
 	local message = getError()
 	if message or build.spec == previous or not build.calcsTab or not build.calcsTab.mainOutput then
-		return { error = message or "The code has no character." }
+		return message or "The code has no character.", isOutdated
 	end
 
 	-- Popups only wait for clicks.
 	launcher.main.popups = { }
+	return nil, isOutdated
+end
+
+-- Loads a character: its code as XML, and what changed since the code was made.
+function questions.load(question)
+	local message, isOutdated = openBuild(question.xml)
+	if message then
+		return { error = message }
+	end
 
 	if question.level and question.level ~= build.characterLevel then
 		build.characterLevel = question.level
@@ -245,6 +298,7 @@ end
 -- The character that is played now has no code, so the last one doesn't count any more.
 function questions.forget()
 	hasCharacter = false
+	isPlanned = false
 	return { }
 end
 
@@ -289,6 +343,200 @@ function questions.compare(question)
 		results[index] = { slots = setmetatable(slots, { __jsontype = "array" }) }
 	end
 	return { numbers = getNumbers(base), results = setmetatable(results, { __jsontype = "array" }) }
+end
+
+-- Skills that come with an item or a passive are listed in a guide like any other. The program makes them by itself as soon as there is
+-- something that gives them, and takes over the gems of the guide then. Until that they do nothing.
+local grantedLabel = "granted"
+
+-- Loads a character that only exists as a plan, without any gear.
+function questions.plan(question)
+	-- The program has its own numbers for the classes, which are only in the tree.
+	local class = launcher.main:LoadTree(latestTreeVersion).classNameMap[question.class]
+	if not class then
+		return { error = "Unknown class " .. tostring(question.class) .. "." }
+	end
+	local number = launcher.main:LoadTree(latestTreeVersion).classes[class].integerId
+	local message, isOutdated = openBuild((question.xml:gsub('classInternalId=""', 'classInternalId="' .. number .. '"', 1)))
+	if message then
+		return { error = message }
+	end
+
+	-- What quests give are passives without a connection. A choice has its options in the same order as the data of the app.
+	local rewards = { }
+	for _, reward in ipairs(question.rewards or { }) do
+		rewards[reward.id] = reward.option
+	end
+	local spec = build.spec
+	for id, node in pairs(spec.nodes) do
+		local option = node.isQuestReward and rewards[node.stringId]
+		if option then
+			local choice = node.options and node.options[option + 1]
+			if choice then
+				spec:SwitchVariantNode(id, choice.effectId)
+			end
+			if choice or not node.isMultipleChoiceVariant then
+				node.alloc = true
+				node.allocMode = 0
+				spec.allocNodes[id] = node
+			end
+		end
+	end
+	spec:BuildAllDependsAndPaths()
+	setPassives = question.shared and #question.shared > 0 and question.shared or nil
+	message = calculate()
+	if message then
+		return { error = message }
+	end
+	hasCharacter = true
+	isPlanned = true
+	return { isOutdated = isOutdated }
+end
+
+local function wear(items)
+	local itemsTab = build.itemsTab
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		if not slot.nodeId and slot.selItemId ~= 0 then
+			itemsTab:DeleteItem(itemsTab.items[slot.selItemId], true)
+		end
+	end
+	-- The main hand comes first in the list, and decides what fits the other one.
+	local left = { }
+	for _, slot in ipairs(itemsTab.orderedSlots) do
+		local text = items[slot.slotName]
+		if text and text ~= "" then
+			local item = createItem(text)
+			if item and itemsTab:IsItemValidForSlot(item, slot.slotName) then
+				item:NormaliseQuality()
+				itemsTab:AddItem(item, true)
+				slot:SetSelItemId(item.id)
+			else
+				table.insert(left, slot.slotName)
+			end
+		end
+	end
+	itemsTab:PopulateSlots()
+	return left
+end
+
+-- Puts on exactly this gear, and takes the skill that counts.
+function questions.wear(question)
+	if not isPlanned then
+		return { error = "There is no planned character." }
+	end
+	local left = wear(question.items or { })
+	local groups = build.skillsTab.socketGroupList
+	for _, group in ipairs(groups) do
+		if group.label == grantedLabel then
+			group.enabled = true
+		end
+	end
+	local message = calculate()
+	local isChanged = false
+	for _, group in ipairs(groups) do
+		if group.label == grantedLabel and not group.source then
+			group.enabled = false
+			isChanged = true
+		end
+	end
+
+	local wanted = question.skill and question.skill:lower()
+	local named = { }
+	for index, group in ipairs(groups) do
+		local name = group.enabled and getGroupName(group)
+		if name and tostring(name):gsub("%^%d", ""):lower() == wanted then
+			table.insert(named, index)
+		end
+	end
+	-- Trying all skills takes long, so only when they are asked for or it isn't clear which one is meant.
+	local skills = (question.all or #named ~= 1) and getSkills() or nil
+	local chosen = named[1]
+	local best, isBestOwn = 0, false
+	for _, skill in ipairs(skills or { }) do
+		if #named == 0 or skill.name:lower() == wanted then
+			-- Nobody follows a guide to use the plain attack of a weapon, which can look stronger as long as supports are missing.
+			local group = groups[skill.index]
+			local isOwn = not group.source or group.label == grantedLabel
+			if isOwn and not isBestOwn or isOwn == isBestOwn and skill.damage > best then
+				chosen, best, isBestOwn = skill.index, skill.damage, isOwn
+			end
+		end
+	end
+	if chosen and chosen ~= build.mainSocketGroup then
+		build.mainSocketGroup = chosen
+		isChanged = true
+	end
+	if useSet(build.skillsTab:GetSocketGroupWeaponSet(groups[build.mainSocketGroup])) then
+		isChanged = true
+	end
+	if not message and isChanged then
+		message = calculate()
+	end
+	if message then
+		return { error = message }
+	end
+	return {
+		numbers = getNumbers(build.calcsTab.mainOutput),
+		skills = skills and setmetatable(skills, { __jsontype = "array" }),
+		skill = build.mainSocketGroup,
+		left = setmetatable(left, { __jsontype = "array" }),
+	}
+end
+
+-- Whether the item in the off hand can stay there with another one in the main hand.
+local function fitsMainHand(slot, item)
+	local itemsTab = build.itemsTab
+	local offHand = itemsTab.slots[(slot.slotName:gsub("^Weapon 1", "Weapon 2"))]
+	local other = itemsTab.items[offHand.selItemId]
+	if not other then
+		return true, offHand
+	end
+	-- Asked as if it was in the hand already, with a number that no other item has.
+	local set = setmetatable({ [slot.slotName] = { selItemId = item and -1 or 0 } }, { __index = itemsTab.activeItemSet })
+	itemsTab.items[-1] = item
+	local isFitting = itemsTab:IsItemValidForSlot(other, offHand.slotName, set)
+	itemsTab.items[-1] = nil
+	return isFitting, offHand
+end
+
+-- What the planned character would have with each of the items in one slot. An empty text is the empty slot.
+function questions.try(question)
+	if not isPlanned then
+		return { error = "There is no planned character." }
+	end
+	local itemsTab = build.itemsTab
+	local slot = itemsTab.slots[question.slot]
+	local results = { }
+	local isThere = slot and (slot.weaponSet and slot.weaponSet <= itemsTab:GetWeaponSetCount() or not slot.weaponSet and slot:IsShown())
+	local calculator = build.calcsTab:GetMiscCalculator()
+	for index, text in ipairs(question.items) do
+		local item = text ~= "" and createItem(text) or nil
+		results[index] = setmetatable({ }, { __jsontype = "object" })
+		if isThere and (text == "" or item and itemsTab:IsItemValidForSlot(item, slot.slotName)) then
+			if item then
+				item:NormaliseQuality()
+				item:BuildModList()
+			end
+			local isFitting, offHand = true, nil
+			if slot.slotName:match("^Weapon 1") then
+				isFitting, offHand = fitsMainHand(slot, item)
+			end
+			local kept = offHand and offHand.selItemId
+			if not isFitting then
+				offHand.selItemId = 0
+			end
+			local isFine, output = pcall(calculator, { repSlotName = slot.slotName, repItem = item })
+			if not isFitting then
+				offHand.selItemId = kept
+			end
+			if isFine and output then
+				results[index].numbers = getNumbers(output)
+			else
+				print("Could not try " .. tostring(item and item.name) .. ": " .. tostring(output))
+			end
+		end
+	end
+	return { results = setmetatable(results, { __jsontype = "array" }) }
 end
 
 local function getSignature(line)

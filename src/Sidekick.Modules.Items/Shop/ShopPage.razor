@@ -3,15 +3,16 @@
 @using Sidekick.Apis.Poe.Trade.Clients
 @using Sidekick.Common.Ui.Api
 @using Sidekick.Modules.Items.Shop.Sell
+@using Sidekick.Modules.Items.Shop.Set
 @inherits ShopComponent
 
 <LayoutMenu>
     <ChildContent>
         <div class="text-stone-200">
-            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-6">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-7">
                 @foreach (var (id, label, icon) in Tabs)
                 {
-                    <button type="button" @key="id" @onclick="() => Open(id)" class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-base @(id == Current ? "is-on" : "")">
+                    <button type="button" @key="id" @onclick="() => Open(id)" class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-[0.95rem] whitespace-nowrap @(id == Current ? "is-on" : "")">
                         <Icon Svg="icon"/>
                         <span>@label</span>
                     </button>
@@ -28,6 +29,8 @@
                     {
                         case "upgrade":
                             <UpgradeTab/> break;
+                        case "set":
+                            <SetTab/> break;
                         case "prices":
                             <PricesTab/> break;
                         case "sell":
@@ -59,6 +62,7 @@
     [
         ("list", "My build", Lucide.ListChecks),
         ("upgrade", "Upgrade", Lucide.CircleArrowUp),
+        ("set", "Full set", Lucide.Shirt),
         ("sell", "Sell", Lucide.Coins),
         ("prices", "Prices", Lucide.Search),
         ("currency", "Currency", Lucide.ArrowLeftRight),

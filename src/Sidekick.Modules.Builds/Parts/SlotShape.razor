@@ -1,0 +1,28 @@
+@* The dim outline of what goes into a gear slot, for a slot of the inventory that is empty or has no picture. Our own drawings. *@
+<svg class="@Class" viewBox="@Shape.ViewBox" fill="currentColor" aria-hidden="true">
+    <path fill-rule="evenodd" d="@Shape.Path"/>
+</svg>
+
+@code {
+
+    [Parameter]
+    public GearSlot Slot { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private (string ViewBox, string Path) Shape => Slot switch
+    {
+        GearSlot.Weapon1 or GearSlot.Weapon2 or GearSlot.Weapon3 => ("0 0 40 110", "M20 2 25 12V74H15V12ZM19.3 14V70H20.7V14ZM5 73Q12 78 20 76 28 78 35 73L36 79Q28 84 24 82V98H16V82Q12 84 4 79ZM20 99A5 5 0 0 1 20 109 5 5 0 0 1 20 99Z"),
+        GearSlot.Offhand1 or GearSlot.Offhand2 or GearSlot.Offhand3 => ("0 0 64 84", "M32 3Q20 12 5 12V42Q7 66 32 81 57 66 59 42V12Q44 12 32 3ZM32 10Q43 17 53 18V42Q51 62 32 74 13 62 11 42V18Q21 17 32 10ZM32 16Q23 22 16 23V42Q18 58 32 67ZM35 18V67Q46 58 48 42V23Q42 22 35 18Z"),
+        GearSlot.Helmet => ("0 0 64 64", "M32 4Q53 7 54 32V54L42 61 36 57V38L49 34 48 29 32 33 16 29 15 34 28 38V57L22 61 10 54V32Q11 7 32 4ZM30.8 9V27H33.2V9Z"),
+        GearSlot.BodyArmour => ("0 0 64 84", "M20 4Q32 15 44 4L58 11 63 29 52 34 50 29 49 50 56 78Q32 86 8 78L15 50 14 29 12 34 1 29 6 11ZM31 17V48H33V17ZM15 51V54.500Q32 59 49 54.500V51Q32 55.500 15 51Z"),
+        GearSlot.Gloves => ("0 0 64 64", "M20 61 17 41Q8 32 7 25 11 21 16 25L20 30 19 9Q22 5 25 9L27 24 28 5Q31 1 34 5L35 24 38 7Q41 4 44 8L43 26 47 14Q51 12 53 16L49 38 47 43 49 61ZM18.500 46V49L47.500 49V46Z"),
+        GearSlot.Boots => ("0 0 64 64", "M8 5H27V36Q28 42 25 47L24 57H3V51Q9 47 9 40ZM35 5H54V39Q55 44 60 48 63 51 62 58H37V46Q34 42 35 36ZM8.500 12V15H27V12ZM35 12V15H54V12Z"),
+        GearSlot.Amulet => ("0 0 64 64", "M9 3Q10 25 29 32L32 29 35 32Q54 25 55 3H52Q51 21 36 28L32 24 28 28Q13 21 12 3ZM32 31 45 45 32 61 19 45ZM32 37 25 45 32 54 39 45Z"),
+        GearSlot.Ring1 or GearSlot.Ring2 or GearSlot.Ring3 => ("0 0 64 64", "M24 4H40L46 12 39 21A21 21 0 1 1 25 21L18 12ZM32 26A15 15 0 1 0 32 56 15 15 0 1 0 32 26ZM26 8 23 12 32 20 41 12 38 8Z"),
+        GearSlot.Belt => ("0 0 84 42", "M2 12H28V8H56V12H82V30H56V34H28V30H2ZM33 13V29H51V13ZM39 19H60V23H39ZM66 19.500A1.500 1.500 0 1 0 66 22.500 1.500 1.500 0 1 0 66 19.500ZM73 19.500A1.500 1.500 0 1 0 73 22.500 1.500 1.500 0 1 0 73 19.500Z"),
+        _ => ("0 0 40 64", "M14 3H26V10H24V20Q36 26 36 42 36 61 20 61 4 61 4 42 4 26 16 20V10H14ZM9 40Q9 56 20 56 31 56 31 40Z"),
+    };
+
+}
