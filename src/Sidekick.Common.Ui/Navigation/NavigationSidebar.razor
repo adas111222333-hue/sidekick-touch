@@ -3,7 +3,7 @@
 <div class="relative overflow-hidden w-20 z-10">
     <div class="absolute top-0 left-0 size-full overflow-y-auto overflow-x-hidden dark:bg-stone-950">
         <div class="h-full flex flex-col p-1">
-            @foreach (var entry in Items)
+            @foreach (var (entry, index) in Items.Select((x, i) => (x, i)))
             {
                 if (entry is not NavigationItemProvider.NavigationItem item)
                 {
@@ -11,12 +11,12 @@
                     continue;
                 }
 
-                var isActive = NavigationManager.ToAbsoluteUri(NavigationManager.Uri).AbsolutePath.StartsWith(item.Route);
-                <button type="button"
+                var isActive = item.IsFor(NavigationManager.ToAbsoluteUri(NavigationManager.Uri).AbsolutePath);
+                <button type="button" data-key-menu
                         onclick="@(() => NavigateTo(item))"
                         class="flex flex-col font-caps items-center justify-center rounded-md focus:outline-hidden focus:ring-inset cursor-pointer select-none focus:ring-2 dark:focus:ring-violet-400 px-1 pt-2 pb-1 text-base font-medium tracking-wide text-white transition-colors duration-200 @(isActive ? "bg-violet-700 hover:bg-violet-500" : "bg-transparent hover:text-violet-500")">
                     <Icon Svg="@item.Icon"/>
-                    <div class="text-sm mt-1">@item.Label</div>
+                    <div class="text-sm mt-1">@item.Label@if (IsMouse && index < KeyHints) {<kbd class="key-hint ml-1">@(index + 1)</kbd>}</div>
                 </button>
             }
 
@@ -32,12 +32,29 @@
 </div>
 
 @inject NavigationItemProvider NavigationItemProvider
+@inject Sidekick.Common.Ui.Touch.TouchMode TouchMode
 @inject NavigationManager NavigationManager
 @implements IDisposable
 
 @code{
 
     private List<NavigationItemProvider.NavigationEntry> Items { get; set; } = [];
+
+    /// <summary>
+    /// How many entries have a key.
+    /// </summary>
+    private const int KeyHints = 5;
+
+    /// <summary>
+    /// Whether the player has a mouse and a keyboard, and not only fingers.
+    /// </summary>
+    private bool IsMouse { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsMouse = !await TouchMode.IsOnAsync();
+        await base.OnInitializedAsync();
+    }
 
     protected override void OnInitialized()
     {

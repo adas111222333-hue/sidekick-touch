@@ -1,0 +1,58 @@
+@inherits BuildComponent
+
+@* What is worth it in the area the character is in, or in the next one. *@
+@foreach (var reward in Here)
+{
+    <div @key="reward.Reward.Id" class="page-in flex items-center gap-3 rounded-xl border border-emerald-600 bg-emerald-950 p-2 pl-3">
+        <Icon Svg="Lucide.MapPin" Class="shrink-0 text-emerald-300"/>
+        <button type="button" class="grow min-w-0 min-h-11 text-left leading-snug" @onclick="@(() => NavigationManager.NavigateTo("/build/campaign"))">
+            <span class="block text-white">Here: @(reward.Reward.Options.Count > 0 ? "a permanent bonus" : reward.Reward.Reward)</span>
+            <span class="block text-sm text-emerald-100">@reward.Reward.Task@(GetPick(reward) is { } pick ? $" Pick {pick}." : "")</span>
+        </button>
+        <button type="button" class="size-11 shrink-0 rounded-full border-2 border-emerald-500 text-emerald-300 flex items-center justify-center" aria-label="I have it" @onclick="() => TickAsync(reward)"><Icon Svg="Lucide.Check"/></button>
+    </div>
+}
+@if (Trial is { } trial)
+{
+    <button type="button" class="page-in flex w-full items-center gap-3 rounded-xl border border-amber-600 bg-amber-950 p-2 pl-3 text-left" @onclick="@(() => NavigationManager.NavigateTo("/build/campaign"))">
+        <Icon Svg="Lucide.Crown" Class="shrink-0 text-amber-300"/>
+        <span class="grow min-w-0 min-h-11 leading-snug">
+            <span class="block text-white">Here: @trial.Trial.Name, @trial.Trial.Points ascendancy points</span>
+            <span class="block text-sm text-amber-100">@trial.Trial.Task</span>
+        </span>
+    </button>
+}
+else if (Here.Count == 0 && Next is { } next)
+{
+    <button type="button" class="flex min-h-11 w-full items-center gap-2 rounded-xl bg-stone-950/60 px-3 py-1.5 text-left text-sm" @onclick="@(() => NavigationManager.NavigateTo("/build/campaign"))">
+        <Icon Svg="Lucide.MapPin" Class="shrink-0 text-emerald-300"/>
+        <span class="min-w-0 grow truncate"><span class="text-stone-400">Coming up in @next.Reward.AreaName:</span> <span class="text-stone-100">@next.Reward.Reward</span></span>
+    </button>
+}
+
+@inject ICharacterTracker Tracker
+@inject NavigationManager NavigationManager
+
+@code {
+
+    [Parameter]
+    public required new BuildAdvice Advice { get; set; }
+
+    private List<CampaignRewardAdvice> Here => Advice.Campaign.Rewards.Where(x => x is { IsHere: true, IsDone: false }).ToList();
+
+    private TrialAdvice? Trial => Advice.Character.AreaId is { } area ? Advice.Campaign.Trials.FirstOrDefault(x => !x.IsDone && x.Trial.AreaIds.Contains(area)) : null;
+
+    /// <summary>
+    /// The next one of this act that isn't behind the character already.
+    /// </summary>
+    private CampaignRewardAdvice? Next => Advice.Campaign.Act == 0 ? null : Advice.Campaign.Rewards.FirstOrDefault(x => x is { IsDone: false, IsAssumed: false, IsPassed: false, Reward.IsOptional: false } && x.Reward.Act == Advice.Campaign.Act && x.Reward.AreaLevel >= Advice.Character.AreaLevel);
+
+    private static string? GetPick(CampaignRewardAdvice reward) => reward.GuideOption is { } option && option < reward.Reward.Options.Count ? reward.Reward.Options[option].Text : null;
+
+    private Task TickAsync(CampaignRewardAdvice reward) => RunAsync(async () =>
+    {
+        var character = Tracker.Current ?? await Tracker.AddAsync("My character", Advice.Guide.ClassName, Advice.Character.Level);
+        await Tracker.SetRewardAsync(character.Id, reward.Reward.Id, true, reward.PickedOption ?? reward.GuideOption);
+    });
+
+}

@@ -120,9 +120,6 @@
   <data name="Base_Percentile" xml:space="preserve">
     <value>Base Percentile</value>
   </data>
-  <data name="CountString" xml:space="preserve">
-    <value>Showing {0} out of {1} items</value>
-  </data>
   <data name="Filters_Max" xml:space="preserve">
     <value>Max</value>
   </data>
@@ -132,24 +129,8 @@
   <data name="ForceCategoryHint" xml:space="preserve">
       <value>Selecting this checkbox will force this specific category in the results. Unchecking allows for all modifier categories in the results (explicit, fractured, etc.).</value>
   </data>
-  <data name="Layout_Cards_Maximized" xml:space="preserve">
-    <value>Detailed results</value>
-  </data>
-  <data name="Layout_Cards_Minimized" xml:space="preserve">
-    <value>Minimal details</value>
-  </data>
-  <data name="LoadMoreData" xml:space="preserve">
-    <value>Load More Data</value>
-  </data>
-  <data name="OpenQueryInWebsite" xml:space="preserve">
-    <value>This is the URL of the current query for the official website.
-Click the button to open in your browser.</value>
-  </data>
   <data name="Requires" xml:space="preserve">
     <value>Requires</value>
-  </data>
-  <data name="Trade" xml:space="preserve">
-    <value>Trade</value>
   </data>
   <data name="Unidentified" xml:space="preserve">
     <value>Unidentified</value>
@@ -174,12 +155,6 @@ Click the button to open in your browser.</value>
   </data>
   <data name="Filter_Settings" xml:space="preserve">
       <value>Filter Settings</value>
-  </data>
-  <data name="TradeInstructions" xml:space="preserve">
-      <value>Start by selecting the properties and modifiers you want to compare your item with the trade listings. Then get your results by clicking the 'Search' button.</value>
-  </data>
-  <data name="NoResults" xml:space="preserve">
-      <value>No results found</value>
   </data>
   <data name="PriceCheck_FillDefault_Min" xml:space="preserve">
       <value>Pre-fill a default minimum value</value>

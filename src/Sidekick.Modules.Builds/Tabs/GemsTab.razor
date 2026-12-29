@@ -3,7 +3,7 @@
 <div class="grid grid-cols-3 gap-3">
     <div class="col-span-2 space-y-4">
         <div class="text-sm text-stone-300">
-            Like in the game: full sockets are what you have, <span class="text-cyan-300">blue ones are still missing</span>. Tap a gem to read about it, or the check when you have the whole row.
+            Put these into your skill window, from top to bottom. <span class="text-cyan-300">Dashed blue sockets are still missing.</span> Tap a gem to read about it, and the check when a whole row is done.
         </div>
         @foreach (var group in Groups)
         {
@@ -31,8 +31,7 @@
         }
     </div>
     <div class="space-y-3">
-        <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/shop/list"))"><Icon Svg="Lucide.ShoppingCart"/> What they cost</button>
-        <WeaponSetCheck Sets="Advice.WeaponSets" ShowsSkills="true" OnTickSkills="x => RunAsync(() => Session.TickSkillSetsAsync(x.Skills, x.IsDone))"/>
+        <WeaponSetCheck Sets="Advice.WeaponSets" Part="WeaponSetPart.Skills" OnTickSkills="x => RunAsync(() => Session.TickSkillSetsAsync(x.Skills, x.IsDone))"/>
         <SpiritCard Spirit="Advice.Spirit" IsDetailed="true" OnSet="SetSpirit"/>
 
         <BuildCard Title="Attributes" Icon="Lucide.Dumbbell">
@@ -41,15 +40,12 @@
                 {
                     <div class="flex justify-between"><span class="text-stone-400">You have@(Advice.Attributes.IsEstimate ? " about" : "")</span><span>@current</span></div>
                 }
-                <div class="flex justify-between"><span class="text-stone-400">Gems need now</span><span>@Show(Advice.Attributes.NeededNow)</span></div>
-                <div class="flex justify-between"><span class="text-stone-400">Soon</span><span>@Show(Advice.Attributes.NeededSoon)</span></div>
-                <div class="flex justify-between gap-2 border-t border-stone-800 pt-1"><span class="text-stone-400">All supports together</span><span class="text-right">@Show(Advice.Attributes.Supports)</span></div>
-                <div class="flex justify-between gap-2"><span class="text-stone-400">This whole stage</span><span class="text-right">@Show(Advice.Attributes.NeededForStage)</span></div>
+                <div class="flex justify-between"><span class="text-stone-400">You need now</span><span>@Show(Advice.Attributes.NeededNow)</span></div>
+                <div class="flex justify-between gap-2"><span class="text-stone-400">For this whole stage</span><span class="text-right">@Show(Advice.Attributes.NeededForStage)</span></div>
                 @if (MissingForStage is { IsZero: false } missing)
                 {
                     <div class="text-orange-300">@missing more until everything of this stage works.</div>
                 }
-                <div class="text-xs text-stone-400">Each support gem needs 5 more. Skills and gear only count with the highest one.</div>
             </div>
         </BuildCard>
 
@@ -63,14 +59,13 @@
         @if (Advice.Skills.NotNeeded.Count > 0)
         {
             <BuildCard Title="Not in this build" Icon="Lucide.Trash">
-                <div class="text-sm text-stone-300">@string.Join(", ", Advice.Skills.NotNeeded)</div>
+                <div class="text-sm text-stone-300">You have these, but the build doesn't use them: @string.Join(", ", Advice.Skills.NotNeeded)</div>
             </BuildCard>
         }
     </div>
 </div>
 
 @inject ICharacterTracker Tracker
-@inject NavigationManager NavigationManager
 
 @code {
 

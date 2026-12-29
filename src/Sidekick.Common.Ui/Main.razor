@@ -1,6 +1,7 @@
 @using Microsoft.Extensions.Options
 @using Sidekick.Common.Platform
 @using Sidekick.Common.Ui.Extensions
+@using Sidekick.Common.Ui.Touch
 
 <AppWrapper>
     <Router AppAssembly="@typeof(Main).Assembly"
@@ -10,6 +11,10 @@
             <RouteView RouteData="@routeData"/>
         </Found>
     </Router>
+    @if (IsKeyListOpen)
+    {
+        <KeyList OnClose="CloseKeyList"/>
+    }
 </AppWrapper>
 
 @inject IOptions<SidekickConfiguration> Configuration
@@ -18,11 +23,19 @@
 @inject IViewLocator ViewLocator
 @inject CurrentView CurrentView
 @inject SafeJsRuntime JsRuntime
+@inject IJSRuntime BrowserScripts
 @inject PageWatch PageWatch
+@inject PageKeys PageKeys
+@inject LastPage LastPage
+@inject TouchMode TouchMode
+@inject KeyListState KeyList
+@implements IDisposable
 
 @code {
 
     private DotNetObjectReference<Main>? Reference { get; set; }
+
+    private bool IsKeyListOpen { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -34,7 +47,62 @@
             NavigationManager.NavigateTo("/");
         }
 
+        NavigationManager.LocationChanged += OnLocationChanged;
+        KeyList.Asked += OpenKeyList;
+        RememberPage(NavigationManager.Uri);
         await base.OnInitializedAsync();
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => RememberPage(e.Location);
+
+    private void RememberPage(string uri) => LastPage.Visit(new Uri(uri).AbsolutePath);
+
+    /// <summary>
+    /// Does what a key says that was pressed in this window.
+    /// </summary>
+    private async Task<bool> PressAsync(string key)
+    {
+        var isDone = false;
+        await InvokeAsync(async () => isDone = await PressOnPageAsync(key));
+        return isDone;
+    }
+
+    private async Task<bool> PressOnPageAsync(string key)
+    {
+        if (IsKeyListOpen && key is ("Esc" or "Shift+/"))
+        {
+            CloseKeyList();
+            return true;
+        }
+
+        if (key == "Shift+/" && !await BrowserScripts.InvokeAsync<bool>("sidekick.app.pageKeys.isTyping"))
+        {
+            OpenKeyList();
+            return true;
+        }
+
+        return await BrowserScripts.InvokeAsync<bool>("sidekick.app.pageKeys.press", key);
+    }
+
+    private void OpenKeyList()
+    {
+        IsKeyListOpen = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void CloseKeyList()
+    {
+        IsKeyListOpen = false;
+        StateHasChanged();
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+        KeyList.Asked -= OpenKeyList;
+        PageKeys.Unregister(CurrentView.CurrentViewType, PressAsync);
+        Reference?.Dispose();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -44,6 +112,8 @@
             Reference = DotNetObjectReference.Create(this);
             await JsRuntime.InvokeVoidAsync("sidekick.app.navigationManager.register", Reference);
             PageWatch.Start();
+            PageKeys.Register(CurrentView.CurrentViewType, PressAsync);
+            await JsRuntime.InvokeVoidAsync("sidekick.app.pageKeys.update", !await TouchMode.IsOnAsync());
         }
 
         await base.OnAfterRenderAsync(firstRender);

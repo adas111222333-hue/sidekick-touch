@@ -1,0 +1,24 @@
+@using Sidekick.Common.Settings
+
+@* Whether a found deal makes a sound. Who plays it is somewhere else, this is only the switch. *@
+<button type="button" class="h-12 px-3 rounded-xl bg-stone-800 text-sm inline-flex items-center gap-2 @(IsOn ? "text-white" : "text-stone-400")" aria-pressed="@(IsOn ? "true" : "false")" @onclick="ToggleAsync"><Icon Svg="@(IsOn ? Lucide.Volume2 : Lucide.VolumeX)"/> Sound @(IsOn ? "on" : "off")</button>
+
+@inject ISettingsService Settings
+
+@code {
+
+    private bool IsOn { get; set; } = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsOn = await Settings.GetBoolAsync(SettingKeys.NoticeSoundMoney);
+        await base.OnInitializedAsync();
+    }
+
+    private async Task ToggleAsync()
+    {
+        IsOn = !IsOn;
+        await Settings.SetAsync(SettingKeys.NoticeSoundMoney, IsOn);
+    }
+
+}

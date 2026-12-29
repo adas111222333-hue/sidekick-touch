@@ -9,8 +9,10 @@ namespace Sidekick.Common.Platform.Linux.Wayland;
 /// mode, which X11 key grabs can't do. KDE keeps a shortcut when its owner crashes, so the script of
 /// <see cref="KWinFocusWatcher"/> removes them on every focus change and when a Sidekick window opens or closes.
 /// </summary>
+/// <param name="conflicts">Gets the hotkeys another program has.</param>
+/// <param name="logger">The logger.</param>
 [SupportedOSPlatform(PlatformNames.Linux)]
-public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
+public sealed class KdeShortcuts(HotkeyConflicts conflicts, ILogger<KdeShortcuts> logger) : IDisposable
 {
     /// <summary>
     /// The name KDE groups the shortcuts under.
@@ -20,7 +22,7 @@ public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
     /// <summary>
     /// The KWin script can't ask which shortcuts exist, so they use a fixed set of names.
     /// </summary>
-    public const int MaxShortcuts = 12;
+    public const int MaxShortcuts = 20;
 
     private const string Service = "org.kde.kglobalaccel";
 
@@ -100,10 +102,13 @@ public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
 
             // KDE also reports Sidekick's own keys as taken, so these go first.
             await ReleaseAsync();
+            var taken = new List<string>();
             foreach (var (key, hotkey) in hotkeys)
             {
-                if (registered.Length == MaxShortcuts || !await IsAvailableAsync(key))
+                var isFull = registered.Length == MaxShortcuts;
+                if (isFull || !await IsAvailableAsync(key))
                 {
+                    if (!isFull) taken.Add(hotkey);
                     logger.LogDebug("[KdeShortcuts] Not blocking {Hotkey}: KDE already uses it, or there are too many hotkeys.", hotkey);
                     continue;
                 }
@@ -116,6 +121,8 @@ public sealed class KdeShortcuts(ILogger<KdeShortcuts> logger) : IDisposable
                 await SetShortcutAsync(action, key);
             }
 
+            // Without the game in front there are only the few keys of an open window, or none, which says nothing about the others.
+            if (registered.Length + taken.Count > 1) conflicts.Set(taken);
             logger.LogDebug("[KdeShortcuts] Blocked hotkeys: {Hotkeys}.", string.Join(", ", registered));
         }
         finally

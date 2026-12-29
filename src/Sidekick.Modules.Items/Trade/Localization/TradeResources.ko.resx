@@ -120,9 +120,6 @@
   <data name="Base_Percentile" xml:space="preserve">
     <value>기본 백분위수</value>
   </data>
-  <data name="CountString" xml:space="preserve">
-    <value>{1} 중 {0}개의 아이템을 보여주는 중</value>
-  </data>
   <data name="Filters_Max" xml:space="preserve">
     <value>최대</value>
   </data>
@@ -132,20 +129,8 @@
   <data name="ForceCategoryHint" xml:space="preserve">
     <value>이 체크박스를 선택하면 선택된 접사와 관련된 결과에 등장합니다. 체크해제시 모든 접사가 등장합니다.</value>
   </data>
-  <data name="Layout_Cards_Maximized" xml:space="preserve">
-    <value>상세 결과</value>
-  </data>
-  <data name="Layout_Cards_Minimized" xml:space="preserve">
-    <value>결과</value>
-  </data>
-  <data name="LoadMoreData" xml:space="preserve">
-    <value>더 많은 데이터 불러오기</value>
-  </data>
   <data name="Requires" xml:space="preserve">
     <value>요구사항</value>
-  </data>
-  <data name="Trade" xml:space="preserve">
-    <value>거래</value>
   </data>
   <data name="Unidentified" xml:space="preserve">
     <value>미확인</value>

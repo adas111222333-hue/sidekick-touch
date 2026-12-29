@@ -1,183 +1,103 @@
+@page "/settings/touch"
 @using System.Globalization
 @using Microsoft.Extensions.DependencyInjection
 @using Sidekick.Common.Platform
-@using Sidekick.Common.Settings
-@using Sidekick.Common.Ui.App
-@using Sidekick.Common.Ui.Buttons
-@using Sidekick.Common.Ui.Forms
-@using Sidekick.Common.Ui.Layouts
-@using Sidekick.Common.Ui.Localization
-@using Sidekick.Common.Ui.Menu
-@using Sidekick.Common.Ui.Settings
 @using Sidekick.Common.Ui.Touch
-@using Sidekick.Modules.General.Settings.Application
-@using Microsoft.Extensions.Localization
+@implements IDisposable
 
 @* The texts are not in the resource files, so updates from the original Sidekick don't conflict with them. *@
-
 <LayoutMenu>
     <LeftContent>
         <SidekickSettingsMenu/>
     </LeftContent>
     <ChildContent>
         <AppContainer>
-            <FormFieldset Legend="Price check button">
-                @if (Platform == null)
-                {
-                    <div class="text-sm">The floating button only works on Linux.</div>
-                }
-                else
-                {
-                    <FormSelect Label="Show the buttons while playing"
-                                Value="@Buttons"
-                                ValueChanged="value => TouchMode.ChooseAsync(value ?? TouchMode.Automatic)"
-                                Options="ButtonChoices"/>
-                    <div class="text-sm dark:text-zinc-300">
-                        @(TouchMode.HasTouchscreen ? "This computer has a touchscreen." : "This computer has no touchscreen, so the buttons stay away by themselves. The hotkeys do the same.")
-                    </div>
-                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.MinimizeButton" Label="Show a small button to minimize the game"/>
-                    <SettingCheckboxEditor SettingKey="@ToolSettingKeys.ToolsButton" Label="Show a small button for the tools (search, chat, notes)"/>
-                    <FormSelect Label="Size"
-                                Value="@Size"
-                                ValueChanged="value => SettingsService.SetAsync(TouchSettingKeys.ButtonSize, value)"
-                                Options="Sizes"/>
-                    <FormSelect Label="Visibility while not in use"
-                                Value="@Opacity"
-                                ValueChanged="value => SettingsService.SetAsync(TouchSettingKeys.ButtonOpacity, value)"
-                                Options="Opacities"/>
-                    <div class="text-sm dark:text-zinc-300">
-                        Tap the button, then tap an item. Or slide from the button to the item in one go. Hold the button until its ring turns orange, then drag it to move it or let go to open this page.
-                    </div>
-                    <div class="text-sm @(Platform.HasVirtualInput ? "text-green-500" : "text-orange-400")">
-                        @if (Platform.HasVirtualInput)
-                        {
-                            <text>Direct input works, so KDE doesn't ask for any permission.</text>
-                        }
-                        else
-                        {
-                            <text>Direct input is off or not allowed on this system, so KDE asks for the Remote Control permission instead. Allow it when it pops up.</text>
-                        }
-                    </div>
-                }
-            </FormFieldset>
-
-            @if (Platform != null)
+            @if (Platform == null)
             {
-                <FormFieldset Legend="Keyboard">
-                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.KeyboardAutomatic" Label="Open it when I tap a text field"/>
-                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.KeyboardInGame" Label="Show the keyboard button in the game too"/>
-                    <div class="text-sm dark:text-zinc-300">
-                        Drag the bar at the top to move the keyboard. It also types in Path of Exile, like in the stash search.
+                <SettingsCard Title="Touch" Hint="The buttons for fingers only work on Linux."/>
+            }
+            else
+            {
+                <SettingsCard Title="Buttons in the game" Hint="@(TouchMode.HasTouchscreen ? "This computer has a touchscreen." : "This computer has no touchscreen, so the buttons stay away. The keys do the same.")">
+                    <div class="segments max-w-xl">
+                        @foreach (var (label, value) in ButtonChoices)
+                        {
+                            <button type="button" @key="value" class="grow h-11! @(value == Buttons ? "is-on" : "")" @onclick="() => TouchMode.ChooseAsync(value)">@label</button>
+                        }
                     </div>
-                </FormFieldset>
+                    @if (Buttons != TouchMode.Off)
+                    {
+                        <SettingChoice Label="Size" SettingKey="@TouchSettingKeys.ButtonSize" Choices="Sizes"/>
+                        <SettingChoice Label="How visible they are while you don't use them" SettingKey="@TouchSettingKeys.ButtonOpacity" Choices="Opacities"/>
+                        <SettingCheckboxEditor SettingKey="@TouchSettingKeys.MinimizeButton" Label="A small button to minimize the game"/>
+                        <SettingCheckboxEditor SettingKey="@ToolSettingKeys.ToolsButton" Label="A small button for the tools"/>
+                        <div class="text-sm text-stone-400">Tap the purple button, then an item. Or slide from the button to the item. Hold it until its ring turns orange, then drag it to another place.</div>
+                    }
+                </SettingsCard>
+
+                <SettingsCard Title="Keyboard on the screen" Hint="Drag the bar at its top to move it. It types in the game too.">
+                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.KeyboardAutomatic" Label="Open it when I tap a text field"/>
+                    <SettingCheckboxEditor SettingKey="@TouchSettingKeys.KeyboardInGame" Label="Show its button in the game"/>
+                </SettingsCard>
+
+                @if (!Platform.HasVirtualInput)
+                {
+                    <div class="mb-3 rounded-xl border border-amber-700 bg-amber-950 p-3 text-sm text-amber-100">Direct input is off or not allowed on this system, so KDE asks for the Remote Control permission. Allow it when it pops up.</div>
+                }
             }
 
-            <FormFieldset Legend="Prices">
-                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.QuickPrice" Label="Pick the stats and look up the price for me"/>
-                <div class="text-sm dark:text-zinc-300">
-                    Off, you pick the stats yourself, or tap "Price it" when you want it done for you.
-                </div>
-                <SettingCheckboxEditor SettingKey="@ToolSettingKeys.DetailedCopy" Label="Show the tiers of an item"/>
-                <div class="text-sm dark:text-zinc-300">
-                    The button then copies items with Ctrl+Alt+C instead of Ctrl+C, so the game adds the tiers and what each number could have been.
-                </div>
-            </FormFieldset>
-
-            <FormFieldset Legend="Build helper">
-                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.BuildPanel" Label="Show the next steps of my build in the game"/>
-                <div class="text-sm dark:text-zinc-300">
-                    Tap its top to fold it, drag it to move it, and tap a step to read more.
-                </div>
-            </FormFieldset>
-
-            <FormFieldset Legend="Pages">
-                <SettingCheckboxEditor SettingKey="@TouchSettingKeys.LargeControls" Label="Bigger buttons and fields"/>
-                <ZoomEditor/>
-            </FormFieldset>
-
-            <div class="flex justify-center mb-1">
-                <ButtonPrimary Disabled="!AreSettingsModified"
-                               OnClick="RestoreDefaults">@UiResources.Restore_Defaults</ButtonPrimary>
-            </div>
+            <RestoreDefaults Keys="Keys"/>
         </AppContainer>
     </ChildContent>
 </LayoutMenu>
 
-@page "/settings/touch"
 @inject ISettingsService SettingsService
 @inject IServiceProvider ServiceProvider
 @inject TouchMode TouchMode
-@inject IStringLocalizer<UiResources> UiResources
-@implements IDisposable
 
 @code {
 
+    private static readonly string[] Keys =
+    [
+        TouchSettingKeys.ButtonEnabled, TouchSettingKeys.Buttons, TouchSettingKeys.ButtonSize, TouchSettingKeys.ButtonOpacity, TouchSettingKeys.ButtonX, TouchSettingKeys.ButtonY,
+        TouchSettingKeys.MinimizeButton, ToolSettingKeys.ToolsButton, TouchSettingKeys.KeyboardAutomatic, TouchSettingKeys.KeyboardInGame, TouchSettingKeys.KeyboardX, TouchSettingKeys.KeyboardY,
+    ];
+
+    private static readonly (string Label, string Value)[] ButtonChoices =
+    [
+        ("With a touchscreen", TouchMode.Automatic),
+        ("Always", TouchMode.On),
+        ("Never", TouchMode.Off),
+    ];
+
+    private static readonly (string Label, string Value)[] Sizes = [("Small", "48"), ("Normal", "64"), ("Large", "80"), ("Extra large", "104")];
+
+    private static readonly (string Label, string Value)[] Opacities =
+        [.. new[] { 0.3, 0.5, 0.65, 0.8, 1 }.Select(x => (x.ToString("0%", CultureInfo.InvariantCulture), x.ToString(CultureInfo.InvariantCulture)))];
+
     private ITouchPlatform? Platform { get; set; }
 
-    private string? Size { get; set; }
-
     private string? Buttons { get; set; }
-
-    private List<SelectOption> ButtonChoices { get; } =
-    [
-        new() { Label = "Only with a touchscreen", Value = TouchMode.Automatic },
-        new() { Label = "Always", Value = TouchMode.On },
-        new() { Label = "Never", Value = TouchMode.Off },
-    ];
-
-    private string? Opacity { get; set; }
-
-    private bool AreSettingsModified { get; set; }
-
-    private static string[] Keys { get; } = [.. TouchSettingKeys.Defaults.Keys, ToolSettingKeys.DetailedCopy, ToolSettingKeys.ToolsButton, SettingKeys.Zoom];
-
-    private List<SelectOption> Sizes { get; } =
-    [
-        new() { Label = "Small", Value = "48" },
-        new() { Label = "Normal", Value = "64" },
-        new() { Label = "Large", Value = "80" },
-        new() { Label = "Extra large", Value = "104" },
-    ];
-
-    private List<SelectOption> Opacities { get; } =
-        [.. new[] { 0.3, 0.5, 0.65, 0.8, 1 }.Select(value => new SelectOption
-        {
-            Label = value.ToString("0%", CultureInfo.InvariantCulture),
-            Value = value.ToString(CultureInfo.InvariantCulture),
-        })];
 
     protected override async Task OnInitializedAsync()
     {
         Platform = ServiceProvider.GetService<ITouchPlatform>();
         SettingsService.OnSettingsChanged += OnSettingsChanged;
-        await Load();
+        Buttons = await TouchMode.GetChoiceAsync();
         await base.OnInitializedAsync();
     }
 
-    private async Task Load()
+    private void OnSettingsChanged(string[] keys)
     {
-        Buttons = await TouchMode.GetChoiceAsync();
-        Size = await SettingsService.GetStringAsync(TouchSettingKeys.ButtonSize);
-        Opacity = await SettingsService.GetStringAsync(TouchSettingKeys.ButtonOpacity);
-        AreSettingsModified = await SettingsService.IsSettingModifiedAsync(Keys);
-    }
+        if (!keys.Any(x => x is TouchSettingKeys.Buttons or TouchSettingKeys.ButtonEnabled)) return;
 
-    private async void OnSettingsChanged(string[] keys)
-    {
-        if (!keys.Any(Keys.Contains)) return;
-
-        await InvokeAsync(async () =>
+        _ = InvokeAsync(async () =>
         {
-            await Load();
+            Buttons = await TouchMode.GetChoiceAsync();
             StateHasChanged();
         });
     }
 
-    private Task RestoreDefaults() => SettingsService.DeleteSettingAsync(Keys);
-
-    public void Dispose()
-    {
-        SettingsService.OnSettingsChanged -= OnSettingsChanged;
-    }
+    public void Dispose() => SettingsService.OnSettingsChanged -= OnSettingsChanged;
 
 }

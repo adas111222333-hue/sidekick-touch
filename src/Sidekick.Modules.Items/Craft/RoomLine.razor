@@ -1,0 +1,45 @@
+@using System.Globalization
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Items.Shop.Prices
+
+@* What an orb could still add to an item, in two lines. *@
+<div class="rounded-lg bg-stone-900 px-3 py-2 text-sm @Class">
+    @if (Hint.Way is { } way)
+    {
+        <div class="flex items-baseline gap-3">
+            <span class="grow text-white">@(ShowsSlot ? $"{Hint.Slot.GetName()}: " : "")@way.Orb@(way.Omen == null ? "" : $" with an {way.Omen}")</span>
+            <span class="shrink-0"><Money Exalted="Hint.Price" Rates="Rates" Unknown="?" Class="text-white"/></span>
+        </div>
+        <div class="text-stone-300">Room for @(Hint.Room == 1 ? "one more mod" : $"{Hint.Room} more mods"). About @way.Chance.ToString("0%", CultureInfo.InvariantCulture) of the tries add something good.</div>
+        @foreach (var (text, change) in Hint.Hopes)
+        {
+            <div @key="text" class="flex justify-between gap-3 text-xs"><span class="min-w-0 text-sky-200">@text</span><span class="shrink-0 text-emerald-300">@change.ShortSummary</span></div>
+        }
+    }
+    else
+    {
+        <div class="text-stone-300">@(ShowsSlot ? $"{Hint.Slot.GetName()}: room" : "Room") for @(Hint.Room == 1 ? "one more mod" : $"{Hint.Room} more mods"), but nothing that can come would help. Save the orbs.</div>
+    }
+</div>
+
+@code {
+
+    /// <summary>
+    /// What was found out.
+    /// </summary>
+    [Parameter]
+    public required RoomHint Hint { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+    /// <summary>
+    /// Whether it says which item it is about.
+    /// </summary>
+    [Parameter]
+    public bool ShowsSlot { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+}

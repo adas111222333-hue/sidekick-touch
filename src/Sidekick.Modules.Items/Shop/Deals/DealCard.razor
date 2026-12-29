@@ -1,0 +1,160 @@
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Characters
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Shop.Saved
+@using Sidekick.Modules.Items.Upgrades
+
+@* One deal: what it costs, what others like it cost, and why. *@
+<div class="page-in rounded-xl border bg-stone-800 overflow-hidden @(Deal.IsGone ? "border-red-900 opacity-60" : Deal.Chance == DealChance.Good && IsStillDeal ? "border-emerald-600" : "border-stone-700/60")">
+    <button type="button" class="w-full flex items-center gap-3 p-2.5 text-left" aria-expanded="@(IsOpen ? "true" : "false")" @onclick="OnToggle">
+        <ItemTile UniqueName="@(Item.IsUnique ? Item.Name : null)" BaseType="@Item.BaseType" Rarity="@Item.Rarity" Fallback="Lucide.Sparkles" Class="w-12 h-14"/>
+        <span class="grow min-w-0 leading-snug">
+            <span class="block truncate @(Item.IsUnique ? "text-orange-400" : "text-yellow-200")">@Item.Name <span class="text-sm text-stone-400">@(Item.BaseType != Item.Name ? Item.BaseType : null)</span></span>
+            <span class="block text-sm text-stone-300">@Deal.Reason</span>
+            <span class="block text-xs text-stone-400">@Speed</span>
+        </span>
+        <span class="shrink-0 text-right leading-tight">
+            @if (Deal.IsGone)
+            {
+                <span class="text-sm text-red-300">Sold already</span>
+            }
+            else
+            {
+                <span class="block text-lg text-white"><Money Exalted="(decimal)Deal.Price" Rates="Rates"/></span>
+                <span class="block text-xs text-stone-400">others from <Money Exalted="(decimal)Deal.Worth" Rates="Rates"/></span>
+                <span class="mt-0.5 inline-block rounded-md px-1.5 text-xs @ChanceColor">@ChanceText</span>
+            }
+        </span>
+    </button>
+    @if (IsOpen)
+    {
+        <div class="page-in px-2.5 pb-2.5">
+            <GameTooltip Item="Item"/>
+            <div class="mt-2 rounded-lg bg-stone-950/60 px-3 py-2 text-sm text-stone-300">
+                @if (IsStillDeal)
+                {
+                    <div>Sell it for a bit less than the others and you make about <span class="text-emerald-300"><Money Exalted="(decimal)Deal.Profit" Rates="Rates"/></span>.</div>
+                }
+                else
+                {
+                    <div class="text-amber-200">The price went up, so there isn't much to gain any more.</div>
+                }
+                <div class="text-xs text-stone-400">@(Deal.Others) like it on sale. Seen @AgeText.Get(Deal.Item.SeenAt).</div>
+            </div>
+            @if (Message != null)
+            {
+                <div class="mt-2 rounded-lg border border-amber-700 bg-amber-950 px-3 py-2 text-sm text-amber-100">@Message</div>
+            }
+        </div>
+    }
+    <div class="flex flex-wrap gap-2 px-2.5 pb-2.5">
+        @if (!Deal.IsGone)
+        {
+            <button type="button" class="grow basis-32 h-12 px-3 rounded-xl bg-violet-700 text-white inline-flex items-center justify-center gap-2 disabled:opacity-50" disabled="@IsChecking" @onclick="BuyAsync"><Icon Svg="Lucide.ExternalLink"/> @(IsChecking ? "Is it still there?" : "Go to it")</button>
+            <button type="button" class="size-12 rounded-xl flex items-center justify-center @(IsSaved ? "bg-violet-950 text-violet-300" : "bg-stone-900 text-stone-300")" aria-label="@(IsSaved ? "Stop watching it" : "Watch it")" title="@(IsSaved ? "Stop watching it" : "Watch it")" @onclick="SaveAsync"><Icon Svg="Lucide.Bookmark"/></button>
+        }
+        <button type="button" class="h-12 px-3 rounded-xl bg-stone-900 text-sm text-stone-300" @onclick="() => Finder.Hide(Deal)">@(Deal.IsGone ? "Remove" : "Not interested")</button>
+    </div>
+    @if (link != null && !Deal.IsGone)
+    {
+        <button type="button" class="px-3 pb-2 min-h-11 text-left text-sm text-violet-300" @onclick="CopyLinkAsync">@(isCopied ? "Copied, paste it in your browser" : "It opens in your browser, press Travel to Hideout there. Nothing opened? Copy the link")</button>
+    }
+</div>
+
+@inject DealFinder Finder
+@inject DealOpener Opener
+@inject SavedChecker Saved
+@inject ShopBook Book
+@inject Sidekick.Common.Platform.IClipboardProvider Clipboard
+
+@code {
+
+    /// <summary>
+    /// The deal.
+    /// </summary>
+    [Parameter]
+    public required Deal Deal { get; set; }
+
+    /// <summary>
+    /// What the currencies are worth.
+    /// </summary>
+    [Parameter]
+    public ShopRates Rates { get; set; } = ShopRates.Unknown;
+
+    /// <summary>
+    /// Whether all stats are shown.
+    /// </summary>
+    [Parameter]
+    public bool IsOpen { get; set; }
+
+    /// <summary>
+    /// Called to show all stats, or to hide them again.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnToggle { get; set; }
+
+    private CopiedItem Item => Deal.Item.Item;
+
+    private bool IsStillDeal => Deal.Worth >= Deal.Price * DealOpener.StillDeal;
+
+    private bool IsChecking { get; set; }
+
+    private string? Message { get; set; }
+
+    private Uri? link;
+
+    private bool isCopied;
+
+    private bool IsSaved => Book.IsSaved($"offer:{Deal.Item.ListingId}");
+
+    private string ChanceText => Deal.Chance switch
+    {
+        _ when !IsStillDeal => "Price went up",
+        DealChance.Good => "Looks good",
+        DealChance.Fair => "Worth a look",
+        _ => "Risky",
+    };
+
+    private string ChanceColor => Deal.Chance switch
+    {
+        _ when !IsStillDeal => "bg-stone-900 text-stone-300",
+        DealChance.Good => "bg-emerald-900 text-emerald-200",
+        DealChance.Fair => "bg-sky-950 text-sky-200",
+        _ => "bg-amber-950 text-amber-200",
+    };
+
+    /// <summary>
+    /// The trade site doesn't say how fast things sell. When all the others are new, the older ones must be gone.
+    /// </summary>
+    private string Speed => $"Listed {AgeText.Get(Deal.ListedAt)}{(Deal.UsualAge switch { { TotalHours: < 24 } => ", others like it are new, so they seem to sell fast", { TotalDays: > 5 } => ", others like it wait for days, so it can take a while to sell", _ => string.Empty })}";
+
+    private async Task BuyAsync()
+    {
+        IsChecking = true;
+        Message = null;
+        try
+        {
+            (var found, Message) = await Opener.GoAsync(Deal);
+            if (found != null) (link, isCopied) = (found, false);
+            else if (!IsOpen && !Deal.IsGone) await OnToggle.InvokeAsync();
+        }
+        finally
+        {
+            IsChecking = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (Deal.Item.ToItem().Offer is { } offer) await Saved.ToggleAsync(offer, "Deal");
+    }
+
+    private async Task CopyLinkAsync()
+    {
+        if (link == null) return;
+
+        await Clipboard.SetText(link.AbsoluteUri);
+        isCopied = true;
+    }
+
+}

@@ -1,0 +1,34 @@
+@* The search texts the author wrote for shops and the stash. *@
+@if (Searches.Count > 0)
+{
+    <BuildCard Title="Search in shops" Icon="Lucide.Search" Class="@Class">
+        <div class="space-y-2">
+            @foreach (var search in Searches)
+            {
+                <CopyRow @key="search.Text" Label="@search.Label" Text="@search.Text" CanSearch="true" Hint="In a shop or your stash, tap the search box and paste it."/>
+            }
+        </div>
+    </BuildCard>
+}
+
+@code {
+
+    [Parameter]
+    public required BuildAdvice Advice { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private IReadOnlyList<GuideSearchString> Searches { get; set; } = [];
+
+    private (BuildGuide? Guide, string? StageId) made;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(made.Guide, Advice.Guide) && made.StageId == Advice.Stage.Id) return;
+
+        made = (Advice.Guide, Advice.Stage.Id);
+        Searches = GuideContent.GetSearchStrings(GuideContent.GetNotes(Advice.Guide, Advice.Stage).ToList());
+    }
+
+}

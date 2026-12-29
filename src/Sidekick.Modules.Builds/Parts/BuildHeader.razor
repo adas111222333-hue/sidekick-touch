@@ -8,6 +8,8 @@
         </div>
     </div>
 
+    @if (HasStages && Advice.Guide.Stages.Count > 1)
+    {
     <div class="flex items-center rounded-md bg-stone-800">
         <button type="button" class="size-11 flex items-center justify-center disabled:opacity-30" disabled="@(Index <= 0)" @onclick="() => Pin(Index - 1)">
             <Icon Svg="Lucide.ChevronLeft"/>
@@ -20,15 +22,7 @@
             <Icon Svg="Lucide.ChevronRight"/>
         </button>
     </div>
-
-    <div class="flex items-center rounded-md bg-stone-800">
-        <button type="button" class="size-11 flex items-center justify-center" @onclick="() => ChangeLevel(-1)"><Icon Svg="Lucide.Minus"/></button>
-        <div class="min-w-20 text-center leading-tight">
-            <div class="text-sm font-medium text-white">Level @Advice.Character.Level</div>
-            <div class="text-xs text-stone-400 truncate max-w-28">@(Advice.Character.AreaName ?? Advice.Character.Name)</div>
-        </div>
-        <button type="button" class="size-11 flex items-center justify-center" @onclick="() => ChangeLevel(1)"><Icon Svg="Lucide.Plus"/></button>
-    </div>
+    }
 </div>
 
 @if (IsListOpen)
@@ -36,12 +30,16 @@
     <StageList Advice="Advice" OnClose="() => IsListOpen = false"/>
 }
 
-@inject ICharacterTracker Tracker
-
 @code {
 
     [Parameter]
     public required new BuildAdvice Advice { get; set; }
+
+    /// <summary>
+    /// Whether the stage can be changed here. The page of the guide has a list of its own.
+    /// </summary>
+    [Parameter]
+    public bool HasStages { get; set; } = true;
 
     private bool IsListOpen { get; set; }
 
@@ -50,12 +48,5 @@
     private int Index => Advice.Guide.Stages.ToList().FindIndex(x => x.Id == Advice.Stage.Id);
 
     private Task Pin(int index) => RunAsync(() => Session.PinStageAsync(Advice.Guide.Stages[index].Id));
-
-    private Task ChangeLevel(int change) => RunAsync(async () =>
-    {
-        // Before the game was started once, there is no character yet that could have a level.
-        var character = Tracker.Current ?? await Tracker.AddAsync("My character", Advice.Guide.ClassName, 1);
-        await Tracker.SetLevelAsync(character.Id, Math.Clamp(character.Level + change, 1, 100));
-    });
 
 }

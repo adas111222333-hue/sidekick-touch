@@ -13,7 +13,7 @@ public static class AppReset
     /// <summary>
     /// The files of the build helper.
     /// </summary>
-    private static readonly string[] BuildFiles = ["builds", "build-opening", "build-simple", "full-set.json"];
+    private static readonly string[] BuildFiles = ["builds", "build-opening", "build-simple", "full-set.json", "deals.json"];
 
     /// <summary>
     /// Settings and what the app remembers. The log and the pictures of the game stay, they are the same after a reset.

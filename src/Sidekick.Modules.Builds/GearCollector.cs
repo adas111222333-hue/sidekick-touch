@@ -13,7 +13,7 @@ public sealed class GearCollector(IBuildSession buildSession) : IItemCollector
     public string Items => "each item you wear";
 
     /// <inheritdoc/>
-    public string Page => "/build/gear";
+    public string Page => "/gear";
 
     /// <inheritdoc/>
     public async Task<string> AddAsync(string text) => await buildSession.EquipAsync(text) is { } slot ? $"Saved: {slot.GetName()}" : "That can't be worn";

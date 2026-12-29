@@ -144,9 +144,6 @@
   <data name="Wiki_Key_Open" xml:space="preserve">
     <value>Ouvrir le Wiki</value>
   </data>
-  <data name="Wiki" xml:space="preserve">
-    <value>Configurations Wiki</value>
-  </data>
   <data name="MouseWheelNavigateStash" xml:space="preserve">
     <value>{0} pour naviguer dans l'inventaire</value>
   </data>

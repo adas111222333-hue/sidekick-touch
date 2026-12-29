@@ -1,19 +1,20 @@
-﻿@using Sidekick.Common.Ui.Localization
 @using Microsoft.Extensions.Options
 
+@* The names are not in the resource files, so updates from the original Sidekick don't conflict with them. *@
 <MenuContainer>
-    <MenuLegend Legend="@Resources.Settings"/>
-    <MenuItem Href="/settings">@Resources.Game</MenuItem>
-    <MenuItem Href="/settings/application">@Resources.Application</MenuItem>
-
+    <MenuItem Href="/settings" Also="@(["/settings/game"])">Game & league</MenuItem>
     @if (Configuration.Value.ApplicationType.SupportsKeybinds())
     {
-        <MenuItem Href="/settings/touch">Touchscreen</MenuItem>
-        <MenuItem Href="/settings/chat">@Resources.Chat_Commands</MenuItem>
-        <MenuItem Href="/settings/regexhotkeys">@Resources.Regex_Hotkeys</MenuItem>
-        <MenuItem Href="/settings/reset">Reset</MenuItem>
+        <MenuItem Href="/settings/keys">Keys</MenuItem>
+        <MenuItem Href="/settings/touch">Touch</MenuItem>
+        <MenuItem Href="/settings/notices">Notices</MenuItem>
     }
+    <MenuItem Href="/settings/look" Also="@(["/settings/application"])">Look</MenuItem>
+    @if (Configuration.Value.ApplicationType.SupportsAuthentication())
+    {
+        <MenuItem Href="/settings/account">Account</MenuItem>
+    }
+    <MenuItem Href="/settings/more" Also="@(["/settings/chat", "/settings/regexhotkeys", "/settings/reset", "/help"])">More</MenuItem>
 </MenuContainer>
 
-@inject IStringLocalizer<UiResources> Resources
 @inject IOptions<SidekickConfiguration> Configuration

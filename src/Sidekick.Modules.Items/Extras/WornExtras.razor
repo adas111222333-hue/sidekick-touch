@@ -1,0 +1,55 @@
+@using Sidekick.Builds.Engine
+@using Sidekick.Modules.Items.Shop
+@using Sidekick.Modules.Items.Shop.Prices
+@using Sidekick.Modules.Items.Shop.Set
+@inherits ShopComponent
+
+@* Runes for the empty sockets and the best anoint for what the character wears already. *@
+@if (Engine.HasCharacter)
+{
+    @if (Plan is { Picks.Count: > 0 } plan)
+    {
+        <ExtraList Plan="plan" Rates="Rates" Title="Cheap and for sure" Note="Runes for your empty sockets and the best anoint, tried on your character." Class="@($"page-in {Class}")"/>
+    }
+    else
+    {
+        <button type="button" class="w-full min-h-12 px-3 py-2 rounded-xl bg-stone-800 text-sm text-stone-200 inline-flex items-center justify-center gap-2 disabled:opacity-60 @Class" disabled="@IsLoading" @onclick="FindAsync"><Icon Svg="Lucide.Gem"/> @(IsLoading ? "Trying every rune and anoint on your character..." : Plan != null ? "Nothing better to add: no socket is free, and no other anoint does more" : "Best runes and anoint for what I wear")</button>
+    }
+}
+
+@inject IDamageEngine Engine
+@inject ExtraAdviser Adviser
+
+@code {
+
+    /// <summary>
+    /// What is taken when the player didn't say how much there is to spend.
+    /// </summary>
+    private const double UsualMoney = 100;
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private ExtraPlan? Plan { get; set; }
+
+    private bool IsLoading { get; set; }
+
+    /// <summary>
+    /// The character changed, so another answer may be right.
+    /// </summary>
+    protected override void OnChanged() => Plan = null;
+
+    private async Task FindAsync()
+    {
+        IsLoading = true;
+        await LoadAsync(async () =>
+        {
+            if (await Engine.GetProfileAsync(Closed) is not { } profile) return;
+
+            var wanted = Advice?.Stage.Gear.Select(x => x.Anointment).OfType<string>().ToList() ?? [];
+            Plan = await Adviser.GetAsync(null, profile.Numbers, new SetRating(SetGoal.Balanced), Book.GetMoney(Rates) is { } money and > 0 ? (double)money : UsualMoney, wanted, Closed);
+        });
+        IsLoading = false;
+    }
+
+}

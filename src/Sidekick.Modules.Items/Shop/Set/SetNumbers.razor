@@ -4,7 +4,7 @@
 <div class="@Class rounded-xl border border-stone-700/60 bg-stone-950/70 p-3">
     <div class="flex items-end gap-4">
         <div class="grow min-w-0">
-            <div class="truncate text-xs text-stone-400">Damage per second@(Profile.Skill is { } skill ? $", {skill.Name}" : "")</div>
+            <div class="truncate text-xs text-stone-400">Damage per second@(Profile.Skill is { } skill ? $", {skill.Name}{(Profile.Other != null ? $" in set {DamageProfile.GetSetName(skill.Set)}" : "")}" : "")</div>
             <div class="font-caps text-3xl leading-none text-white">@Numbers.Damage.ToString("#,0")</div>
         </div>
         <div class="text-right">
@@ -12,6 +12,14 @@
             <div class="font-caps text-3xl leading-none text-white">@Numbers.HitPool.ToString("#,0")</div>
         </div>
     </div>
+    @if (Profile is { Skill: { } main, Other: { } other })
+    {
+        <div class="mt-1.5 text-sm text-stone-300">With set @DamageProfile.GetSetName(other.Set): <span class="text-white">@((Numbers.OtherDamage ?? 0).ToString("#,0"))</span> with @other.Name. Both count, @main.Name twice as much.</div>
+    }
+    @if (Rarity > 0)
+    {
+        <div class="mt-1 text-sm text-stone-300">Item rarity <span class="text-amber-200">+@Rarity.ToString("0")%</span></div>
+    }
     <div class="mt-2 grid grid-cols-4 gap-1.5 text-center">
         @foreach (var (name, value, color) in new[] { ("Life", Numbers.Life, "text-red-300"), ("Energy shield", Numbers.EnergyShield, "text-cyan-200"), ("Evasion", Numbers.Evasion, "text-emerald-300"), ("Armour", Numbers.Armour, "text-stone-200") })
         {
@@ -35,6 +43,12 @@
 
     [Parameter]
     public required DamageProfile Profile { get; set; }
+
+    /// <summary>
+    /// The item rarity of the gear in percent.
+    /// </summary>
+    [Parameter]
+    public double Rarity { get; set; }
 
     [Parameter]
     public string? Class { get; set; }

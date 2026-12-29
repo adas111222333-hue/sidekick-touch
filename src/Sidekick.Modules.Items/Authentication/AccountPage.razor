@@ -1,0 +1,39 @@
+@page "/settings/account"
+@using Sidekick.Common.Settings
+@using Sidekick.Common.Ui.Menu
+@using Sidekick.Common.Ui.Settings
+@using Sidekick.Modules.Items.Shop
+
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <SettingsCard Title="Trade site" Hint="Signed in, the trade site lets me search about twice as often. Your password goes to the site and not to me.">
+                <SearchesLeft/>
+            </SettingsCard>
+            <SettingsCard Title="Your character" Hint="Your account on poe.ninja is where I read your gear, gems and passives from.">
+                <div class="flex flex-wrap items-center gap-3">
+                    <span class="grow">@(string.IsNullOrEmpty(Account) ? "No account yet." : Account)</span>
+                    <button type="button" class="h-11 rounded-lg bg-stone-800 px-4 text-sm" @onclick="@(() => NavigationManager.NavigateTo("/build/builds"))">Change or update it</button>
+                </div>
+            </SettingsCard>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject ISettingsService SettingsService
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private string? Account { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Account = await SettingsService.GetStringAsync(TouchSettingKeys.NinjaAccount);
+        await base.OnInitializedAsync();
+    }
+
+}

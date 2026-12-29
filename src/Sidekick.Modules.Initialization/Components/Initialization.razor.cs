@@ -150,7 +150,7 @@ public partial class Initialization
         if (redirectToHome)
         {
             ViewLocator.Close(SidekickViewType.Splash);
-            ViewLocator.Open(SidekickViewType.Standard, "/item");
+            ViewLocator.Open(SidekickViewType.Standard, "/now");
         }
         else
         {

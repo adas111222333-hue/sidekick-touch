@@ -20,6 +20,16 @@ public sealed record SetRequest(BuildGuide Guide, string? StageId, int Level, do
     public string? MainSkill { get; init; }
 
     /// <summary>
+    /// Gets how much item rarity is wanted.
+    /// </summary>
+    public SetRarity Rarity { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether uniques that the guide doesn't name may be in the set.
+    /// </summary>
+    public bool IsTryingUniques { get; init; } = true;
+
+    /// <summary>
     /// Gets the money as the player typed it in. What it is worth in Exalted Orbs changes every day, and that alone is no reason to start again.
     /// </summary>
     public decimal? Money { get; init; }

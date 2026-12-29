@@ -83,9 +83,73 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     }, cancellationToken);
 
     /// <inheritdoc/>
-    public Task<CraftOptions?> GetCraftAsync(string itemText, CancellationToken cancellationToken = default) => UseAsync(async (engine, _) =>
+    public Task<CraftOptions?> GetCraftAsync(string itemText, CancellationToken cancellationToken = default) => UseAsync<CraftOptions>(async (engine, _) => await AskCraftAsync(engine, itemText, null), cancellationToken, needsCharacter: false);
+
+    /// <inheritdoc/>
+    public Task<CraftOptions?> GetCraftAsync(Outfit outfit, GearSlot slot, CancellationToken cancellationToken = default) => outfit.Gear.TryGetValue(slot, out var text)
+        ? WearAndAskAsync<CraftOptions>(outfit, async engine => await AskCraftAsync(engine, text, slot), cancellationToken)
+        : Task.FromResult<CraftOptions?>(null);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<SocketPlace>?> GetSocketsAsync(Outfit? outfit, IReadOnlyList<string>? names, CancellationToken cancellationToken = default) => WearAndAskAsync<IReadOnlyList<SocketPlace>>(outfit, async engine =>
     {
-        var answer = await engine.AskAsync<CraftAnswer>("craft", new Dictionary<string, object?> { ["text"] = itemText });
+        var answer = await engine.AskAsync<ExtrasAnswer>("sockets", new Dictionary<string, object?> { ["names"] = names });
+        return answer.Places
+            .Where(x => PlaceNames.Find(x.Slot) != null && x.Numbers != null)
+            .Select(x => new SocketPlace(PlaceNames.Find(x.Slot)!.Value, x.Empty, x.Numbers!, x.Runes.Select(ToExtra).ToList()))
+            .ToList();
+    }, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<AnointChoices?> ListAnointsAsync(Outfit? outfit, CancellationToken cancellationToken = default) => WearAndAskAsync<AnointChoices>(outfit, async engine =>
+    {
+        var answer = await engine.AskAsync<ExtrasAnswer>("anoints", new Dictionary<string, object?> { ["onlyNames"] = true });
+        return new AnointChoices(answer.Current, null, answer.Anoints.Select(ToExtra).ToList());
+    }, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<AnointChoices?> TryAnointsAsync(Outfit? outfit, IReadOnlyList<string> names, CancellationToken cancellationToken = default) => WearAndAskAsync<AnointChoices>(outfit, async engine =>
+    {
+        AnointChoices? result = null;
+        foreach (var part in names.Chunk(ItemsPerQuestion))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lastUse = DateTime.UtcNow;
+            var answer = await engine.AskAsync<ExtrasAnswer>("anoints", new Dictionary<string, object?> { ["names"] = part });
+            result = new AnointChoices(answer.Current, answer.Numbers, [.. result?.All ?? [], .. answer.Anoints.Select(ToExtra)]);
+        }
+
+        return result;
+    }, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyList<UniqueTry>?> TryUniquesAsync(Outfit? outfit, IReadOnlyList<GearSlot> slots, IReadOnlyList<string> names, CancellationToken cancellationToken = default) => WearAndAskAsync<IReadOnlyList<UniqueTry>>(outfit, async engine =>
+    {
+        var result = new List<UniqueTry>();
+        foreach (var part in names.Chunk(ItemsPerQuestion))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            lastUse = DateTime.UtcNow;
+            var answer = await engine.AskAsync<ExtrasAnswer>("uniques", new Dictionary<string, object?> { ["names"] = part, ["slots"] = slots.Select(PlaceNames.Get).ToList() });
+            result.AddRange(answer.Uniques.Where(x => PlaceNames.Find(x.Slot) != null && x.Numbers != null).Select(x => new UniqueTry(PlaceNames.Find(x.Slot)!.Value, x.Name, x.Base, x.Lines, x.Numbers!)));
+        }
+
+        return result;
+    }, cancellationToken);
+
+    private static ItemExtra ToExtra(ExtrasAnswer.Entry entry) => new(entry.Name, entry.Text, entry.Count, entry.Needs, entry.Numbers);
+
+    /// <summary>
+    /// Asks something about a planned character, or about the one that is played.
+    /// </summary>
+    private Task<T?> WearAndAskAsync<T>(Outfit? outfit, Func<EngineProcess, Task<T?>> action, CancellationToken cancellationToken)
+        where T : class => outfit == null
+        ? UseAsync((engine, _) => action(engine), cancellationToken)
+        : AskAsync(async engine => await WearAsync(engine, outfit.Character, outfit.Gear, needsProfile: false) ? await action(engine) : null, cancellationToken);
+
+    private static async Task<CraftOptions> AskCraftAsync(EngineProcess engine, string itemText, GearSlot? slot)
+    {
+        var answer = await engine.AskAsync<CraftAnswer>("craft", new Dictionary<string, object?> { ["text"] = itemText, ["slot"] = slot is { } place ? PlaceNames.Get(place) : null });
         var tiers = answer.Modifiers.GroupBy(x => (x.Type, x.Group)).ToDictionary(x => x.Key, x => x.OrderBy(y => y.Tier).ToList());
         return new CraftOptions
         {
@@ -97,7 +161,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             IsGuess = answer.IsGuess,
             Modifiers = answer.Modifiers.Select(x => new CraftModifier(x.Type == "Prefix", x.Group, x.Tier, x.Level, x.Text, GetChange(answer.With, Estimate(tiers[(x.Type, x.Group)], x)))).ToList(),
         };
-    }, cancellationToken, needsCharacter: false)!;
+    }
 
     /// <inheritdoc/>
     public Task<IReadOnlyList<CraftAddition>?> GetRunesAsync(string itemText, CancellationToken cancellationToken = default) => GetAdditionsAsync("runes", x => x.Runes, itemText, cancellationToken);
@@ -204,7 +268,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             logger.LogInformation("[Engine] Loaded a planned level {Level} {Class} in {Time} ms.", character.Level, plan.ClassName, stopwatch.ElapsedMilliseconds);
         }
 
-        if (planned.Has(gear, character.MainSkill) && (planned.Profile != null || !needsProfile)) return true;
+        if (planned.Has(gear, character) && (planned.Profile != null || !needsProfile)) return true;
 
         // Unknown until the answer is there, so an error in between can't leave the wrong gear behind.
         planned = new WornPlan(planned.Key, planned.IsOutdated);
@@ -212,6 +276,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         {
             ["items"] = gear.Where(x => !string.IsNullOrWhiteSpace(x.Value)).ToDictionary(x => PlaceNames.Get(x.Key), x => x.Value),
             ["skill"] = character.MainSkill,
+            ["other"] = character.OtherSkill,
             ["all"] = needsProfile,
         });
         if (worn.Left.Count > 0) logger.LogWarning("[Engine] The planned character can't wear what is in {Slots}.", string.Join(", ", worn.Left));
@@ -222,7 +287,8 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             // A copy, as the caller may go on with the same dictionary.
             Gear = gear.ToDictionary(x => x.Key, x => x.Value),
             MainSkill = character.MainSkill,
-            Profile = skills == null ? null : new DamageProfile(worn.Numbers, skills, skills.FirstOrDefault(x => x.Index == worn.Skill), planned.IsOutdated),
+            OtherSkill = character.OtherSkill,
+            Profile = skills == null ? null : new DamageProfile(worn.Numbers, skills, skills.FirstOrDefault(x => x.Index == worn.Skill), planned.IsOutdated, skills.FirstOrDefault(x => x.Index == worn.Other)),
         };
         return true;
     }
@@ -314,10 +380,10 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     {
         if (loaded is { } last && IsSame(last.Character, character))
         {
-            if (last.Character.MainSkill == character.MainSkill || last.Profile is not { } profile || profile.Skills.FirstOrDefault(x => x.Name == character.MainSkill) is not { } skill) return last.Profile;
+            if (last.Character.MainSkill == character.MainSkill || last.Profile is not { } profile || profile.Skills.Where(x => x.Name == character.MainSkill).MaxBy(x => x.Damage) is not { } skill) return last.Profile;
 
             var chosen = await engine.AskAsync<LoadAnswer>("choose", new Dictionary<string, object?> { ["skill"] = skill.Index });
-            var changed = profile with { Numbers = chosen.Numbers, Skill = skill };
+            var changed = profile with { Numbers = chosen.Numbers, Skill = skill, Other = profile.Skills.FirstOrDefault(x => x.Index == chosen.Other) };
             loaded = (character, changed);
             return changed;
         }
@@ -335,7 +401,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         planned = null;
         var answer = await engine.AskAsync<LoadAnswer>("load", CreateQuestion(root, character));
         var skills = (answer.Skills ?? []).OrderByDescending(x => x.Damage).ToList();
-        var result = new DamageProfile(answer.Numbers, skills, skills.FirstOrDefault(x => x.Index == answer.Skill), answer.IsOutdated);
+        var result = new DamageProfile(answer.Numbers, skills, skills.FirstOrDefault(x => x.Index == answer.Skill), answer.IsOutdated, skills.FirstOrDefault(x => x.Index == answer.Other));
         loaded = (character, result);
         logger.LogInformation("[Engine] Loaded a level {Level} character with {Skills} skills. {Skill} does {Damage:0} damage.", character.Level, skills.Count, result.Skill?.Name ?? "Nothing", result.Numbers.Damage);
         return result;

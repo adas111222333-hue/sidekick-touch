@@ -182,15 +182,32 @@ public static class SearchCatalog
     /// </summary>
     public static IReadOnlyList<SavedSearch> ReadyMade { get; } =
     [
-        new("Leveling: boots with speed", SearchKind.Gear, Choose(false, ("boots", null), ("movement", 10))),
-        new("Leveling: speed, resistances, life", SearchKind.Gear, Choose(false, ("movement", 10), ("fire-res", null), ("cold-res", null), ("lightning-res", null), ("life", 20), ("quivers", null), ("flasks", null))),
-        new("Leveling: + skill levels", SearchKind.Gear, Choose(false, ("any-level", null))),
-        new("Leveling: attack weapon", SearchKind.Gear, Choose(false, ("adds-physical", null), ("more-physical", 30), ("adds-lightning", null), ("adds-cold", null), ("adds-fire", null), ("quivers", null))),
-        new("Rares worth a look (item level 82)", SearchKind.Gear, Choose(false, ("rare", null), ("item-level", 82), ("corrupted", null))),
-        new("Waystones without the deadly mods", SearchKind.Waystones, Choose(false, [.. AreaInformation.WaystoneMods.All.Where(x => x.IsDangerous).Select(x => (x.Id, (int?)null))])),
-        new("Waystones with good loot", SearchKind.Waystones, Choose(false, ("item-rarity", 30), ("pack-size", 15))),
-        new("Tablets: quantity, rarity, pack size", SearchKind.Tablets, Choose(false, ("map-quantity", null), ("map-rarity", null), ("map-pack-size", null), ("map-rare", null))),
+        new("Movement speed boots", SearchKind.Gear, Choose(false, ("boots", null), ("movement", 10))),
+        new("Good for leveling", SearchKind.Gear, Choose(false, ("movement", 10), ("fire-res", null), ("cold-res", null), ("lightning-res", null), ("life", 20), ("quivers", null), ("flasks", null))),
+        new("+ skill levels", SearchKind.Gear, Choose(false, ("any-level", null))),
+        new("Attack weapons", SearchKind.Gear, Choose(false, ("adds-physical", null), ("more-physical", 30), ("adds-lightning", null), ("adds-cold", null), ("adds-fire", null), ("quivers", null))),
+        new("Rares to check", SearchKind.Gear, Choose(false, ("rare", null), ("item-level", 82), ("corrupted", null))),
+        new("Good waystones", SearchKind.Waystones, Choose(false, ("item-rarity", 30), ("pack-size", 15))),
+        new("Without deadly mods", SearchKind.Waystones, Choose(false, [.. AreaInformation.WaystoneMods.All.Where(x => x.IsDangerous).Select(x => (x.Id, (int?)null))])),
+        new("Good tablets", SearchKind.Tablets, Choose(false, ("map-quantity", null), ("map-rarity", null), ("map-pack-size", null), ("map-rare", null))),
     ];
+
+    /// <summary>
+    /// Says in a few words what a search looks for.
+    /// </summary>
+    /// <param name="search">The search.</param>
+    public static string Describe(SavedSearch search)
+    {
+        const int most = 5;
+        var chosen = Get(search.Kind).SelectMany(section => section.Options.Where(x => search.Choices.Options.ContainsKey(x.Id)).Select(option => (section.Mode, option))).ToList();
+        var wanted = chosen.Where(x => x.Mode != SearchMode.None).Select(x => search.Choices.Options[x.option.Id] is { } least && x.option.HasNumber ? $"{x.option.Label} {least}{x.option.Unit.Replace("+", string.Empty, StringComparison.Ordinal)}+" : x.option.Label).ToList();
+        var unwanted = chosen.Where(x => x.Mode == SearchMode.None).Select(x => x.option.Label).ToList();
+        var text = string.Join(", ", wanted.Take(most)) + (wanted.Count > most ? ", ..." : string.Empty);
+        if (unwanted.Count == 0) return text;
+
+        var without = unwanted.Count > 2 ? $"without {unwanted.Count} others" : $"without {string.Join(", ", unwanted).ToLowerInvariant()}";
+        return text.Length > 0 ? $"{text}, {without}" : $"W{without[1..]}".Replace("others", "mods that often kill", StringComparison.Ordinal);
+    }
 
     private static SearchChoices Choose(bool needsAll, params (string Id, int? Minimum)[] options) =>
         new() { NeedsAll = needsAll, Options = options.ToDictionary(x => x.Id, x => x.Minimum) };

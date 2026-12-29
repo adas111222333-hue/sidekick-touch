@@ -62,7 +62,12 @@ public static class BuildStyles
             "guide" => step.StageId,
             _ => null,
         };
-        return $"/build/{GetTab(step.Kind)}{(target == null ? string.Empty : $"/{Uri.EscapeDataString(target)}")}";
+        return GetTab(step.Kind) switch
+        {
+            "next" => "/now",
+            "gear" => target == null ? "/gear" : $"/gear/wear/{target}",
+            var tab => $"/build/{tab}{(target == null ? string.Empty : $"/{Uri.EscapeDataString(target)}")}",
+        };
     }
 
     /// <summary>

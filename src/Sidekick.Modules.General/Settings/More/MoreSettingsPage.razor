@@ -1,0 +1,36 @@
+@page "/settings/more"
+
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <div class="grid gap-3 min-[900px]:grid-cols-2">
+                @foreach (var (title, hint, page, icon) in Entries)
+                {
+                    <button type="button" @key="page" class="flex items-center gap-3 rounded-xl border border-stone-700/60 bg-stone-950/60 p-4 text-left" @onclick="() => NavigationManager.NavigateTo(page)">
+                        <Icon Svg="icon" Class="shrink-0 text-violet-300"/>
+                        <span class="grow leading-snug"><span class="block text-white">@title</span><span class="block text-sm text-stone-400">@hint</span></span>
+                        <Icon Svg="Lucide.ChevronRight" Class="shrink-0 text-stone-500"/>
+                    </button>
+                }
+            </div>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject NavigationManager NavigationManager
+
+@code {
+
+    private static readonly (string Title, string Hint, string Page, SvgIcon Icon)[] Entries =
+    [
+        ("Version and updates", "What you have, and whether there is something newer", "/help", Lucide.Info),
+        ("Log and crashes", "For when something doesn't work", "/help/logs", Lucide.FileText),
+        ("Chat commands", "Your own messages and commands on a key", "/settings/chat", Lucide.MessageCircle),
+        ("Search hotkeys", "A search text for your stash on a key", "/settings/regexhotkeys", Lucide.Regex),
+        ("Reset", "Start over with your builds or with everything", "/settings/reset", Lucide.RotateCcw),
+    ];
+
+}

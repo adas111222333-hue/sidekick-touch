@@ -1,0 +1,68 @@
+@page "/gear"
+@page "/gear/{Tab}"
+@page "/gear/{Tab}/{Target}"
+@page "/build/gear"
+@page "/build/gear/{Target}"
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Shop
+@using Sidekick.Modules.Items.Shop.Set
+@inherits ShopComponent
+
+@* Everything about gear for the build: what is worn, what to buy next, and a whole new set. *@
+<LayoutMenu>
+    <ChildContent>
+        <div class="text-stone-200">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900 flex flex-wrap items-center gap-2"><div class="segments grid! grid-cols-3 grow">
+                @foreach (var (id, label, icon) in Tabs)
+                {
+                    <button type="button" @key="id" @onclick="() => Open(id)" class="flex items-center justify-center gap-2 h-11! px-1! font-caps text-base whitespace-nowrap @(id == Current ? "is-on" : "")">
+                        <Icon Svg="icon"/>
+                        <span>@label</span>
+                    </button>
+                }
+            </div><MoneyInput/></div>
+            <div class="@(BuildRescue.IsSimple ? "" : "page-in") px-3 pb-3" @key="Current">
+                @switch (Current)
+                {
+                    case "set":
+                        <SetTab/> break;
+                    case "buy":
+                        <ListTab/> break;
+                    default:
+                        <WornTab Target="@(Enum.TryParse<GearSlot>(Target, out var slot) ? slot : null)"/> break;
+                }
+            </div>
+            <UndoBar/>
+        </div>
+    </ChildContent>
+    <BottomContent>
+        <ShopFooter/>
+    </BottomContent>
+</LayoutMenu>
+
+@code {
+
+    private static readonly (string Id, string Label, SvgIcon Icon)[] Tabs =
+    [
+        ("wear", "My gear", Lucide.Shirt),
+        ("set", "Full set", Lucide.Layers),
+        ("buy", "Shopping list", Lucide.ListChecks),
+    ];
+
+    [Parameter]
+    public string? Tab { get; set; }
+
+    /// <summary>
+    /// The slot to show first, or null.
+    /// </summary>
+    [Parameter]
+    public string? Target { get; set; }
+
+    private string Current => Tabs.Any(x => x.Id == Tab) ? Tab! : Target != null ? Tabs[0].Id : Place.GearTab;
+
+    protected override void OnParametersSet() => Place.GearTab = Current;
+
+    private void Open(string tab) => Navigation.NavigateTo($"/gear/{tab}");
+
+}

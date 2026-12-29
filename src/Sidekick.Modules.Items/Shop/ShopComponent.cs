@@ -11,6 +11,8 @@ public abstract class ShopComponent : BuildComponent
 {
     private readonly CancellationTokenSource closing = new();
 
+    private (decimal?, string) money;
+
     /// <summary>
     /// Creates the component.
     /// </summary>
@@ -66,6 +68,7 @@ public abstract class ShopComponent : BuildComponent
         // The page can be closed again before the build was loaded.
         if (Closed.IsCancellationRequested) return;
 
+        money = (Book.Current.Money, Book.Current.MoneyCurrency);
         Book.Changed += OnBookChanged;
         await LoadAsync(async () =>
         {
@@ -95,9 +98,23 @@ public abstract class ShopComponent : BuildComponent
     /// </summary>
     protected void Refresh() => _ = InvokeAsync(StateHasChanged);
 
+    /// <summary>
+    /// Called when the player can spend another amount of money, before the component is drawn again.
+    /// </summary>
+    protected virtual void OnMoneyChanged()
+    {
+    }
+
     private void OnBookChanged() => _ = InvokeAsync(() =>
     {
         Rates = Rates with { Shown = Book.Current.ShownCurrency };
+        var next = (Book.Current.Money, Book.Current.MoneyCurrency);
+        if (next != money)
+        {
+            money = next;
+            OnMoneyChanged();
+        }
+
         StateHasChanged();
     });
 

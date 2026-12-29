@@ -83,7 +83,7 @@ public static class BuildRescue
     /// <returns>The page to show now.</returns>
     public static string OnStuck(string page)
     {
-        if (!page.StartsWith("/build", StringComparison.Ordinal)) return page;
+        if (!page.StartsWith("/build", StringComparison.Ordinal) && !page.StartsWith("/gear", StringComparison.Ordinal) && !page.StartsWith("/now", StringComparison.Ordinal)) return page;
 
         if (IsSimple) return "/build-help";
 

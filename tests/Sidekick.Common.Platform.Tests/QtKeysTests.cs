@@ -9,6 +9,8 @@ public class QtKeysTests
     [InlineData("Ctrl+D", 0x04000044)]
     [InlineData("Alt+W", 0x08000057)]
     [InlineData("Alt+F", 0x08000046)]
+    [InlineData("Alt+G", 0x08000047)]
+    [InlineData("Alt+X", 0x08000058)]
     [InlineData("Meta+D", 0x10000044)]
     [InlineData("Ctrl+Shift+D", 0x06000044)]
     [InlineData("Ctrl+Alt+D", 0x0C000044)]

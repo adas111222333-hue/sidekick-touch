@@ -1,0 +1,70 @@
+@page "/settings/keys"
+@using Sidekick.Common.Ui.Views
+@using Sidekick.Modules.General.Settings.Game
+
+@* Every hotkey of the app is here, and nowhere else. *@
+<LayoutMenu>
+    <LeftContent>
+        <SidekickSettingsMenu/>
+    </LeftContent>
+    <ChildContent>
+        <AppContainer>
+            <SettingsCard Title="While playing" Hint="Click a key and press another one to change it.">
+                <div class="grid gap-x-6 gap-y-4 min-[900px]:grid-cols-2">
+                    <HotkeyRow Label="@SettingResources.Key_OpenItem" SettingKey="@SettingKeys.KeyOpenPriceCheck" Hint="For the item under your mouse."/>
+                    <HotkeyRow Label="Open or close Sidekick" SettingKey="@DesktopSettingKeys.OpenSidekick" Hint="Where you left it. While a notice is there, it opens what that is about."/>
+                    <HotkeyRow Label="Put an item on the sell pile" SettingKey="@DesktopSettingKeys.AddToSellPile" Hint="Nothing opens. A short notice says what it is about worth."/>
+                    <HotkeyRow Label="Go to a deal" SettingKey="@DesktopSettingKeys.GoToDeal" Hint="Works for 5 minutes after a deal was shown above the game. It opens in your browser, and there you press Travel to Hideout."/>
+                    <HotkeyRow Label="@Resources.Key_Close" SettingKey="@SettingKeys.KeyClose" Hint="Only while a window of Sidekick is open."/>
+                </div>
+                <SettingCheckboxEditor SettingKey="@SettingKeys.EscapeClosesOverlays" Label="@Resources.EscapeClosesOverlays"/>
+            </SettingsCard>
+
+            <SettingsCard Title="Inside the window" Hint="These always work, except while you type.">
+                <div><button type="button" class="h-11 rounded-lg bg-stone-800 px-4 text-sm" @onclick="KeyList.Open"><span class="inline-flex items-center gap-2"><Icon Svg="Lucide.Keyboard"/> Show all keys</span></button></div>
+            </SettingsCard>
+
+            <MoreOptions>
+                <SettingsCard Title="Straight to a page" Hint="Not set, since you get there with 1 to 4 once Sidekick is open. Avoid keys you walk or fight with.">
+                    <div class="grid gap-x-6 gap-y-4 min-[900px]:grid-cols-2">
+                        <HotkeyRow Label="Now" SettingKey="@DesktopSettingKeys.OpenNow"/>
+                        <HotkeyRow Label="Build" SettingKey="@DesktopSettingKeys.OpenBuild"/>
+                        <HotkeyRow Label="Gear" SettingKey="@DesktopSettingKeys.OpenGear"/>
+                        <HotkeyRow Label="Money" SettingKey="@DesktopSettingKeys.OpenMoney"/>
+                    </div>
+                </SettingsCard>
+                <SettingsCard Title="The item under your mouse">
+                    <div class="grid gap-x-6 gap-y-4 min-[900px]:grid-cols-2">
+                        <HotkeyRow Label="@Resources.Key_FindItems" SettingKey="@SettingKeys.KeyFindItems"/>
+                        <HotkeyRow Label="@Resources.Key_Open_In_Craft_Of_Exile" SettingKey="@SettingKeys.KeyOpenInCraftOfExile"/>
+                        <HotkeyRow Label="@Resources.Wiki_Key_Open" SettingKey="@SettingKeys.KeyOpenWiki"/>
+                        <PreferredWikiEditor/>
+                    </div>
+                </SettingsCard>
+                <SettingsCard Title="Mouse wheel">
+                    <SettingCheckboxEditor SettingKey="@SettingKeys.MouseWheelNavigateStash" Label="">
+                        <TextWithKeybinds Format="@Resources.MouseWheelNavigateStash" Keybind="Ctrl+MWheel"/>
+                    </SettingCheckboxEditor>
+                    <SettingCheckboxEditor SettingKey="@SettingKeys.MouseWheelNavigateStashReverse" Label="@Resources.MouseWheelNavigateStashReverse"/>
+                </SettingsCard>
+            </MoreOptions>
+
+            <RestoreDefaults Keys="Keys"/>
+        </AppContainer>
+    </ChildContent>
+</LayoutMenu>
+
+@inject IStringLocalizer<SettingsResources> SettingResources
+@inject IStringLocalizer<GeneralResources> Resources
+@inject KeyListState KeyList
+
+@code {
+
+    private static readonly string[] Keys =
+    [
+        .. DesktopSettingKeys.Defaults.Keys,
+        SettingKeys.KeyOpenPriceCheck, SettingKeys.KeyClose, SettingKeys.EscapeClosesOverlays, SettingKeys.KeyFindItems, SettingKeys.KeyOpenInCraftOfExile, SettingKeys.KeyOpenWiki,
+        SettingKeys.PreferredWiki, SettingKeys.MouseWheelNavigateStash, SettingKeys.MouseWheelNavigateStashReverse,
+    ];
+
+}

@@ -660,6 +660,6 @@
     /// </summary>
     private Task OpenInBrowserAsync(Uri uri) => Browser.OpenAsync(uri);
 
-    private void GoBack() => Navigation.NavigateTo(IsFromShop ? "/shop" : $"/build/gear/{Slot}");
+    private void GoBack() => Navigation.NavigateTo(IsFromShop ? "/gear/buy" : $"/gear/wear/{Slot}");
 
 }

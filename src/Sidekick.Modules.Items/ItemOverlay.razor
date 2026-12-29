@@ -1,133 +1,120 @@
 @page "/item/{itemText}"
-@using Sidekick.Apis.Poe.Trade.Clients
-@using Sidekick.Common.Cache
 @using Sidekick.Common.Extensions
-@using Sidekick.Common.Ui.Api
-@using Sidekick.Common.Ui.Tabs
+@using Sidekick.Common.Settings
+@using Sidekick.Game
+@using Sidekick.Game.ItemClasses
 @using Sidekick.Game.Parser
 @using Sidekick.Game.Parser.Items
 @using Sidekick.Modules.Items.AreaInformation
-@using Sidekick.Modules.Items.Authentication
 @using Sidekick.Modules.Items.Components
 @using Sidekick.Modules.Items.Craft
-@using Sidekick.Modules.Items.Exchange
 @using Sidekick.Modules.Items.ItemInfo
-@using Sidekick.Modules.Items.Tools.Chromatic
+@using Sidekick.Modules.Items.QuickPrice
+@using Sidekick.Modules.Items.Recent
 @using Sidekick.Modules.Items.Trade.Filters
 @using Sidekick.Modules.Items.Valuation
 @using Sidekick.Modules.Items.Wiki
-@using Sidekick.Modules.Items.Trade
-@using Sidekick.Modules.Builds.Parts
-@using Sidekick.Modules.Items.QuickPrice
-@using Sidekick.Modules.Items.Recent
 
-<LayoutItem>
+@* One item: what it is worth, what to do with it, and the items that prove it. Everything else is one tap further. *@
+<LayoutItem IsLeftOpen="IsAdjusting">
     <LeftContent>
         @if (Item != null)
         {
-            <CascadingValue Value="Item"
-                            IsFixed="true">
-                <FiltersComponent/>
-            </CascadingValue>
+            <CascadingValue Value="Item" IsFixed="true"><FiltersComponent @key="Item.Id"/></CascadingValue>
         }
     </LeftContent>
     <ChildContent>
-        @if (Item != null)
+        @if (Item is { } item)
         {
-            <CascadingValue Value="Item"
-                            IsFixed="true">
-                <AppContainer>
-                    <BuildVerdict ItemText="@ItemText.DecodeBase64Url()"/>
-                    <div class="sticky top-0 z-10 pb-1 mb-2 -mt-3 pt-2 bg-stone-900">
-                        <TabList @ref="TabList"
-                                 OnChange="StateHasChanged">
-                            <ChildContent>
-                                <AreaTab/>
-                                <ExchangeTab/>
-                                <ValuationTab/>
-                                <TradeTab/>
-                                <CraftTab ItemText="@ItemText.DecodeBase64Url()"/>
-                                @* Removed. Restore with #1168
-                                <ToolTab/>
-                                *@
-                                <WikiTab/>
-                            </ChildContent>
-                            <RightContent>
-                                <LeagueText/>
-                            </RightContent>
-                        </TabList>
+            <CascadingValue Value="item" IsFixed="true" @key="item.Id">
+                <div class="mx-auto max-w-5xl space-y-3 p-3 text-stone-200">
+                    <ItemTitle/>
 
-                        @switch (TabList?.SelectedTab)
+                    @if (IsArea)
+                    {
+                        <AreaResult/>
+                    }
+
+                    <div class="flex flex-wrap items-stretch gap-3">
+                        <div class="min-w-0 grow basis-[21rem]"><PriceCard/></div>
+                        @if (!IsArea)
                         {
-                            case "trade":
-                                <TradeSticky/> break;
+                            <div class="min-w-0 grow basis-[21rem]"><DecisionCard ItemText="@item.Text.Text"/></div>
                         }
                     </div>
 
-                    @switch (TabList?.SelectedTab)
+                    <PriceActions IsAdjusting="IsAdjusting" OnAdjust="AdjustAsync" IsCrafting="IsCrafting" OnCraft="() => IsCrafting = !IsCrafting"/>
+
+                    @if (IsCrafting)
                     {
-                        case "area":
-                            <AreaResult/> break;
-                        case "trade":
-                            <QuickPriceCard/>
-                            <ItemInfoCard/>
-                            <TradeResult/> break;
-                        case "craft":
-                            <CraftPage ItemText="@(ItemText.DecodeBase64Url() ?? string.Empty)"/> break;
-                        case "exchange":
-                            <ExchangeResult/> break;
-                        case "valuation":
-                            <ItemInfoCard/>
-                            <ValuationResult/> break;
-                        case "chromatic":
-                            <ChromaticCalculator/> break;
+                        <CraftPage ItemText="@item.Text.Text"/>
                     }
-                </AppContainer>
+                    else
+                    {
+                        <SimilarItems/>
+                        @if (!IsArea)
+                        {
+                            <ItemInfoCard/>
+                        }
+                        <ValuationResult/>
+                    }
+                    <WikiLinks/>
+                </div>
             </CascadingValue>
         }
     </ChildContent>
     <BottomContent>
-        <div class="px-2 py-1 border-t border-stone-700 flex flex-wrap items-center gap-2 justify-end mt-1">
+        <div class="mt-1 flex flex-wrap items-center justify-end gap-2 border-t border-stone-700 px-2 py-1">
             <Sidekick.Modules.Items.Shop.SearchesLeft/>
-            <button type="button" class="inline-flex items-center gap-2 h-11 px-3 rounded-md text-sm bg-stone-800 text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/item/recent"))"><Icon Svg="Lucide.Clock"/> Checked lately</button>
+            <button type="button" class="inline-flex h-11 items-center gap-2 rounded-md bg-stone-800 px-3 text-sm text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/item"))"><Icon Svg="Lucide.Clock"/> Checked lately</button>
         </div>
     </BottomContent>
 </LayoutItem>
 
-@inject TradeService TradeService
+@inject PriceCheckService Check
 @inject ItemParser ItemParser
-@inject IScopedCacheProvider ScopedCacheProvider
 @inject RecentItems RecentItems
+@inject ISettingsService SettingsService
 @inject NavigationManager NavigationManager
 
 @code {
-
-    public const string ScopedCacheKey = "ItemText";
 
     [Parameter]
     public required string ItemText { get; set; }
 
     private Item? Item { get; set; }
 
-    private TabList? TabList { get; set; }
+    /// <summary>
+    /// Whether all the stats and numbers of the search are shown to change them.
+    /// </summary>
+    private bool IsAdjusting { get; set; }
+
+    private bool IsCrafting { get; set; }
+
+    private bool IsArea => Item?.ItemClass?.IsArea() == true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsAdjusting = await SettingsService.GetBoolAsync(PriceCheckService.AdjustSettingKey);
+        await base.OnInitializedAsync();
+    }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (Item != null)
-        {
-            Item = null;
-            StateHasChanged();
-            await Task.Delay(100);
-        }
+        var text = ItemText.DecodeBase64Url();
+        if (Item != null && Item.Text.Text == text) return;
 
-        TradeService.Init();
-        var itemText = ItemText.DecodeBase64Url();
-        Item = ItemParser.ParseItem(itemText);
+        IsCrafting = false;
+        Item = ItemParser.ParseItem(text);
         RecentItems.Add(Item);
-
-        ScopedCacheProvider.Set(ScopedCacheKey, itemText ?? "");
-
+        await Check.StartAsync(Item);
         await base.OnParametersSetAsync();
+    }
+
+    private Task AdjustAsync()
+    {
+        IsAdjusting = !IsAdjusting;
+        return SettingsService.SetAsync(PriceCheckService.AdjustSettingKey, IsAdjusting);
     }
 
 }

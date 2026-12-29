@@ -10,7 +10,12 @@ public sealed class ShopPlace
     /// <summary>
     /// The last page of the shop.
     /// </summary>
-    public string Tab { get; set; } = "list";
+    public string Tab { get; set; } = "deals";
+
+    /// <summary>
+    /// The last page about gear.
+    /// </summary>
+    public string GearTab { get; set; } = "wear";
 
     /// <summary>
     /// The stage of the guide the shopping list is for, or null for the one of the character.
@@ -41,6 +46,16 @@ public sealed class ShopPlace
     /// The skill whose damage counts for the full set, or null for the strongest one of the guide.
     /// </summary>
     public string? SetSkill { get; set; }
+
+    /// <summary>
+    /// How much item rarity the full set should have.
+    /// </summary>
+    public Set.SetRarity SetRarity { get; set; }
+
+    /// <summary>
+    /// Whether the full set may have uniques that the guide doesn't name.
+    /// </summary>
+    public bool IsTryingUniques { get; set; } = true;
 
     /// <summary>
     /// Whether the full set may use what the player has already.

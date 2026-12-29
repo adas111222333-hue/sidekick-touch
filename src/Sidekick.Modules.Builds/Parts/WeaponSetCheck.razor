@@ -1,29 +1,11 @@
+@* Whether everything is in the right weapon set. Shows nothing where there is nothing to fix. *@
 @if (Sets.IsUsed)
 {
-    <div class="rounded-xl bg-stone-950/60 p-3 border @(Sets.Mistakes > 0 ? "border-orange-500" : "border-transparent")">
-        <div class="flex items-center gap-2 mb-1">
-            <Icon Svg="Lucide.Swords" Class="text-violet-400"/>
-            <span class="font-caps text-white">Weapon sets</span>
-        </div>
-
-        @if (Sets.IsSwapped)
-        {
-            <div class="text-sm text-stone-300 mb-1.5">You use set I and II the other way around than the guide. That's fine, I turned the guide around for you.</div>
-        }
-
-        @if (!Sets.PassivesAreKnown)
-        {
-            <div class="text-sm text-stone-400">Passives: load or update your character on the Builds page, then I check them.</div>
-        }
-        else if (Sets.WrongPassives.Count == 0)
-        {
-            <div class="text-sm text-emerald-400">✓ Passives are in the right sets</div>
-        }
-        else
-        {
-            <div class="text-sm text-orange-300">✕ @(Sets.PassivesAreSwapped ? "The passives of set I and II are mixed up" : $"{Sets.WrongPassives.Count} {(Sets.WrongPassives.Count == 1 ? "passive is" : "passives are")} in the wrong set")</div>
-            @if (!ShowsSkills)
-            {
+    @switch (Part)
+    {
+        case WeaponSetPart.Passives when Sets.WrongPassives.Count > 0:
+            <div class="rounded-xl border border-orange-500 bg-stone-950/60 p-3">
+                <div class="text-sm text-orange-300">@(Sets.PassivesAreSwapped ? "The passives of set I and II are mixed up" : $"{Sets.WrongPassives.Count} {(Sets.WrongPassives.Count == 1 ? "passive is" : "passives are")} in the wrong weapon set")</div>
                 <div class="space-y-1 my-1.5">
                     @foreach (var wrong in Sets.WrongPassives.Take(ShowsAll ? int.MaxValue : FewPassives))
                     {
@@ -35,7 +17,7 @@
                                     <SetChip Sets="BuildStyles.GetSets(wrong.WeaponSet)"/> →
                                     @if (wrong.WantedSet == 0)
                                     {
-                                        <span class="text-stone-200">normal point</span>
+                                        <span class="text-stone-200">main tree</span>
                                     }
                                     else
                                     {
@@ -50,25 +32,17 @@
                         <button type="button" class="w-full h-11 rounded-lg bg-stone-800 text-sm text-stone-300" @onclick="() => ShowsAll = !ShowsAll">@(ShowsAll ? "Show less" : $"{Sets.WrongPassives.Count - FewPassives} more")</button>
                     }
                 </div>
-                <button type="button" class="w-full h-11 mb-1 rounded-lg bg-emerald-800 text-sm text-white" @onclick="() => OnFixed.InvokeAsync(Sets.WrongPassives)">I fixed @(Sets.WrongPassives.Count == 1 ? "it" : "them")</button>
-            }
-        }
-
-        @foreach (var weapon in Sets.Weapons)
-        {
-            <div class="text-sm @(weapon.IsRight == true ? "text-emerald-400" : weapon.IsRight == false ? "text-orange-300" : "text-stone-400")">
-                @(weapon.IsRight == true ? "✓" : weapon.IsRight == false ? "✕" : "–") @BuildStyles.GetSetName(BuildStyles.GetSets(weapon.WeaponSet)): @weapon.Wanted@(weapon.IsRight == false ? $", you have {weapon.Worn}" : weapon.IsRight == null ? ", yours isn't loaded" : "")
+                <button type="button" class="w-full h-11 rounded-lg bg-emerald-800 text-sm text-white" @onclick="() => OnFixed.InvokeAsync(Sets.WrongPassives)">I fixed @(Sets.WrongPassives.Count == 1 ? "it" : "them")</button>
             </div>
-        }
+            break;
 
-        @if (ShowsSkills && Sets.Skills.Count > 0)
-        {
-            <div class="mt-2 pt-2 border-t border-stone-800">
-                <div class="text-sm text-stone-300 mb-1.5">Skills to bind to one set. The game doesn't tell me this one, so look at each skill in your skill window and tick it here.</div>
+        case WeaponSetPart.Skills when Sets.Skills.Count > 0:
+            <BuildCard Title="Bind to a weapon set" Icon="Lucide.Swords">
+                <div class="text-sm text-stone-300 mb-1.5">In the game, open the skill and tick only this set. The game doesn't tell me about it, so tick it here when it's done.</div>
                 <div class="space-y-1">
-                    @foreach (var skill in Sets.Skills)
+                    @foreach (var skill in Sets.Skills.OrderBy(x => x.IsDone))
                     {
-                        <button type="button" @key="(skill.Skill.Skill.GemId ?? skill.Skill.Skill.Name, skill.WeaponSet)" class="w-full min-h-12 px-2 rounded-lg bg-stone-800 text-left flex items-center gap-2" @onclick="() => OnTickSkills.InvokeAsync(([skill], !skill.IsDone))">
+                        <button type="button" @key="(skill.Skill.Skill.GemId ?? skill.Skill.Skill.Name, skill.WeaponSet)" class="w-full min-h-12 px-2 rounded-lg bg-stone-800 text-left flex items-center gap-2 @(skill.IsDone ? "opacity-60" : "")" @onclick="() => OnTickSkills.InvokeAsync(([skill], !skill.IsDone))">
                             <span class="size-7 shrink-0 rounded-full border-2 flex items-center justify-center @(skill.IsDone ? "bg-emerald-700 border-emerald-500 text-white" : "border-stone-500 text-transparent")"><Icon Svg="Lucide.Check"/></span>
                             <span class="grow min-w-0">
                                 <span class="block text-sm leading-tight text-stone-100">@skill.Skill.Skill.Name</span>
@@ -81,9 +55,22 @@
                         </button>
                     }
                 </div>
+            </BuildCard>
+            break;
+
+        case WeaponSetPart.Weapons when Sets.Weapons.Any(x => x.IsRight != true) || Sets.IsSwapped:
+            <div class="rounded-xl bg-stone-950/60 p-3 text-sm border @(Sets.Weapons.Any(x => x.IsRight == false) ? "border-orange-500" : "border-transparent")">
+                @if (Sets.IsSwapped)
+                {
+                    <div class="text-stone-300">You use set I and II the other way around than the guide. That's fine, I turned the guide around for you.</div>
+                }
+                @foreach (var weapon in Sets.Weapons.Where(x => x.IsRight != true))
+                {
+                    <div class="@(weapon.IsRight == false ? "text-orange-300" : "text-stone-400")">@BuildStyles.GetSetName(BuildStyles.GetSets(weapon.WeaponSet)): @weapon.Wanted@(weapon.IsRight == false ? $", you have {weapon.Worn}" : ", yours isn't loaded")</div>
+                }
             </div>
-        }
-    </div>
+            break;
+    }
 }
 
 @code {
@@ -94,10 +81,10 @@
     public required WeaponSetsAdvice Sets { get; set; }
 
     /// <summary>
-    /// Whether the skills are listed, or else the passives.
+    /// What to check.
     /// </summary>
     [Parameter]
-    public bool ShowsSkills { get; set; }
+    public required WeaponSetPart Part { get; set; }
 
     /// <summary>
     /// The passive that is marked in the tree.

@@ -28,6 +28,7 @@ public static class StartupExtensions
         services.AddSingleton<GuidePageWatcher>();
         services.AddSingleton<GameArtCache>();
         services.AddTransient<IStartupFilter, GameArtStartupFilter>();
+        services.AddSidekickInitializableService<BuildHints>();
         PageWatch.Stuck = BuildRescue.OnStuck;
         return services;
     }

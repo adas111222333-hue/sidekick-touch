@@ -67,8 +67,8 @@ internal sealed partial class PlannedCharacterCode(IBuildGameData gameData, ICam
                     new XAttribute("id", 1),
                     new XAttribute("title", "Default"),
                     new XElement("Input", new XAttribute("name", "resistancePenalty"), new XAttribute("number", GetPenalty(level))))));
-        var inSets = passives.Where(x => x.WeaponSet > 0).GroupBy(x => x.NodeId).Select(x => new PlannedPassive(x.Key, x.Select(y => y.WeaponSet).ToList())).ToList();
-        return new PlannedCode(root, info.Name, GetRewards(level), inSets.Any(x => x.Sets.Count > 1) ? inSets : []);
+        var shared = passives.Where(x => x.WeaponSet > 0).GroupBy(x => x.NodeId).Where(x => x.Count() > 1).Select(x => x.Key).ToList();
+        return new PlannedCode(root, info.Name, GetRewards(level), shared);
     }
 
     /// <summary>

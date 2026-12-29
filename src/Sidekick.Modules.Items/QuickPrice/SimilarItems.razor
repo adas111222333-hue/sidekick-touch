@@ -1,0 +1,133 @@
+@using Sidekick.Apis.Poe.Trade.Results
+@using Sidekick.Modules.Items.Trade
+@using Sidekick.Modules.Items.Trade.Items
+@implements IDisposable
+
+@* The items on sale the price comes from, with what is different about them. *@
+@if (Trade.TradeItems.Count > 0)
+{
+    <div>
+        <div class="mb-1.5 flex flex-wrap items-baseline gap-x-3">
+            <span class="font-caps text-lg text-white">Like it, on sale</span>
+            <span class="text-sm text-stone-400">the cheapest first@(Trade.ItemTradeResult?.Total > Shown.Count ? $", {Shown.Count} of {Trade.ItemTradeResult.Total}" : "")</span>
+        </div>
+        <div class="space-y-1.5">
+            @foreach (var offer in Shown)
+            {
+                var isIgnored = Check.Estimate?.Ignored.Contains(offer.Id) == true;
+                <div @key="offer.Id" class="overflow-hidden rounded-xl border border-stone-700/60 bg-stone-800 @(isIgnored ? "opacity-60" : "")">
+                    <button type="button" class="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left" @onclick="() => Opened = Opened == offer.Id ? null : offer.Id">
+                        <span class="w-24 shrink-0 text-lg"><Money Amount="offer.Listing.Price?.Amount" Currency="@offer.Listing.Price?.Currency" Unknown="no price" Class="text-white"/></span>
+                        <span class="min-w-0 grow text-sm">
+                            @if (isIgnored)
+                            {
+                                <span class="text-amber-300">Too cheap to be true, so I don't count it</span>
+                            }
+                            else if (GetDifferences(offer) is { } differences)
+                            {
+                                @if (differences.Count == 0)
+                                {
+                                    <span class="text-stone-300">Just like yours</span>
+                                }
+                                <span class="flex flex-wrap gap-x-3 gap-y-0.5">
+                                    @foreach (var difference in differences.Take(MostDifferences))
+                                    {
+                                        <span @key="difference.Text" class="whitespace-nowrap @(difference.IsMore ? "text-emerald-300" : "text-orange-300")">@difference.Text</span>
+                                    }
+                                    @if (differences.Count > MostDifferences)
+                                    {
+                                        <span class="text-stone-400">and more</span>
+                                    }
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-stone-300">@(string.IsNullOrEmpty(offer.Item.Name) ? offer.Item.Type : offer.Item.Name)</span>
+                            }
+                        </span>
+                        <span class="shrink-0 text-xs text-stone-400"><TextAge Date="offer.Listing.Indexed"/></span>
+                        <Icon Svg="@(Opened == offer.Id ? Lucide.ChevronUp : Lucide.ChevronDown)" Class="shrink-0 text-stone-400"/>
+                    </button>
+                    @if (Opened == offer.Id && Check.Item is { } item)
+                    {
+                        <CascadingValue Value="item" IsFixed="true"><ItemComponent Result="offer"/></CascadingValue>
+                    }
+                </div>
+            }
+        </div>
+        @if (Trade.ResultError != null)
+        {
+            <div class="mt-2 rounded-xl border border-amber-700 bg-amber-950 p-3 text-sm text-amber-100">@Trade.ResultError</div>
+        }
+        @if (HasMore)
+        {
+            <button type="button" class="mt-2 h-11 w-full rounded-xl bg-stone-950/60 text-sm text-stone-300 disabled:opacity-50" disabled="@Trade.IsLoading" @onclick="ShowMoreAsync">@(Trade.IsLoading ? "Loading..." : "Show more")</button>
+        }
+    </div>
+}
+
+@inject PriceCheckService Check
+@inject TradeService Trade
+@inject ItemComparer Comparer
+
+@code {
+
+    /// <summary>
+    /// A few are enough as a proof.
+    /// </summary>
+    private const int FirstShown = 5;
+
+    private const int MoreShown = 10;
+
+    private const int MostDifferences = 5;
+
+    private int most = FirstShown;
+
+    private string? Opened { get; set; }
+
+    private Dictionary<string, IReadOnlyList<ItemDifference>?> Differences { get; } = [];
+
+    private IReadOnlyList<TradeResult> Shown => Trade.TradeItems.Take(most).ToList();
+
+    private bool HasMore => Trade.TradeItems.Count > most || Trade.TradeItems.Count < (Trade.ItemTradeResult?.Result?.Count ?? 0);
+
+    protected override void OnInitialized()
+    {
+        Check.Changed += OnChanged;
+        Trade.Changed += OnChanged;
+    }
+
+    private IReadOnlyList<ItemDifference>? GetDifferences(TradeResult offer)
+    {
+        if (Check.Item is not { } item) return null;
+        if (Differences.TryGetValue(offer.Id, out var known)) return known;
+
+        // Uniques are told apart by their rolls, everything without stats has nothing to compare.
+        return Differences[offer.Id] = item.Stats.Count == 0 ? null : Comparer.Compare(item.Text.Text, offer.Item, Check.Estimate?.LookedFor ?? []);
+    }
+
+    private async Task ShowMoreAsync()
+    {
+        most += MoreShown;
+        if (Check.Item is { } item && Trade.TradeItems.Count < most) await Trade.LoadMoreItems(item.Game);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        if (Trade.TradeItems.Count == 0)
+        {
+            Differences.Clear();
+            Opened = null;
+            most = FirstShown;
+        }
+
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Check.Changed -= OnChanged;
+        Trade.Changed -= OnChanged;
+    }
+
+}

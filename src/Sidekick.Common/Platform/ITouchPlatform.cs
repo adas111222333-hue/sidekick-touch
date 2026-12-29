@@ -52,6 +52,13 @@ public interface ITouchPlatform
     bool CanCatchTouches { get; }
 
     /// <summary>
+    /// Lets the mouse and touches go through a window, until it catches them again. For something that is only there to be seen.
+    /// </summary>
+    /// <param name="handle">The native window handle.</param>
+    /// <param name="handleDescriptor">The native handle descriptor as Avalonia reports it.</param>
+    void LetThrough(nint handle, string? handleDescriptor);
+
+    /// <summary>
     /// Lets the mouse through one spot of a window that catches touches, so the game sees the mouse there. Fingers that are
     /// already down stay with the window.
     /// </summary>

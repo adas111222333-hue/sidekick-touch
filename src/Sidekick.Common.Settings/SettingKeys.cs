@@ -38,5 +38,30 @@ public static class SettingKeys
 
     public const string SaveWindowPositions = nameof(SaveWindowPositions);
 
+    /// <summary>
+    /// Whether a message about what to do next for the build makes a sound.
+    /// </summary>
+    public const string NoticeSoundBuild = nameof(NoticeSoundBuild);
+
+    /// <summary>
+    /// Whether a message about the area makes a sound.
+    /// </summary>
+    public const string NoticeSoundArea = nameof(NoticeSoundArea);
+
+    /// <summary>
+    /// Whether a deal or a buyer makes a sound.
+    /// </summary>
+    public const string NoticeSoundMoney = nameof(NoticeSoundMoney);
+
+    /// <summary>
+    /// Whether it makes a sound when something the player waits for is done.
+    /// </summary>
+    public const string NoticeSoundDone = nameof(NoticeSoundDone);
+
+    /// <summary>
+    /// How loud these sounds are, from 0 to 100.
+    /// </summary>
+    public const string NoticeVolume = nameof(NoticeVolume);
+
     public const string WealthItemTotalMinimum = nameof(WealthItemTotalMinimum);
 }

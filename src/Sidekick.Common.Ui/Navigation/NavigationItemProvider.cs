@@ -15,7 +15,15 @@ public class NavigationItemProvider(
 {
     public abstract record NavigationEntry;
 
-    public record NavigationItem(SvgIcon Icon, string Label, string Route) : NavigationEntry;
+    /// <param name="Also">Other addresses that belong to it.</param>
+    public record NavigationItem(SvgIcon Icon, string Label, string Route, params string[] Also) : NavigationEntry
+    {
+        /// <summary>
+        /// Whether a page belongs to it.
+        /// </summary>
+        /// <param name="path">The path of the page.</param>
+        public bool IsFor(string path) => Also.Prepend(Route).Any(x => path == x || path.StartsWith($"{x}/", StringComparison.Ordinal));
+    }
 
     public record NavigationSeparator : NavigationEntry;
 
@@ -23,13 +31,15 @@ public class NavigationItemProvider(
     {
         var result = new List<NavigationEntry>();
 
-        result.Add(new NavigationItem(Lucide.Sword, resources.Items, "/item"));
+        result.Add(new NavigationItem(Lucide.Compass, "Now", "/now", "/item"));
 
         result.Add(new NavigationItem(Lucide.Route, "Build", "/build"));
 
-        result.Add(new NavigationItem(Lucide.ShoppingCart, "Shop", "/shop"));
+        result.Add(new NavigationItem(Lucide.Shirt, "Gear", "/gear", "/upgrade"));
 
-        result.Add(new NavigationItem(Lucide.Wrench, "Tools", "/tools"));
+        result.Add(new NavigationItem(Lucide.Coins, "Money", "/money", "/shop"));
+
+        result.Add(new NavigationItem(Lucide.Wrench, "Tools", "/tools", "/search"));
 
         // The site of the game has no stash tabs of the second game for apps, so there is only an error behind this. Settings are kept in memory, so
         // the answer is there at once.
@@ -45,8 +55,7 @@ public class NavigationItemProvider(
         }
 
         result.Add(new NavigationSeparator());
-        result.Add(new NavigationItem(Lucide.Settings, resources.Settings, "/settings"));
-        result.Add(new NavigationItem(Lucide.CircleQuestionMark, resources.Help, "/help"));
+        result.Add(new NavigationItem(Lucide.Settings, resources.Settings, "/settings", "/help"));
 
         return result;
     }

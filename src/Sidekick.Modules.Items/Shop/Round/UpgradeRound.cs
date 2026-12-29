@@ -3,6 +3,7 @@ using Sidekick.Builds.Advice;
 using Sidekick.Builds.Engine;
 using Sidekick.Builds.Models;
 using Sidekick.Common.Extensions;
+using Sidekick.Common.Notices;
 using Sidekick.Common.Settings;
 using Sidekick.Modules.Items.Upgrades;
 
@@ -14,7 +15,7 @@ namespace Sidekick.Modules.Items.Shop.Round;
 /// <param name="finder">Looks for upgrades in a slot.</param>
 /// <param name="affordable">Finds something else for uniques that cost too much.</param>
 /// <param name="settings">Has what the player chose for each slot.</param>
-public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, IDamageEngine engine, ISettingsService settings)
+public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordable, IDamageEngine engine, ISettingsService settings, ShopRunner runner, NoticeBoard notices)
 {
     /// <summary>
     /// A slot with more than this is fine for now.
@@ -26,6 +27,54 @@ public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordab
     private Dictionary<GearSlot, SlotUpgrade> found = [];
 
     private string? subject;
+
+    /// <summary>
+    /// Raised when anything changed.
+    /// </summary>
+    public event Action? Changed;
+
+    /// <summary>
+    /// Gets what goes through the slots. It doesn't belong to a page, so it goes on while the player plays.
+    /// </summary>
+    public ShopRunner Runner => runner;
+
+    /// <summary>
+    /// Gets the slot it looks at now, or null.
+    /// </summary>
+    public GearSlot? Current { get; private set; }
+
+    /// <summary>
+    /// Looks at all slots that are left.
+    /// </summary>
+    /// <param name="advice">The advice for the character.</param>
+    /// <param name="budget">The money in Exalted Orbs.</param>
+    public async Task RunAsync(BuildAdvice advice, int budget)
+    {
+        if (runner.IsRunning) return;
+
+        runner.Changed += Raise;
+        try
+        {
+            var left = GetSlots(advice).Where(x => !IsDone(x)).ToList();
+            await runner.RunAsync(left, x => x.GetName(), (slot, token) =>
+            {
+                Current = slot;
+                return Task.Run(() => FindAsync(advice, slot, budget, token), token);
+            });
+            if (left.Count > 1 && left.All(IsDone) && Results.FirstOrDefault(x => x.Best != null) is { Best: { } best } first)
+            {
+                notices.Add(new Notice(NoticeKind.Done, $"Best upgrade: {first.Slot.GetName()}", $"{best.Item?.Name ?? best.Result.Item.Name}{(best.Effect != null ? $", {best.Effect.Summary}" : "")}", $"/gear/wear/{first.Slot}"));
+            }
+        }
+        finally
+        {
+            Current = null;
+            runner.Changed -= Raise;
+            Raise();
+        }
+
+        void Raise() => Changed?.Invoke();
+    }
 
     /// <summary>
     /// Gets what was found, the best use of money first.
@@ -75,6 +124,9 @@ public sealed class UpgradeRound(UpgradeFinder finder, AffordableChoice affordab
             found = [];
             At = null;
         }
+
+        // What is on its way is for the old gear or the old money.
+        runner.Stop();
     }
 
     /// <summary>

@@ -13,8 +13,12 @@ public static class ServiceCollectionExtensions
     {
         services.TryAddScoped<CurrentView>();
         services.TryAddScoped<PageWatch>();
+        services.TryAddScoped<KeyListState>();
 
         services.TryAddSingleton<SectionService>();
+        services.TryAddSingleton<LastPage>();
+        services.TryAddSingleton<TypingState>();
+        services.TryAddSingleton<PageKeys>();
         services.TryAddSingleton<Touch.TouchMode>();
         services.TryAddScoped<SafeJsRuntime>();
         services.TryAddSingleton<NavigationItemProvider>();

@@ -1,5 +1,6 @@
 using Sidekick.Builds.Engine;
 using Sidekick.Builds.Models;
+using Sidekick.Modules.Items.Extras;
 
 namespace Sidekick.Modules.Items.Shop.Set;
 
@@ -13,6 +14,16 @@ namespace Sidekick.Modules.Items.Shop.Set;
 public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, DamageProfile Profile, double Rating, IReadOnlyDictionary<GearSlot, IReadOnlyList<SetFileOption>> Options)
 {
     /// <summary>
+    /// The runes and the anoint.
+    /// </summary>
+    public ExtraPlan? Extras { get; init; }
+
+    /// <summary>
+    /// The numbers without them.
+    /// </summary>
+    public CharacterNumbers? Bare { get; init; }
+
+    /// <summary>
     /// Creates it from a set.
     /// </summary>
     /// <param name="set">The set.</param>
@@ -20,7 +31,7 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
         set.Items.ToDictionary(x => x.Key, x => x.Value?.Id),
         set.Profile,
         set.Rating,
-        set.Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetFileOption>)x.Value.Where(y => y.Item != null).Select(y => new SetFileOption(y.Item!.Id, y.Numbers, y.Points)).ToList()));
+        set.Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetFileOption>)x.Value.Where(y => y.Item != null).Select(y => new SetFileOption(y.Item!.Id, y.Numbers, y.Points)).ToList())) { Extras = set.Extras, Bare = set.Bare };
 
     /// <summary>
     /// Gets the set again.
@@ -30,5 +41,5 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
         Items.ToDictionary(x => x.Key, x => x.Value == null ? null : items.GetValueOrDefault(x.Value)),
         Profile,
         Rating,
-        Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetOption>)x.Value.Where(y => items.ContainsKey(y.Id)).Select(y => new SetOption(x.Key, items[y.Id], y.Numbers) { Points = y.Points }).ToList()));
+        Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetOption>)x.Value.Where(y => items.ContainsKey(y.Id)).Select(y => new SetOption(x.Key, items[y.Id], y.Numbers) { Points = y.Points }).ToList())) { Extras = Extras, Bare = Bare };
 }

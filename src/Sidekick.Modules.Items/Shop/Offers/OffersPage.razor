@@ -13,7 +13,7 @@
     <ChildContent>
         <div class="p-3 text-stone-200">
             <div class="flex items-center gap-3 mb-3">
-                <button type="button" class="size-11 shrink-0 rounded-xl bg-stone-800 flex items-center justify-center" aria-label="Back to the shop" @onclick="@(() => Navigation.NavigateTo("/shop"))"><Icon Svg="Lucide.ChevronLeft"/></button>
+                <button type="button" class="size-11 shrink-0 rounded-xl bg-stone-800 flex items-center justify-center" aria-label="Back to the shop" @onclick="@(() => Navigation.NavigateTo("/money"))"><Icon Svg="Lucide.ChevronLeft"/></button>
                 <div class="grow min-w-0">
                     <div class="font-caps text-lg truncate leading-tight @(Search?.IsUnique() == true ? "text-orange-400" : "text-white")">@(Search?.Title ?? "Offers")</div>
                     @if (Search?.Stats.Count > 0)
@@ -30,7 +30,7 @@
 
             @if (Search == null)
             {
-                <ShopNote Button="Back to the shop" Page="/shop">This search can't be read any more.</ShopNote>
+                <ShopNote Button="Back to the shop" Page="/money">This search can't be read any more.</ShopNote>
             }
             else
             {

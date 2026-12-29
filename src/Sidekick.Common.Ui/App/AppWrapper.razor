@@ -17,6 +17,7 @@
 @inject ISettingsService SettingsService
 @inject IServiceProvider ServiceProvider
 @inject CurrentView CurrentView
+@inject TypingState Typing
 @implements IAsyncDisposable
 @implements ITouchPage
 
@@ -70,10 +71,18 @@
         => TouchKeyboard?.OnFieldTapped(this, new TouchField(isNumeric, left, top, right, bottom));
 
     [JSInvokable]
-    public void OnFieldEntered() => TouchKeyboard?.OnFieldEntered(this);
+    public void OnFieldEntered()
+    {
+        Typing.Enter(this);
+        TouchKeyboard?.OnFieldEntered(this);
+    }
 
     [JSInvokable]
-    public void OnFieldLeft() => TouchKeyboard?.OnFieldLeft(this);
+    public void OnFieldLeft()
+    {
+        Typing.Leave(this);
+        TouchKeyboard?.OnFieldLeft(this);
+    }
 
     SidekickViewType ITouchPage.View => CurrentView.CurrentViewType;
 
@@ -99,6 +108,7 @@
             await ZoomHandler.DisposeAsync();
         }
 
+        Typing.Leave(this);
         TouchKeyboard?.OnFieldLeft(this);
         Reference?.Dispose();
         SettingsService.OnSettingsChanged -= SettingsServiceOnOnSettingsChanged;

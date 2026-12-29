@@ -1,0 +1,111 @@
+@using Sidekick.Modules.Items.Exchange
+@implements IDisposable
+
+@* The answer to "what is it worth?", with how sure that is. *@
+<div class="h-full rounded-xl border border-violet-700 bg-violet-950 p-4 text-violet-100">
+    <div class="text-sm text-violet-300">@(Check.IsOwnSearch ? "Worth, with your numbers" : "What it's worth")</div>
+    @if (Check.Error != null)
+    {
+        <div class="mt-1 text-amber-200">@Check.Error</div>
+        <button type="button" class="mt-3 h-12 px-5 rounded-xl bg-violet-700 text-white" @onclick="Check.RunAsync">Try again</button>
+    }
+    else if (Check.IsRunning || (Check.Outlook == null && Check.Estimate == null))
+    {
+        <div class="skeleton mt-2 h-9 w-40"></div>
+        <div class="mt-3 text-sm text-violet-200">@(Check.LookingFor.Count > 0 ? $"Looking for others with {string.Join(", ", Check.LookingFor)}" : "Looking for others like it")</div>
+    }
+    else if (Check.Estimate is { Low: { } low } estimate)
+    {
+        var (from, to, currency) = PriceText.Get(Check.Rates, low, estimate.High);
+        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-3xl text-white">
+            @if (to != null)
+            {
+                <span>@ShopRates.Format(from) <span class="text-xl text-violet-200">to</span></span>
+            }
+            <Money Amount="@(to ?? from)" Currency="@currency"/>
+        </div>
+        @if (Check.Rates.DescribeOthers(estimate.High ?? low, currency) is { } others)
+        {
+            <div class="text-xs text-violet-300">@others</div>
+        }
+        @if (Count > 1)
+        {
+            <div class="mt-1 text-sm">All @Count together: <span class="text-white">@PriceText.Describe(Check.Rates, low * Count, estimate.High * Count)</span></div>
+        }
+        else if (to != null)
+        {
+            <div class="mt-1 text-sm">Sell it fast for <span class="text-white">@ShopRates.Format(from)</span>, or ask for <span class="text-white">@ShopRates.Format(to.Value)</span> if you can wait.</div>
+        }
+        <div class="mt-3 flex items-center gap-2 text-sm">
+            <span class="flex gap-1" aria-hidden="true">
+                @for (var i = 1; i <= (int)PriceConfidence.Sure; i++)
+                {
+                    <span @key="i" class="size-2 rounded-full @(i <= (int)estimate.Confidence ? GetColor(estimate.Confidence) : "bg-stone-700")"></span>
+                }
+            </span>
+            <span><span class="text-white">@GetWord(estimate.Confidence)</span>@(estimate.Note.Length > 0 ? $" · {estimate.Note}" : "")</span>
+        </div>
+        @if (estimate.LookedFor.Count > 0)
+        {
+            <div class="mt-2 flex flex-wrap items-center gap-1 text-xs">
+                <span class="text-violet-300">Compared by</span>
+                @foreach (var stat in estimate.LookedFor)
+                {
+                    <span @key="stat" class="px-2 py-0.5 rounded bg-stone-950/60">@stat</span>
+                }
+            </div>
+        }
+        @if (Check.Outlook?.Reason is { } reason)
+        {
+            <div class="mt-2 text-sm text-violet-200">@reason</div>
+        }
+    }
+    else if (Check.Estimate is { } empty)
+    {
+        <div class="mt-1 text-xl text-white">No price to compare</div>
+        <div class="mt-1 text-sm">@empty.Note.@(empty.Total == 0 && !Check.IsOwnSearch ? " So start high and lower it every day until somebody buys it." : "")</div>
+    }
+    else if (Check.Outlook is { } outlook)
+    {
+        <div class="mt-1 text-xl text-white">@(!outlook.CanSearch ? "No price" : outlook.IsWorthSearch ? "Could be worth something" : outlook.Reason != null ? "Probably nothing" : "Not looked up yet")</div>
+        @if (outlook.Reason != null)
+        {
+            <div class="mt-1 text-sm">@outlook.Reason.</div>
+        }
+        @if (outlook.CanSearch)
+        {
+            <button type="button" class="mt-3 h-12 px-5 rounded-xl text-white inline-flex items-center gap-2 @(outlook.IsWorthSearch || outlook.Reason == null ? "bg-violet-700" : "bg-stone-800")" @onclick="Check.RunAsync"><Icon Svg="Lucide.Search"/> @(outlook.IsWorthSearch || outlook.Reason == null ? "Look up the price" : "Look it up anyway")</button>
+        }
+    }
+</div>
+
+@inject PriceCheckService Check
+
+@code {
+
+    /// <summary>
+    /// How many are in the stack.
+    /// </summary>
+    private int Count => Check.Item is { } item ? StackSize.Read(item.Text.Text) : 1;
+
+    protected override void OnInitialized() => Check.Changed += OnChanged;
+
+    private static string GetWord(PriceConfidence confidence) => confidence switch
+    {
+        PriceConfidence.Sure => "Quite sure",
+        PriceConfidence.Fair => "Roughly right",
+        _ => "Only a guess",
+    };
+
+    private static string GetColor(PriceConfidence confidence) => confidence switch
+    {
+        PriceConfidence.Sure => "bg-emerald-400",
+        PriceConfidence.Fair => "bg-amber-300",
+        _ => "bg-orange-500",
+    };
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Check.Changed -= OnChanged;
+
+}

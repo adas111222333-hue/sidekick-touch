@@ -194,7 +194,7 @@ public partial class App : Application
         var openHomeCommand = new SimpleCommand(() =>
         {
             var viewLocator = RequiredServerAppHost.Application.Services.GetRequiredService<IViewLocator>();
-            viewLocator.Open(SidekickViewType.Standard, "/item");
+            viewLocator.Open(SidekickViewType.Standard, "/now");
         });
 
         var homeItem = new NativeMenuItem

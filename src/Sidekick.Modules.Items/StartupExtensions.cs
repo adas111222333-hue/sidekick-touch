@@ -8,6 +8,7 @@ using Sidekick.Modules.Items.Keybinds;
 using Sidekick.Modules.Items.QuickPrice;
 using Sidekick.Modules.Items.Recent;
 using Sidekick.Modules.Items.Shop;
+using Sidekick.Modules.Items.Shop.Deals;
 using Sidekick.Modules.Items.Shop.List;
 using Sidekick.Modules.Items.Shop.Offers;
 using Sidekick.Modules.Items.Shop.Prices;
@@ -30,7 +31,9 @@ public static class StartupExtensions
 
         services.TryAddTransient<TradeResources>();
         services.TryAddScoped<TradeService>();
-        services.TryAddScoped<QuickPriceService>();
+        services.TryAddScoped<PriceCheckService>();
+        services.TryAddSingleton<PriceEstimator>();
+        services.TryAddSingleton<ItemComparer>();
         services.TryAddSingleton<RecentItems>();
         services.TryAddTransient<UpgradeFinder>();
         services.TryAddSingleton<UpgradeMemory>();
@@ -42,6 +45,13 @@ public static class StartupExtensions
         services.TryAddSingleton<SellPile>();
         services.TryAddTransient<AffordableChoice>();
         services.TryAddSingleton<UpgradeRound>();
+        services.TryAddSingleton<Worth.ItemWorth>();
+        services.TryAddSingleton<Worth.IItemWorth>(x => x.GetRequiredService<Worth.ItemWorth>());
+        services.TryAddSingleton<DealStore>();
+        services.TryAddSingleton<DealFinder>();
+        services.TryAddTransient<Extras.ExtraAdviser>();
+        services.TryAddTransient<Craft.RoomAdviser>();
+        services.AddSidekickInitializableService<Shop.Deals.DealOpener>();
         services.TryAddSingleton<SetStore>();
         services.TryAddSingleton<SetBuilder>();
         services.TryAddTransient<ShoppingListBuilder>();
@@ -55,6 +65,7 @@ public static class StartupExtensions
         services.TryAddSingleton<SearchMemory>();
         services.TryAddSingleton<WaystoneRatings>();
         services.TryAddSingleton<WhisperReader>();
+        services.AddSidekickInitializableService<WhisperWatcher>();
         if (OperatingSystem.IsLinux())
         {
             // The platform is added last and keeps what is there already.
@@ -62,7 +73,10 @@ public static class StartupExtensions
         }
 
 
+        services.TryAddTransient<ItemCopier>();
         services.AddSidekickInputHandler<PriceCheckItemKeybindHandler>();
+        services.AddSidekickInputHandler<AddToSellPileKeybindHandler>();
+        services.AddSidekickInputHandler<GoToDealKeybindHandler>();
 
         services.SetSidekickDefaultSetting(SettingKeys.KeyOpenPriceCheck, "Ctrl+D");
         services.SetSidekickDefaultSetting(SettingKeys.PriceCheckPredictionEnabled, true);

@@ -1,0 +1,126 @@
+@page "/now"
+@page "/build/next"
+@using Sidekick.Builds.Advice
+@using Sidekick.Common.Ui.Touch
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Builds.Tabs
+@using Sidekick.Modules.Items.Recent
+@implements IDisposable
+@inherits BuildComponent
+
+@* The start page: what to do next, how the character is doing, and what the app is busy with. *@
+<LayoutMenu>
+    <ChildContent>
+        <div class="h-full flex flex-col text-stone-200">
+            <CopiedBuild OnFollowed="StateHasChanged"/>
+            @if (Advice is { } advice)
+            {
+                <BuildHeader Advice="advice"/>
+                <div class="px-3 pt-2 space-y-2">
+                    <StatusStrip Advice="advice"/>
+                    <HereCard Advice="advice"/>
+                </div>
+                <div class="px-3 py-3 grid grid-cols-1 min-[900px]:grid-cols-5 gap-3">
+                    <div class="min-[900px]:col-span-3 min-w-0">
+                        <NextTab Advice="advice" OnOpen="x => NavigationManager.NavigateTo(BuildStyles.GetPage(x))"/>
+                    </div>
+                    <div class="min-[900px]:col-span-2 min-w-0 space-y-3">
+                        <BusyCards/>
+                        @RecentCard
+                        @if (advice.NextStageChange is { IsEmpty: false } change)
+                        {
+                            <button type="button" class="flex min-h-14 w-full items-center gap-3 rounded-xl bg-stone-950/60 px-3 py-2 text-left" @onclick="@(() => NavigationManager.NavigateTo($"/build/guide/{Uri.EscapeDataString(change.To.Id)}"))">
+                                <Icon Svg="Lucide.Flag" Class="shrink-0 text-fuchsia-300"/>
+                                <span class="min-w-0 grow leading-snug"><span class="block truncate text-white">Next stage: @change.To.Name</span><span class="block truncate text-sm text-stone-400">@GetChange(change)</span></span>
+                                <Icon Svg="Lucide.ChevronRight" Class="shrink-0 text-stone-400"/>
+                            </button>
+                        }
+                        <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-stone-200" @onclick="@(() => NavigationManager.NavigateTo("/build/guide"))"><Icon Svg="Lucide.BookOpen"/> Read what @(advice.Guide.Author ?? "the author") says</button>
+                    </div>
+                </div>
+            }
+            else if (IsStarted)
+            {
+                <div class="mx-auto w-full max-w-2xl px-3 py-5 space-y-4">
+                    <div class="rounded-2xl border border-violet-700 bg-violet-950/70 p-5 text-center">
+                        <div class="font-caps text-2xl text-white">What are you playing?</div>
+                        <div class="mt-1 text-stone-200">Pick a build from Mobalytics or Path of Building. Then I tell you step by step which gem to cut, which passive to take and what to wear.</div>
+                        <button type="button" class="mt-4 h-14 w-full rounded-xl bg-violet-700 text-lg text-white inline-flex items-center justify-center gap-2" @onclick="@(() => NavigationManager.NavigateTo("/build/builds"))"><Icon Svg="Lucide.Route"/> Choose a build</button>
+                    </div>
+                    <div>
+                        <div class="mb-1.5 font-caps text-white">Works without one too</div>
+                        <div class="space-y-1.5">
+                            @foreach (var (icon, title, text, page) in Others)
+                            {
+                                <button type="button" @key="page" class="flex min-h-14 w-full items-center gap-3 rounded-xl bg-stone-800 px-3 py-2 text-left" @onclick="() => NavigationManager.NavigateTo(page)">
+                                    <Icon Svg="icon" Class="shrink-0 text-violet-300"/>
+                                    <span class="min-w-0 grow leading-snug"><span class="block text-white">@title</span><span class="block text-sm text-stone-400">@text</span></span>
+                                    <Icon Svg="Lucide.ChevronRight" Class="shrink-0 text-stone-400"/>
+                                </button>
+                            }
+                        </div>
+                        <div class="mt-3 text-center text-sm"><TouchTip/></div>
+                    </div>
+                    <BusyCards/>
+                    @RecentCard
+                </div>
+            }
+            <UndoBar/>
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject NavigationManager NavigationManager
+@inject RecentItems Recent
+
+@code {
+
+    private const int FewItems = 3;
+
+    private static readonly (SvgIcon Icon, string Title, string Text, string Page)[] Others =
+    [
+        (Lucide.Search, "What is it worth?", "Prices of currency, uniques, runes and gems", "/money/prices"),
+        (Lucide.Sparkles, "Make some money", "Items on sale for less than they are worth", "/money/deals"),
+        (Lucide.Coins, "Sell your loot", "Scan your stash and see what is worth listing", "/money/sell"),
+        (Lucide.ScanSearch, "Find things in your stash", "Makes a search text for stats you want", "/tools/search"),
+    ];
+
+    /// <summary>
+    /// Whether the saved build was loaded. Without waiting for that, the page would ask for a build for a moment at each start.
+    /// </summary>
+    private bool IsStarted { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Recent.Changed += OnRecentChanged;
+        await base.OnInitializedAsync();
+        IsStarted = true;
+    }
+
+    private RenderFragment RecentCard => @<text>
+        @if (Recent.All.Count > 0)
+        {
+            <div class="rounded-xl bg-stone-950/60 p-3">
+                <div class="mb-1.5 flex items-center"><span class="grow font-caps text-white">Checked lately</span>@if (Recent.All.Count > FewItems) {<button type="button" class="-my-2 h-11 px-2 text-sm text-violet-300" @onclick="@(() => NavigationManager.NavigateTo("/item/recent"))">See all</button>}</div>
+                <RecentItemList Most="FewItems" ShowsAge="false"/>
+            </div>
+        }
+    </text>;
+
+    private static string GetChange(StageChange change) => string.Join(", ", new[]
+    {
+        change.To.LevelText,
+        change.NewSkills.Count > 0 ? $"{change.NewSkills.Count} new {(change.NewSkills.Count == 1 ? "skill" : "skills")}" : null,
+        change.RefundedPassives.Count > 0 ? $"refund {change.RefundedPassives.Count} passives" : null,
+    }.Where(x => !string.IsNullOrEmpty(x)));
+
+    private void OnRecentChanged() => InvokeAsync(StateHasChanged);
+
+    public override void Dispose()
+    {
+        Recent.Changed -= OnRecentChanged;
+        base.Dispose();
+    }
+
+}

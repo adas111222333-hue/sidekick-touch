@@ -1,0 +1,125 @@
+@using Sidekick.Apis.Poe.Trade
+@using Sidekick.Builds.Engine
+@using Sidekick.Modules.Builds.Characters
+@using Sidekick.Modules.Items.Craft
+@using Sidekick.Modules.Items.Shop.Sell
+@using Sidekick.Modules.Items.Trade
+@implements IDisposable
+
+@* Everything that can be done with the item, once each. *@
+<div class="flex flex-wrap gap-2">
+    @if (Check.Outlook?.CanSearch == true)
+    {
+        <button type="button" class="@Button" disabled="@Check.IsRunning" @onclick="Check.RunAsync"><Icon Svg="Lucide.RefreshCw"/> Check again</button>
+    }
+    @if (Item?.Definition.SupportsTrade == true)
+    {
+        <button type="button" class="@Button @(IsAdjusting ? "is-on bg-violet-700! text-white!" : "")" @onclick="OnAdjust"><Icon Svg="Lucide.SlidersHorizontal"/> Adjust</button>
+    }
+    @if (IsPiled)
+    {
+        <button type="button" class="@Button" @onclick="@(() => Navigation.NavigateTo("/money/sell"))"><Icon Svg="Lucide.Check"/> On your sell pile</button>
+    }
+    else
+    {
+        <button type="button" class="@Button" @onclick="AddAsync"><Icon Svg="Lucide.Coins"/> Add to sell pile</button>
+    }
+    @if (CanCraft)
+    {
+        <button type="button" class="@Button @(IsCrafting ? "is-on bg-violet-700! text-white!" : "")" @onclick="OnCraft"><Icon Svg="Lucide.Hammer"/> Make it better</button>
+    }
+    @if (Check.Outlook?.CanSearch == true)
+    {
+        <button type="button" class="@Button" disabled="@Check.IsRunning" @onclick="OpenSiteAsync"><Icon Svg="Lucide.ExternalLink"/> Open on the trade site</button>
+    }
+</div>
+@if (Message != null)
+{
+    <div class="mt-1.5 text-sm text-violet-200">@Message</div>
+}
+
+@inject PriceCheckService Check
+@inject TradeService Trade
+@inject IItemTradeService Site
+@inject OutsideBrowser Browser
+@inject SellPile Pile
+@inject IDamageEngine Engine
+@inject IItemAdvisor Items
+@inject NavigationManager Navigation
+
+@code {
+
+    private const string Button = "inline-flex h-12 grow items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-stone-800 px-4 text-sm text-stone-100 disabled:opacity-50";
+
+    /// <summary>
+    /// Whether the panel with the stats is open.
+    /// </summary>
+    [Parameter]
+    public bool IsAdjusting { get; set; }
+
+    [Parameter]
+    public EventCallback OnAdjust { get; set; }
+
+    /// <summary>
+    /// Whether the ways to craft it are shown.
+    /// </summary>
+    [Parameter]
+    public bool IsCrafting { get; set; }
+
+    [Parameter]
+    public EventCallback OnCraft { get; set; }
+
+    private Item? Item => Check.Item;
+
+    private bool IsPiled => Item is { } item && Pile.All.Any(x => x.Text == item.Text.Text);
+
+    private bool CanCraft { get; set; }
+
+    private string? Message { get; set; }
+
+    private Item? shown;
+
+    protected override void OnInitialized() => Check.Changed += OnChanged;
+
+    protected override void OnParametersSet() => Update();
+
+    private void Update()
+    {
+        if (shown == Item) return;
+
+        shown = Item;
+        Message = null;
+
+        // Only for gear of PoE 2, since that is what the engine knows.
+        CanCraft = Engine.IsAvailable && Item is { Game: GameType.Poe2 } item && Items.Parse(item.Text.Text) is { IsUnique: false } copied && CraftableItem.IsKnown(Items, copied);
+    }
+
+    private async Task AddAsync()
+    {
+        if (Item is not { } item) return;
+
+        // The button says the rest once it is there.
+        var answer = await Pile.AddAsync(item.Text.Text);
+        Message = IsPiled ? null : answer;
+    }
+
+    private async Task OpenSiteAsync()
+    {
+        Message = null;
+        if (Trade.ItemTradeResult?.Id == null) await Check.RunAsync();
+        if (Item is { } item && Trade.ItemTradeResult?.Id is { } query)
+        {
+            await Browser.OpenAsync(await Site.GetTradeUri(item.Game, query));
+            Message = "It opens in your browser.";
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(() =>
+    {
+        Update();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Check.Changed -= OnChanged;
+
+}

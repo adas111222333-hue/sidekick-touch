@@ -12,6 +12,7 @@
                              TakenInSet="@(Taken.TryGetValue(selected.Id, out var set) ? set : null)"
                              Wrong="@(Advice.WeaponSets.WrongPassives.FirstOrDefault(x => x.Node.Id == selected.Id))"
                              Order="@(Orders.TryGetValue(selected.Id, out var order) ? order : null)"
+                             Reason="@Advice.Passives.Later.FirstOrDefault(x => x.Passives.Any(y => y.Node.Id == selected.Id))?.Reason"
                              OnToggle="isTaken => Toggle(selected, isTaken)"
                              OnClose="() => Select(null, false)"/>
             }
@@ -60,12 +61,13 @@
     @if (!IsWide)
     {
         <div class="space-y-3 overflow-y-auto min-h-0">
-            <WeaponSetCheck Sets="Advice.WeaponSets" Selected="Selected" OnSelect="id => Select(id, true)" OnFixed="FixAsync"/>
-            <PassiveList Title="Take next" Passives="Advice.Passives.Next" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
-            <PassiveList Title="Weapon set points" Passives="Advice.Passives.NextWeaponSet" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
-            <PassiveList Title="Ascendancy" Passives="Advice.Passives.NextAscendancy" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
-            <PassiveList Title="Refund" Passives="Advice.Passives.ToRefund" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
-            <div class="text-xs text-stone-400">Tap one to see it in the tree. Tick the last one you took, those before it are ticked too.</div>
+            <WeaponSetCheck Sets="Advice.WeaponSets" Part="WeaponSetPart.Passives" Selected="Selected" OnSelect="id => Select(id, true)" OnFixed="FixAsync"/>
+            @if (Advice.Passives.FreeAscendancy > 0)
+            {
+                <PassiveList Title="@($"Spend your {Advice.Passives.FreeAscendancy} ascendancy {(Advice.Passives.FreeAscendancy == 1 ? "point" : "points")}")" Passives="Advice.Passives.NextAscendancy.Take(Advice.Passives.FreeAscendancy).ToList()" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
+            }
+            <PassivePlan Plan="Advice.Passives" Selected="Selected" BestPick="Advice.Attributes.BestPick" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
+            <PassiveList Title="Give back" Passives="Advice.Passives.ToRefund" Selected="Selected" OnSelect="id => Select(id, true)" OnTake="TakeAsync"/>
             <TopicNotes Stage="Advice.Stage" Guide="Advice.Guide" Title="The author about the tree" Topic="GuideTopic.Passives"/>
             @if (Advice.Stage.PassiveOrderIsGuessed)
             {
@@ -142,13 +144,14 @@
         var passives = Advice.Passives;
         All = passives.All.Concat(passives.ToRefund).GroupBy(x => x.Node.Id).ToDictionary(x => x.Key, x => x.MinBy(item => item.State)!);
         Orders = [];
-        foreach (var list in new[] { passives.Next, passives.NextWeaponSet, passives.NextAscendancy })
+        var plan = passives.Now.Concat(passives.Later).ToList();
+        for (var i = 0; i < plan.Count; i++)
         {
-            for (var i = 0; i < list.Count; i++)
-            {
-                Orders.TryAdd(list[i].Node.Id, i + 1);
-            }
+            foreach (var passive in plan[i].Passives) Orders.TryAdd(passive.Node.Id, i + 1);
         }
+
+        // The ascendancy has points and a tree of its own.
+        for (var i = 0; i < passives.NextAscendancy.Count; i++) Orders.TryAdd(passives.NextAscendancy[i].Node.Id, i + 1);
 
         // The guide can be for another ascendancy than the character has, then both are there to see.
         Ascendancies = All.Values.Select(x => x.Node.Ascendancy)
@@ -169,7 +172,7 @@
             Wrong = Advice.WeaponSets.WrongPassives.Select(x => x.Node.Id).ToArray(),
             StartId = shownClass?.StartNodeId ?? 0,
             Ascendancies,
-            Next = passives.Next.Concat(passives.Next.Count == 0 ? passives.NextWeaponSet : []).Take(4).Select(x => x.Node.Id).ToArray(),
+            Next = plan.Take(4).SelectMany(x => x.Passives).Select(x => x.Node.Id).ToArray(),
             Passives = shown.Select(x => new object?[] { x.Id, x.State.ToString().ToLowerInvariant(), x.Set, Orders.TryGetValue(x.Id, out var order) ? order : null }).ToArray(),
         };
         dataText = System.Text.Json.JsonSerializer.Serialize(Data);

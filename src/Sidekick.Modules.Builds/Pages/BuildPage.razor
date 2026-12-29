@@ -8,9 +8,9 @@
 <LayoutMenu>
     <ChildContent>
         <div @ref="Top" class="h-full flex flex-col text-stone-200">
-            @if (Advice is { } advice)
+            @if (Advice is { } advice && Current != "builds")
             {
-                <BuildHeader Advice="advice"/>
+                <BuildHeader Advice="advice" HasStages="@(Current != "guide")"/>
             }
 
             @if (BuildRescue.IsSimple)
@@ -27,16 +27,18 @@
                 <div class="mx-3 mt-2 rounded-lg border border-amber-600 bg-amber-950 p-3 text-sm text-amber-100">@problem</div>
             }
 
-            <CopiedBuild OnFollowed="@(() => Open("next"))"/>
+            @if (Current == "builds")
+            {
+                <CopiedBuild OnFollowed="@(() => NavigationManager.NavigateTo("/now"))"/>
+            }
 
-            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-7">
+            <div class="sticky top-0 z-10 px-3 py-2 bg-stone-900"><div class="segments grid! grid-cols-5">
                 @foreach (var (id, label, icon) in Tabs)
                 {
                     <button type="button"
                             disabled="@(Advice == null && id != "builds")"
                             @onclick="() => Open(id)"
                             class="min-w-0! flex items-center justify-center gap-1.5 h-11! px-0.5! font-caps text-sm min-[900px]:text-base disabled:opacity-40 @(id == Current ? "is-on" : "")">
-                        @* Seven tabs only have room for their names in a small window. *@
                         <Icon Svg="icon" Class="hidden! min-[900px]:inline-block!"/>
                         <span>@label</span>
                     </button>
@@ -52,19 +54,15 @@
                             <GemsTab Advice="current" Target="@Target"/> break;
                         case "tree":
                             <TreeTab Advice="current" Target="@(int.TryParse(Target, out var node) ? node : null)"/> break;
-                        case "gear":
-                            <GearTab Advice="current" Target="@(Enum.TryParse<GearSlot>(Target, out var slot) ? slot : null)"/> break;
                         case "campaign":
                             <CampaignTab Advice="current"/> break;
-                        case "guide":
-                            <GuideTab Advice="current" Target="@Target"/> break;
                         default:
-                            <NextTab Advice="current" OnOpen="x => NavigationManager.NavigateTo(BuildStyles.GetPage(x))"/> break;
+                            <GuideTab Advice="current" Target="@Target"/> break;
                     }
                 }
                 else
                 {
-                    <BuildsTab OnFollowed="@(() => Open("next"))"/>
+                    <BuildsTab OnFollowed="@(() => NavigationManager.NavigateTo("/now"))"/>
                 }
             </div>
 
@@ -83,13 +81,11 @@
 
     private static readonly (string Id, string Label, SvgIcon Icon)[] Tabs =
     [
-        ("next", "Next", Lucide.ListChecks),
-        ("gems", "Gems", Lucide.Gem),
+        ("gems", "Skills", Lucide.Gem),
         ("tree", "Tree", Lucide.Network),
-        ("gear", "Gear", Lucide.Shirt),
         ("campaign", "Campaign", Lucide.Map),
         ("guide", "Guide", Lucide.BookOpen),
-        ("builds", "Builds", Lucide.Library),
+        ("builds", "My builds", Lucide.Library),
     ];
 
     [Parameter]
@@ -101,7 +97,7 @@
     [Parameter]
     public string? Target { get; set; }
 
-    private string Current => Advice == null ? "builds" : Tabs.Any(x => x.Id == Tab) ? Tab! : "next";
+    private string Current => Advice == null ? "builds" : Tabs.Any(x => x.Id == Tab) ? Tab! : "gems";
 
     private ElementReference Top { get; set; }
 

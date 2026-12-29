@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sidekick.Builds.Engine;
 
 /// <summary>
@@ -5,8 +7,23 @@ namespace Sidekick.Builds.Engine;
 /// </summary>
 public sealed record CharacterNumbers
 {
+    /// <summary>
+    /// How much of the player's time the skill that counts gets when both weapon sets are used. The rest is for the other set.
+    /// </summary>
+    public const double MainShare = 2.0 / 3;
+
     /// <summary>Damage per second of the skill that counts.</summary>
     public double Damage { get; init; }
+
+    /// <summary>Damage per second of the strongest skill of the other weapon set. Null when only one set does damage.</summary>
+    public double? OtherDamage { get; init; }
+
+    /// <summary>
+    /// One number for the damage of both weapon sets, to compare characters. It isn't a sum: a percent more for a skill is worth the same whether the
+    /// skill is a strong one or a weak one, and the skill that counts is worth twice the other one.
+    /// </summary>
+    [JsonIgnore]
+    public double CombinedDamage => OtherDamage is not { } other || Damage <= 0 ? Damage : Math.Pow(Damage, MainShare) * Math.Pow(Math.Max(1, other), 1 - MainShare);
 
     /// <summary>Maximum life.</summary>
     public double Life { get; init; }
@@ -29,8 +46,16 @@ public sealed record CharacterNumbers
     /// <summary>Evasion.</summary>
     public double Evasion { get; init; }
 
-    /// <summary>How much damage it takes until the character dies, with armour, resistances and everything else.</summary>
+    /// <summary>
+    /// How much damage it takes to kill the character, with everything that protects it. With two weapon sets, that of the weaker one.
+    /// </summary>
     public double HitPool { get; init; }
+
+    /// <summary>The same with the weapon set of the skill that counts. Null when only one set is used.</summary>
+    public double? MainHitPool { get; init; }
+
+    /// <summary>The same with the other weapon set. Null when only one set is used.</summary>
+    public double? OtherHitPool { get; init; }
 
     /// <summary>Movement speed, 1 is the usual one.</summary>
     public double Movement { get; init; }

@@ -56,8 +56,9 @@ public class QuickPriceSelector(DataProvider dataProvider, ICurrentGameLanguage 
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="filters">All filters of the price page.</param>
+    /// <param name="judge">Says how much buyers care about a stat of this item, from its text on the item. Null for stats it doesn't know.</param>
     /// <returns>What was picked. Null when the filters are fine as they are: a unique is found by its name, and magic items have few stats.</returns>
-    public async Task<QuickPriceSelection?> SelectAsync(Item item, IReadOnlyList<TradeFilter> filters)
+    public async Task<QuickPriceSelection?> SelectAsync(Item item, IReadOnlyList<TradeFilter> filters, Func<string, double?>? judge = null)
     {
         if (item.Properties.Rarity != Rarity.Rare)
         {
@@ -65,7 +66,7 @@ public class QuickPriceSelector(DataProvider dataProvider, ICurrentGameLanguage 
         }
 
         var all = filters.SelectMany(GetAll).ToList();
-        var picks = await GetPicksAsync(item, all);
+        var picks = await GetPicksAsync(item, all, judge);
         if (picks.Count == 0)
         {
             return null;
@@ -91,11 +92,11 @@ public class QuickPriceSelector(DataProvider dataProvider, ICurrentGameLanguage 
     /// <param name="item">The item.</param>
     /// <param name="filters">All filters of the price page.</param>
     /// <returns>0 for nothing at all, and about 1 for each stat that everybody wants.</returns>
-    public async Task<double> JudgeAsync(Item item, IReadOnlyList<TradeFilter> filters) => (await GetPicksAsync(item, filters.SelectMany(GetAll).ToList())).Where(x => x.Worth >= StatWorth.Lowest).Sum(x => x.Worth);
+    public async Task<double> JudgeAsync(Item item, IReadOnlyList<TradeFilter> filters) => (await GetPicksAsync(item, filters.SelectMany(GetAll).ToList(), null)).Where(x => x.Worth >= StatWorth.Lowest).Sum(x => x.Worth);
 
     private static IEnumerable<TradeFilter> GetAll(TradeFilter filter) => filter is ExpandableFilter group ? group.Filters.SelectMany(GetAll) : [filter];
 
-    private async Task<List<QuickPricePick>> GetPicksAsync(Item item, List<TradeFilter> filters)
+    private async Task<List<QuickPricePick>> GetPicksAsync(Item item, List<TradeFilter> filters, Func<string, double?>? judge)
     {
         var isWeapon = item.ItemClass?.IsWeapon() == true && item.Properties.TotalDps > 0;
         var isArmour = item.ItemClass != null && Armours.Contains(item.ItemClass.Type);
@@ -103,7 +104,7 @@ public class QuickPriceSelector(DataProvider dataProvider, ICurrentGameLanguage 
         var candidates = new List<QuickPricePick>();
         candidates.AddRange(isWeapon ? GetDamage(item, filters) : []);
         candidates.AddRange(isArmour ? GetDefences(filters) : []);
-        candidates.AddRange(GetTotals(pseudos));
+        candidates.AddRange(GetTotals(pseudos).Select(x => judge != null && JudgeTotal((PseudoFilter)x.Filter) is { } worth ? x with { Worth = worth } : x));
 
         var hasTotals = pseudos.Any(x => x.Stat.Id is TotalLife or TotalResistance);
         foreach (var filter in filters.OfType<StatFilter>().Where(x => x.Stat.HasTradeSupport && IsOwn(x.Stat)))
@@ -116,11 +117,17 @@ public class QuickPriceSelector(DataProvider dataProvider, ICurrentGameLanguage 
 
             // A fractured stat is only worth more to somebody who crafts with it.
             filter.UsePrimaryCategory = false;
-            candidates.Add(new QuickPricePick(filter, StatWorth.Get(text)));
+            candidates.Add(new QuickPricePick(filter, judge?.Invoke(filter.Stat.Text) ?? StatWorth.Get(text)));
         }
 
         var good = candidates.Where(x => x.Worth >= StatWorth.Lowest).OrderByDescending(x => x.Worth).Take(MostPicks).ToList();
         return good.Count > 0 ? good : candidates.OrderByDescending(x => x.Worth).Take(MostPicks).ToList();
+
+        // A total is worth as much as the best stat that is in it.
+        double? JudgeTotal(PseudoFilter total) => item.Stats
+            .Where(x => x.Text.Contains(total.Stat.Id == TotalLife ? "maximum Life" : "Resistance", StringComparison.OrdinalIgnoreCase))
+            .Select(x => judge(x.Text))
+            .Max();
     }
 
     /// <summary>

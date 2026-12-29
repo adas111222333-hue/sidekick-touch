@@ -21,7 +21,7 @@
             <NavigationSidebar/>
         }
         <div id="@LeftContentId"
-             class="relative min-w-80 max-w-140 overflow-auto @(CurrentView.CurrentViewType == SidekickViewType.Standard ? "m-2" : string.Empty) scrollbar-dark"
+             class="relative min-w-80 max-w-140 overflow-auto @(IsLeftOpen ? string.Empty : "hidden!") @(CurrentView.CurrentViewType == SidekickViewType.Standard ? "m-2" : string.Empty) scrollbar-dark"
              style="@(LeftContentWidth != 0 ? $"width: {LeftContentWidth}px" : string.Empty)">
             <div
                 class="absolute top-0 left-0 size-full overflow-y-auto overflow-x-hidden rounded-md dark:bg-stone-950">
@@ -87,6 +87,12 @@
 
     [Parameter]
     public RenderFragment? BottomContent { get; set; }
+
+    /// <summary>
+    /// Whether the left side is shown. It stays alive when it isn't, so what was changed there isn't lost.
+    /// </summary>
+    [Parameter]
+    public bool IsLeftOpen { get; set; } = true;
 
     private int LeftContentWidth { get; set; }
 
