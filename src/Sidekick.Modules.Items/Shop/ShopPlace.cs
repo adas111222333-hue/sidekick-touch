@@ -10,7 +10,12 @@ public sealed class ShopPlace
     /// <summary>
     /// The last page of the shop.
     /// </summary>
-    public string Tab { get; set; } = "list";
+    public string Tab { get; set; } = "deals";
+
+    /// <summary>
+    /// The last page about gear.
+    /// </summary>
+    public string GearTab { get; set; } = "wear";
 
     /// <summary>
     /// The stage of the guide the shopping list is for, or null for the one of the character.

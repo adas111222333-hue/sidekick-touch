@@ -31,7 +31,7 @@
         }
     </div>
     <div class="space-y-3">
-        <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/shop/list"))"><Icon Svg="Lucide.ShoppingCart"/> What they cost</button>
+        <button type="button" class="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/gear/buy"))"><Icon Svg="Lucide.ShoppingCart"/> What they cost</button>
         <WeaponSetCheck Sets="Advice.WeaponSets" ShowsSkills="true" OnTickSkills="x => RunAsync(() => Session.TickSkillSetsAsync(x.Skills, x.IsDone))"/>
         <SpiritCard Spirit="Advice.Spirit" IsDetailed="true" OnSet="SetSpirit"/>
 

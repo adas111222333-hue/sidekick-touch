@@ -1,0 +1,26 @@
+@page "/now"
+@page "/build/next"
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Builds.Tabs
+@using Sidekick.Modules.Items.Recent
+@inherits BuildComponent
+
+@* The start page: what to do next, how the character is doing, and what the app is busy with. *@
+<LayoutMenu>
+    <ChildContent>
+        <div class="h-full flex flex-col text-stone-200">
+            @if (Advice is { } advice)
+            {
+                <BuildHeader Advice="advice"/>
+                <div class="grow px-3 py-3 min-h-0">
+                    <NextTab Advice="advice" OnOpen="x => NavigationManager.NavigateTo(BuildStyles.GetPage(x))"/>
+                </div>
+            }
+            <div class="px-3 pb-3"><RecentItemList/></div>
+            <UndoBar/>
+        </div>
+    </ChildContent>
+</LayoutMenu>
+
+@inject NavigationManager NavigationManager

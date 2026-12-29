@@ -36,11 +36,11 @@
     </div>
 }
 
-<button type="button" class="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/shop/list"))"><Icon Svg="Lucide.ShoppingCart"/> What all of this costs, in the shop</button>
+<button type="button" class="mb-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-stone-950/60 text-sm text-violet-200" @onclick="@(() => NavigationManager.NavigateTo("/gear/buy"))"><Icon Svg="Lucide.ShoppingCart"/> What all of this costs, in the shop</button>
 
 <CharacterNumbersCard/>
 
-<GearOrder All="Advice.WantedItems" OnOpen="@(x => NavigationManager.NavigateTo($"/build/gear/{x.Slot}"))"/>
+<GearOrder All="Advice.WantedItems" OnOpen="@(x => NavigationManager.NavigateTo($"/gear/wear/{x.Slot}"))"/>
 
 <div class="grid grid-cols-2 gap-3">
     @foreach (var slot in Advice.Gear.Slots)

@@ -15,7 +15,7 @@ namespace Sidekick.Modules.Builds;
 /// <param name="logger">The logger.</param>
 public sealed class GuidePageWatcher(OutsideBrowser browser, GuideFollower follower, IEnumerable<IPlayerScreen> screens, ILogger<GuidePageWatcher> logger) : IDisposable
 {
-    private const string ResultPage = "/build/next";
+    private const string ResultPage = "/now";
 
     private static readonly string[] FileTypes = [".build", ".zip", ".html", ".htm"];
 

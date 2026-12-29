@@ -186,7 +186,7 @@ else
         Place.From = currency;
         Place.To = currency == ShopRates.Exalted ? ShopRates.Divine : ShopRates.Exalted;
         Place.Amount = 1;
-        Navigation.NavigateTo("/shop/currency");
+        Navigation.NavigateTo("/money/prices");
     }
 
     private static OfferSearch CreateSearch(MarketEntry entry) => new()

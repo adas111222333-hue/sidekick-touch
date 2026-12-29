@@ -25,7 +25,7 @@ public sealed class SellPile(ShopBook book, SellPricer pricer, MarketPrices mark
     public string Items => "each item you may sell";
 
     /// <inheritdoc/>
-    public string Page => "/shop/sell";
+    public string Page => "/money/sell";
 
     /// <inheritdoc/>
     public async Task<string> AddAsync(string text)

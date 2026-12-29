@@ -37,7 +37,7 @@ public sealed class PageWatch(IJSRuntime jsRuntime, IViewLocator viewLocator, Cu
 
     private const int MostCrashes = 6;
 
-    private const string SafePage = "/item";
+    private const string SafePage = "/now";
 
     /// <summary>
     /// The name of the part of an address that says in which window a page comes back.
@@ -48,7 +48,7 @@ public sealed class PageWatch(IJSRuntime jsRuntime, IViewLocator viewLocator, Cu
 
     private readonly CancellationTokenSource cancellation = new();
 
-    private string page = "/item";
+    private string page = "/now";
 
     /// <summary>
     /// Gets or sets what decides which page to show after one was stuck.

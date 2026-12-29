@@ -1,0 +1,8 @@
+@inherits ShopComponent
+
+@* What every page with prices needs: how old they are, in which currency, and how many searches are left. *@
+<div class="px-3 py-1 border-t border-stone-700 flex flex-wrap items-center gap-x-2 text-xs text-stone-400">
+    <span class="grow">@(Rates.IsKnown ? $"Estimates from poe.ninja, {AgeText.Get(Rates.UpdatedAt)}" : "No prices from poe.ninja right now.")</span>
+    <button type="button" class="h-11 px-3 rounded-lg text-sm text-violet-300 whitespace-nowrap" @onclick="Book.ShowNextCurrency">Prices in @(Rates.Shown switch { null => "ex or div", ShopRates.Exalted => "exalted", ShopRates.Chaos => "chaos", _ => "divine" })</button>
+    <SearchesLeft/>
+</div>

@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<ICacheProvider, CacheProvider>();
         services.TryAddSingleton<IScopedCacheProvider, ScopedCacheProvider>();
         services.TryAddSingleton<DebugService>();
+        services.TryAddSingleton<Notices.NoticeBoard>();
 
         services.Configure<SidekickConfiguration>(configuration =>
         {
