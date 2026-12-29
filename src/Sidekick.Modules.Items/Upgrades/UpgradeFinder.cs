@@ -195,6 +195,12 @@ public sealed partial class UpgradeFinder
     private static readonly string[] UsualStats = ["+# to maximum Life", "+#% to Fire Resistance", "+#% to Cold Resistance", "+#% to Lightning Resistance"];
 
     /// <summary>
+    /// Gets what the trade site calls a class of items, or null.
+    /// </summary>
+    /// <param name="itemClass">The class, like "Rings".</param>
+    internal static string? GetCategory(string itemClass) => ItemClasses.TryGetValue(itemClass, out var type) ? ShieldCategories.GetValueOrDefault(itemClass) ?? type.FindAttribute<ItemClassTradeId>(x => x.Game == GameType.Poe2)?.Id : null;
+
+    /// <summary>
     /// Whether upgrades can be looked for in a slot.
     /// </summary>
     /// <param name="slot">The slot.</param>

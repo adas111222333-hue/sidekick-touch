@@ -11,4 +11,8 @@ namespace Sidekick.Builds.Data;
 /// <param name="IsRare">
 /// Only essences, mods that come with a second stat, or a few odd bases give it. Few items have it, so a search that insists on it finds little.
 /// </param>
-public sealed record StatRange(double Lowest, double Highest, double Good, double Decent, bool IsRare);
+public sealed record StatRange(double Lowest, double Highest, double Good, double Decent, bool IsRare)
+{
+    /// <summary>The most a single mod can give, without its sign. That is what players call a top roll.</summary>
+    public double Top { get; init; } = Math.Abs(Highest);
+}

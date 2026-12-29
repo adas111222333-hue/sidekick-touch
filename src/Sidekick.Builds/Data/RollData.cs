@@ -71,8 +71,8 @@ internal sealed class RollData
         var weakest = available.MinBy(x => x.Strength)!;
         var strongest = GetHighest(available);
         return weakest.High < 0
-            ? new StatRange(-strongest, weakest.High, GetUsual(((usual.Count * 2) + 2) / 3), GetUsual(usual.Count / 2), isRare)
-            : new StatRange(weakest.Low, strongest, GetUsual(((usual.Count * 2) + 2) / 3), GetUsual(usual.Count / 2), isRare);
+            ? new StatRange(-strongest, weakest.High, GetUsual(((usual.Count * 2) + 2) / 3), GetUsual(usual.Count / 2), isRare) { Top = usual[^1].Highest }
+            : new StatRange(weakest.Low, strongest, GetUsual(((usual.Count * 2) + 2) / 3), GetUsual(usual.Count / 2), isRare) { Top = usual[^1].Highest };
 
         // Counted from one, so a stat with a single tier has the same for both.
         double GetUsual(int tier) => usual[Math.Max(tier, 1) - 1].Middle;
