@@ -173,8 +173,9 @@ public sealed class PriceEstimator
         if (!QuickPriceSelector.CanSelect(item)) return new PriceOutlook { CanSearch = true, Reason = item.Properties.Rarity == Rarity.Normal ? "A plain base. Only crafters buy those, and only the best ones" : null };
         if (item.Properties.Rarity == Rarity.Unique) return new PriceOutlook { CanSearch = true, IsWorthSearch = true };
 
+        // The stats alone can't tell what somebody pays, so only clear junk isn't worth a search.
         var judgement = Judge(item);
-        var isGood = judgement != null ? judgement.Grade >= ItemGrade.Good : await selector.JudgeAsync(item, filters ?? await GetFiltersAsync(item)) >= WorthOfSearch;
+        var isGood = judgement != null ? judgement.Grade > ItemGrade.Junk : await selector.JudgeAsync(item, filters ?? await GetFiltersAsync(item)) >= WorthOfSearch;
         return new PriceOutlook
         {
             CanSearch = true,

@@ -72,6 +72,10 @@
         {
             <div class="mt-1 text-sm">@outlook.Reason.</div>
         }
+        @if (outlook is { CanSearch: true, IsWorthSearch: false, Judgement: not null })
+        {
+            <div class="mt-1 text-xs text-violet-300">Only a guess from its stats, I didn't search for it.</div>
+        }
         @if (outlook.CanSearch)
         {
             <button type="button" class="mt-3 h-12 px-5 rounded-xl text-white inline-flex items-center gap-2 @(outlook.IsWorthSearch || outlook.Reason == null ? "bg-violet-700" : "bg-stone-800")" @onclick="Check.RunAsync"><Icon Svg="Lucide.Search"/> @(outlook.IsWorthSearch || outlook.Reason == null ? "Look up the price" : "Look it up anyway")</button>

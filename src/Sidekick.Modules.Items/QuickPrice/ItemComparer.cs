@@ -45,7 +45,8 @@ public sealed class ItemComparer(IItemAdvisor items)
             else if (own is { } before && on is { } after && Math.Abs(after - before) > SmallShare * Math.Abs(before)) result.Add(new ItemDifference($"{(after > before ? "+" : "-")}{Format(Math.Abs(after - before))}{GetUnit(plain)} {name}", after > before, isKey));
         }
 
-        return result.OrderByDescending(x => x.IsKey).ToList();
+        // Two stats can have the same name, like the flat and the increased armour. "No armour" once is enough.
+        return result.OrderByDescending(x => x.IsKey).DistinctBy(x => x.Text).ToList();
 
         void AddNumber(double own, double on, string name, bool isKey)
         {

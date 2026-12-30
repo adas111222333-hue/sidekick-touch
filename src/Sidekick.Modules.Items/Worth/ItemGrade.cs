@@ -11,7 +11,7 @@ public enum ItemGrade
     Junk = 0,
 
     /// <summary>
-    /// Somebody may buy it cheap while leveling.
+    /// Nothing special, but the price can be a surprise.
     /// </summary>
     Usable = 1,
 

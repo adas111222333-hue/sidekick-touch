@@ -42,6 +42,16 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
 
     private const double PerfectDamage = 0.8;
 
+    /// <summary>
+    /// Below this quality, what buyers look for first counts as missing more and more.
+    /// </summary>
+    private const double MustQuality = 0.3;
+
+    /// <summary>
+    /// From this quality on, a stat that sells an item alone is good enough for that.
+    /// </summary>
+    private const double AloneQuality = 0.85;
+
     private const int MostKeys = 5;
 
     /// <summary>
@@ -143,8 +153,9 @@ public sealed partial class ItemWorth(IItemAdvisor items, IBuildGameData gameDat
         var parts = use.Wishes.Select(x => ReadPart(item, x, level)).OfType<WorthPart>().OrderByDescending(x => x.Points).ToList();
         var dream = use.Wishes.Select(x => x.Weight).OrderDescending().Take(use.Dream).Sum();
         var score = 100 * Math.Min(1, parts.Sum(x => x.Points) / dream);
-        if (use.Must is { } must && parts.FirstOrDefault(x => x.Wish.Name == must)?.Quality is not > 0.3) score *= use.WithoutMust;
+        if (use.Must is { } must) score *= use.WithoutMust + ((1 - use.WithoutMust) * Math.Min(1, (parts.FirstOrDefault(x => x.Wish.Name == must)?.Quality ?? 0) / MustQuality));
         if (item.IsCorrupted) score *= CorruptedShare;
+        if (!item.IsMagic && parts.Any(x => x.Wish.SellsAlone && x.Quality > AloneQuality)) score = Math.Max(score, GoodScore);
 
         // One great stat on a magic item is what crafters start with.
         if (item.IsMagic) score = level == AnyLevel && parts.FirstOrDefault(x => x.Wish.Weight >= 0.9 && x.Quality > 0.85) != null ? Math.Max(score, GoodScore) : score * 0.6;

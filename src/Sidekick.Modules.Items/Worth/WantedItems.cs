@@ -122,14 +122,14 @@ internal static class WantedItems
         new("attackers", ["Gloves"],
         [
             Wish("attack speed", 0.9, "#% increased Attack Speed"),
-            Wish("melee levels", 0.9, "# to Level of all Melee Skills"),
+            Wish("melee levels", 1.1, "# to Level of all Melee Skills") with { SellsAlone = true },
             Wish("added damage", 0.55, "Adds # to # Physical Damage to Attacks", "Adds # to # Lightning damage to Attacks", "Adds # to # Fire damage to Attacks", "Adds # to # Cold damage to Attacks"),
             Wish("critical hits", 0.55, "#% increased Critical Hit Chance", "#% increased Critical Damage Bonus"),
             Defences(0.8), .. Protection(0.65, 0.5),
         ]),
         new("everybody", ["Gloves"], [Defences(1.2), .. Protection(0.8, 0.6)]) { Must = "defences", WithoutMust = 0.6 },
         new("everybody", ["Helmets"], [Defences(1.4), .. Protection(0.75, 0.55), Wish("critical chance", 0.35, "#% increased Critical Hit Chance")]) { Must = "defences", WithoutMust = 0.6 },
-        new("minion builds", ["Helmets"], [Wish("minion levels", 1.3, "# to Level of all Minion Skills"), Defences(1), .. Protection(0.6, 0.5)]) { Must = "minion levels", WithoutMust = 0.5 },
+        new("minion builds", ["Helmets"], [Wish("minion levels", 1.3, "# to Level of all Minion Skills") with { SellsAlone = true }, Defences(1), .. Protection(0.6, 0.5)]) { Must = "minion levels", WithoutMust = 0.5 },
         new("everybody", ["Bucklers", "Targes", "Tower Shields", "Crest Shields"],
         [
             Defences(1), Wish("block", 0.6, "#% increased Block chance"),
@@ -234,7 +234,7 @@ internal static class WantedItems
 
     private static ItemUse AmuletFor(string buyers, string levels, params BuyerWish[] own) => new(buyers, ["Amulets"],
     [
-        Wish("levels", 1.7, levels),
+        Wish("levels", 1.7, levels) with { SellsAlone = true },
         .. own,
         Wish("spirit", 0.8, "# to Spirit"),
         Wish("energy shield", 0.6, "#% increased maximum Energy Shield"),
