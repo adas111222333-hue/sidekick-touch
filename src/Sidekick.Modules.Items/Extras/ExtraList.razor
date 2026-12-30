@@ -17,7 +17,7 @@
     <div class="mt-1.5 space-y-1.5">
         @foreach (var pick in Picks)
         {
-            <div @key="(pick.Slot, pick.Name)" class="flex items-start gap-3 border-t border-stone-800 pt-1.5 text-sm">
+            <div class="flex items-start gap-3 border-t border-stone-800 pt-1.5 text-sm">
                 <span class="grow min-w-0 leading-snug">
                     <span class="block text-cyan-200">@(pick.Count > 1 ? $"{pick.Count} × " : "")@pick.Name <span class="text-stone-400">@(pick.Kind == ExtraKind.Anoint ? "on your amulet" : $"in {pick.Slot.GetName()}")@(pick.IsFromGuide ? ", from the guide" : "")</span></span>
                     <span class="block text-xs text-stone-300">@pick.Text.Replace("\n", ", ")</span>
@@ -39,7 +39,7 @@
             <summary class="flex min-h-11 cursor-pointer items-center gap-1 text-stone-300">Other good anoints <Icon Svg="Lucide.ChevronDown" Size="UiIconSize.Small"/></summary>
             @foreach (var other in Plan.OtherAnoints)
             {
-                <div @key="other.Name" class="mb-1.5 leading-snug"><span class="text-cyan-200">@other.Name</span> <span class="text-emerald-300">@other.Change?.ShortSummary</span><span class="block text-xs text-stone-300">@other.Text.Replace("\n", ", ")</span><span class="block text-xs text-stone-400">Needs @string.Join(" + ", other.Needs)</span></div>
+                <div class="mb-1.5 leading-snug"><span class="text-cyan-200">@other.Name</span> <span class="text-emerald-300">@other.Change?.ShortSummary</span><span class="block text-xs text-stone-300">@other.Text.Replace("\n", ", ")</span><span class="block text-xs text-stone-400">Needs @string.Join(" + ", other.Needs)</span></div>
             }
         </details>
     }

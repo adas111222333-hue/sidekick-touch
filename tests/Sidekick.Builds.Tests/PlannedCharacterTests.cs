@@ -193,7 +193,6 @@ public class PlannedCharacterTests
         Assert.Equal(1, profile.Other!.Set);
         Assert.Contains(profile.Other.Name, (string[])["Whirling Blades", "Blade Vortex"]);
         Assert.Equal(profile.Other.Damage, profile.Numbers.OtherDamage!.Value, 3);
-        Assert.Contains("set II counts two thirds", profile.Shares);
 
         // The other way round it is the same character.
         var swapped = (await fixture.Engine.PlanAsync(Shadow with { MainSkill = profile.Other.Name }, PlannedGear.Daggers))!;
@@ -210,7 +209,8 @@ public class PlannedCharacterTests
         Assert.True(first.OtherDamage > 3);
         Assert.Equal(0, second.OtherDamage!.Value, 3);
         Assert.True(second.MainDamage > 3);
-        Assert.True(second.Damage > first.Damage);
+        Assert.Equal(1 + (first.Damage!.Value / 100), Math.Sqrt(1 + (first.OtherDamage!.Value / 100)), 6);
+        Assert.Equal(1 + (second.Damage!.Value / 100), Math.Sqrt(1 + (second.MainDamage!.Value / 100)), 6);
         Assert.True(ring is { MainDamage: > 3, OtherDamage: > 3 });
 
         // One set, one skill. What the guide has for the other set does nothing without a weapon.

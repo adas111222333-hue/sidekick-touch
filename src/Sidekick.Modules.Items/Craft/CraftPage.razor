@@ -85,7 +85,7 @@
                         <span class="text-xs text-stone-400">Other ways</span><span class="text-right text-xs text-stone-400">good mod</span><span class="text-right text-xs text-stone-400">one try</span>
                         @foreach (var other in Ways.Where(x => x != Best?.Way).Take(MostWays))
                         {
-                            <span @key="other" class="min-w-0">@other.Orb@(other.Omen == null ? "" : $" + {GetShort(other.Omen)}")</span>
+                            <span class="min-w-0">@other.Orb@(other.Omen == null ? "" : $" + {GetShort(other.Omen)}")</span>
                             <span class="text-right text-white">@GetPercent(other.Chance)</span>
                             <span class="text-right"><Money Exalted="CraftOdds.GetPrice(other, Prices)" Rates="Rates" Unknown="?"/></span>
                         }
@@ -94,7 +94,7 @@
                     <div class="mt-1 space-y-1 text-sm">
                         @foreach (var (text, change) in Hopes)
                         {
-                            <div @key="text" class="flex flex-wrap items-baseline justify-between gap-x-3"><span class="text-sky-200">@text</span>@if (change != null) {<span class="text-emerald-300">@change.ShortSummary</span>}</div>
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-3"><span class="text-sky-200">@text</span>@if (change != null) {<span class="text-emerald-300">@change.ShortSummary</span>}</div>
                         }
                     </div>
                     <div class="mt-3 text-xs text-stone-400">The game keeps the real odds a secret. I count every mod as equally likely, but the best damage rolls are rarer than that.</div>

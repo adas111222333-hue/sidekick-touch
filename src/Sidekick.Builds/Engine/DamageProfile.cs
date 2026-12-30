@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace Sidekick.Builds.Engine;
 
 /// <summary>
@@ -12,13 +10,6 @@ namespace Sidekick.Builds.Engine;
 /// <param name="Other">The strongest skill of the other weapon set, which counts as well. Null when only one set does damage.</param>
 public sealed record DamageProfile(CharacterNumbers Numbers, IReadOnlyList<EngineSkill> Skills, EngineSkill? Skill, bool IsOutdated, EngineSkill? Other = null)
 {
-    /// <summary>
-    /// Says in one line what the damage is made of, like "Viper Strike in set II counts two thirds, Whirling Blades in set I one third". Null when only
-    /// one skill counts.
-    /// </summary>
-    [JsonIgnore]
-    public string? Shares => Skill == null || Other == null ? null : $"{Skill.Name} in set {GetSetName(Skill.Set)} counts two thirds, {Other.Name} in set {GetSetName(Other.Set)} one third.";
-
     /// <summary>
     /// Gets the number of a weapon set the way the game writes it.
     /// </summary>

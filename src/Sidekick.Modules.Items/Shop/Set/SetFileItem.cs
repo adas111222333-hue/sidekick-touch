@@ -26,6 +26,11 @@ public sealed record SetFileItem(string Id, CopiedItem Item, double Price, doubl
     public bool IsExtra { get; init; }
 
     /// <summary>
+    /// Whether the player bought it.
+    /// </summary>
+    public bool IsBought { get; init; }
+
+    /// <summary>
     /// The id on the trade site, or null for an item of the player.
     /// </summary>
     public string? ListingId { get; init; }
@@ -68,6 +73,7 @@ public sealed record SetFileItem(string Id, CopiedItem Item, double Price, doubl
     {
         Text = item.Text,
         IsExtra = item.IsExtra,
+        IsBought = item.IsBought,
         ListingId = item.Offer?.Result.Id,
         Seller = item.Offer?.Result.Listing.Account.Name,
         Name = item.Offer?.Result.Item.Name,
@@ -94,6 +100,6 @@ public sealed record SetFileItem(string Id, CopiedItem Item, double Price, doubl
             null,
             Price,
             Score);
-        return new SetItem(Id, Text, Item, Price, Score, offer) { SeenAt = SeenAt, IsExtra = IsExtra };
+        return new SetItem(Id, Text, Item, Price, Score, offer) { SeenAt = SeenAt, IsExtra = IsExtra, IsBought = IsBought };
     }
 }

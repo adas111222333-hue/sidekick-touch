@@ -8,9 +8,10 @@ namespace Sidekick.Builds.Engine;
 public sealed record CharacterNumbers
 {
     /// <summary>
-    /// How much of the player's time the skill that counts gets when both weapon sets are used. The rest is for the other set.
+    /// How much the main skill counts when both weapon sets are used. The rest is for the other set. Half, since a build that switches between two sets is
+    /// only as good as both of them.
     /// </summary>
-    public const double MainShare = 2.0 / 3;
+    public const double MainShare = 0.5;
 
     /// <summary>Damage per second of the skill that counts.</summary>
     public double Damage { get; init; }
@@ -20,7 +21,7 @@ public sealed record CharacterNumbers
 
     /// <summary>
     /// One number for the damage of both weapon sets, to compare characters. It isn't a sum: a percent more for a skill is worth the same whether the
-    /// skill is a strong one or a weak one, and the skill that counts is worth twice the other one.
+    /// skill is a strong one or a weak one.
     /// </summary>
     [JsonIgnore]
     public double CombinedDamage => OtherDamage is not { } other || Damage <= 0 ? Damage : Math.Pow(Damage, MainShare) * Math.Pow(Math.Max(1, other), 1 - MainShare);

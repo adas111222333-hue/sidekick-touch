@@ -20,16 +20,6 @@ public sealed class SetSolver(SetRating rating, double budget)
     private const double Heat = 0.15;
 
     /// <summary>
-    /// Of two sets that are about the same, the cheaper one is better.
-    /// </summary>
-    private const double PriceWeight = 0.03;
-
-    /// <summary>
-    /// An empty slot is worse than the numbers say. The player can put anything in there.
-    /// </summary>
-    private const double EmptyPenalty = 0.1;
-
-    /// <summary>
     /// Finds the best set.
     /// </summary>
     /// <param name="start">The numbers of the character with the set that the options were tried on.</param>
@@ -37,7 +27,17 @@ public sealed class SetSolver(SetRating rating, double budget)
     /// <param name="slots">The options of each slot.</param>
     /// <param name="mostChanges">How many slots may change. The more there are, the less the numbers add up.</param>
     /// <returns>The number of the option for each slot.</returns>
-    public int[] Solve(CharacterNumbers start, int[] worn, IReadOnlyList<IReadOnlyList<SetOption>> slots, int mostChanges)
+    public int[] Solve(CharacterNumbers start, int[] worn, IReadOnlyList<IReadOnlyList<SetOption>> slots, int mostChanges) => Propose(start, worn, slots, mostChanges).FirstOrDefault() ?? worn;
+
+    /// <summary>
+    /// Finds several good sets, since the numbers only add up roughly.
+    /// </summary>
+    /// <param name="start">The numbers of the character with the set that the options were tried on.</param>
+    /// <param name="worn">Which option of each slot that set has.</param>
+    /// <param name="slots">The options of each slot.</param>
+    /// <param name="mostChanges">How many slots may change. The more there are, the less the numbers add up.</param>
+    /// <returns>The number of the option for each slot, for sets that should be better than this one, the best first.</returns>
+    public IReadOnlyList<int[]> Propose(CharacterNumbers start, int[] worn, IReadOnlyList<IReadOnlyList<SetOption>> slots, int mostChanges)
     {
         var begin = SetChange.Of(start);
         var changes = slots.Select(x => x.Select(y => Change(y)).ToArray()).ToArray();
@@ -45,12 +45,14 @@ public sealed class SetSolver(SetRating rating, double budget)
 
         // The same every time, so that the player gets the same answer to the same question.
         var random = new Random(7);
-        var best = (int[])worn.Clone();
-        var bestValue = Rate(best);
+        var wornValue = Rate(worn);
+        var found = new List<(int[] Picks, double Value)>();
         for (var run = 0; run < Starts; run++)
         {
-            var current = (int[])best.Clone();
-            var value = bestValue;
+            var best = (int[])worn.Clone();
+            var bestValue = wornValue;
+            var current = (int[])worn.Clone();
+            var value = wornValue;
             for (var step = 0; step < Steps; step++)
             {
                 var slot = random.Next(slots.Count);
@@ -75,15 +77,17 @@ public sealed class SetSolver(SetRating rating, double budget)
                     (current[slot], current[other]) = (before, beforeOther);
                 }
             }
+
+            if (bestValue > wornValue) found.Add((best, bestValue));
         }
 
-        return best;
+        return found.OrderByDescending(x => x.Value).Select(x => x.Picks).ToList();
 
         SetChange Change(SetOption option) => SetChange.Between(begin, option.Numbers) with
         {
             Score = option.Points,
             Price = option.Item?.Price ?? 0,
-            Empty = option.Item == null ? 1 : 0,
+            Cost = option.Cost,
             Sockets = option.Item?.RuneSockets ?? 0,
         };
 
@@ -105,10 +109,10 @@ public sealed class SetSolver(SetRating rating, double budget)
 
             if (count > mostChanges) return double.MinValue;
 
-            var value = rating.Get(sum) - (EmptyPenalty * sum.Empty);
+            var value = rating.Get(sum) - sum.Cost;
 
             // A set for more money is better than none when the player has too little for the start, but only until there is one that fits.
-            return sum.Price > budget ? value - 100 - (10 * (sum.Price / Math.Max(1, budget))) : value - (PriceWeight * sum.Price / Math.Max(1, budget));
+            return sum.Price > budget ? value - 100 - (10 * (sum.Price / Math.Max(1, budget))) : value;
         }
     }
 }

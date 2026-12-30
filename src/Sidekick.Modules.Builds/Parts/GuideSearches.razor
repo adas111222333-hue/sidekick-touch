@@ -5,7 +5,7 @@
         <div class="space-y-2">
             @foreach (var search in Searches)
             {
-                <CopyRow @key="search.Text" Label="@search.Label" Text="@search.Text" CanSearch="true" Hint="In a shop or your stash, tap the search box and paste it."/>
+                <CopyRow Label="@search.Label" Text="@search.Text" CanSearch="true" Hint="In a shop or your stash, tap the search box and paste it."/>
             }
         </div>
     </BuildCard>

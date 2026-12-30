@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
+using Sidekick.Builds.Advice;
 using Sidekick.Builds.Campaign;
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Data;
@@ -18,8 +19,9 @@ namespace Sidekick.Builds.Engine;
 /// <param name="parser">Reads what the character had when its code was made.</param>
 /// <param name="gameData">The gems and passives of planned characters.</param>
 /// <param name="campaign">What quests give planned characters.</param>
+/// <param name="library">Has the guide of the played character, which knows the weapon set of each skill.</param>
 /// <param name="logger">The logger.</param>
-internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker, PobParser parser, IBuildGameData gameData, ICampaignData campaign, ILogger<DamageEngine> logger) : IDamageEngine, IDisposable
+internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker, PobParser parser, IBuildGameData gameData, ICampaignData campaign, IBuildLibrary library, ILogger<DamageEngine> logger) : IDamageEngine, IDisposable
 {
     /// <summary>
     /// The engine needs as much memory as a web page. The game can have it back after this time without questions.
@@ -44,7 +46,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     /// <summary>
     /// What the engine has loaded, and what came out of it. Null profile for a character it can't work with.
     /// </summary>
-    private (CharacterState Character, DamageProfile? Profile)? loaded;
+    private (CharacterState Character, IReadOnlyDictionary<string, int> Sets, DamageProfile? Profile)? loaded;
 
     /// <summary>
     /// The planned character the engine has loaded instead of the played one.
@@ -296,7 +298,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         {
             if (character.Played is not { Code: { } code } played || PobCode.Decode(code) is not { } root) return null;
 
-            return ("replan", CreateQuestion(root, played with { Level = character.Level }));
+            return ("replan", CreateQuestion(root, played with { Level = character.Level }, SkillSets.Get(character.Stage)));
         }
 
         return planner.Create(character) is not { } plan ? null : ("plan", new Dictionary<string, object?>
@@ -394,13 +396,14 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     /// </summary>
     private async Task<DamageProfile?> LoadAsync(EngineProcess engine, CharacterState character)
     {
-        if (loaded is { } last && IsSame(last.Character, character))
+        var sets = SkillSets.Get(library.Find(character.GuideId) is { Stages.Count: > 0 } guide ? StagePicker.Pick(guide, character).Stage : null);
+        if (loaded is { } last && IsSame(last.Character, character) && last.Sets.Count == sets.Count && last.Sets.All(x => sets.GetValueOrDefault(x.Key) == x.Value))
         {
             if (last.Character.MainSkill == character.MainSkill || last.Profile is not { } profile || profile.Skills.Where(x => x.Name == character.MainSkill).MaxBy(x => x.Damage) is not { } skill) return last.Profile;
 
             var chosen = await engine.AskAsync<LoadAnswer>("choose", new Dictionary<string, object?> { ["skill"] = skill.Index });
             var changed = profile with { Numbers = chosen.Numbers, Skill = skill, Other = profile.Skills.FirstOrDefault(x => x.Index == chosen.Other) };
-            loaded = (character, changed);
+            loaded = (character, sets, changed);
             return changed;
         }
 
@@ -413,12 +416,12 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
         }
 
         // Remembered before, so a character it can't read isn't tried again for every item.
-        loaded = (character, null);
+        loaded = (character, sets, null);
         planned = null;
-        var answer = await engine.AskAsync<LoadAnswer>("load", CreateQuestion(root, character));
+        var answer = await engine.AskAsync<LoadAnswer>("load", CreateQuestion(root, character, sets));
         var skills = (answer.Skills ?? []).OrderByDescending(x => x.Damage).ToList();
         var result = new DamageProfile(answer.Numbers, skills, skills.FirstOrDefault(x => x.Index == answer.Skill), answer.IsOutdated, skills.FirstOrDefault(x => x.Index == answer.Other));
-        loaded = (character, result);
+        loaded = (character, sets, result);
         logger.LogInformation("[Engine] Loaded a level {Level} character with {Skills} skills. {Skill} does {Damage:0} damage.", character.Level, skills.Count, result.Skill?.Name ?? "Nothing", result.Numbers.Damage);
         return result;
     }
@@ -429,7 +432,10 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
     /// <summary>
     /// The code, and what changed since it was made: items the player put on, new passives and the level.
     /// </summary>
-    internal Dictionary<string, object?> CreateQuestion(XElement root, CharacterState character)
+    /// <param name="root">The code.</param>
+    /// <param name="character">The character as it is now.</param>
+    /// <param name="sets">The weapon set of each skill, as far as the guide says it.</param>
+    internal Dictionary<string, object?> CreateQuestion(XElement root, CharacterState character, IReadOnlyDictionary<string, int> sets)
     {
         var imported = parser.ParseCharacter(root);
         return new Dictionary<string, object?>
@@ -437,6 +443,7 @@ internal sealed class DamageEngine(EngineFiles files, ICharacterTracker tracker,
             ["xml"] = root.ToString(SaveOptions.DisableFormatting),
             ["level"] = character.Level,
             ["skill"] = character.MainSkill,
+            ["sets"] = sets,
             ["items"] = character.Equipment
                 .Where(x => imported.Equipment.GetValueOrDefault(x.Key) != x.Value)
                 .ToDictionary(x => PlaceNames.Get(x.Key), x => x.Value),

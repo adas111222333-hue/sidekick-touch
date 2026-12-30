@@ -13,7 +13,7 @@
         <div class="text-stone-300">Room for @(Hint.Room == 1 ? "one more mod" : $"{Hint.Room} more mods"). About @way.Chance.ToString("0%", CultureInfo.InvariantCulture) of the tries add something good.</div>
         @foreach (var (text, change) in Hint.Hopes)
         {
-            <div @key="text" class="flex justify-between gap-3 text-xs"><span class="min-w-0 text-sky-200">@text</span><span class="shrink-0 text-emerald-300">@change.ShortSummary</span></div>
+            <div class="flex justify-between gap-3 text-xs"><span class="min-w-0 text-sky-200">@text</span><span class="shrink-0 text-emerald-300">@change.ShortSummary</span></div>
         }
     }
     else

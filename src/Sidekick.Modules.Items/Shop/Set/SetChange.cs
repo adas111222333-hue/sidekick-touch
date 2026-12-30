@@ -16,9 +16,9 @@ namespace Sidekick.Modules.Items.Shop.Set;
 /// <param name="Spirit">The spirit that is left.</param>
 /// <param name="Score">The points for the guide and everything else that is in no number.</param>
 /// <param name="Price">The price in Exalted Orbs.</param>
-/// <param name="Empty">How many slots are empty.</param>
+/// <param name="Cost">What speaks against the items, see <see cref="SetCosts"/>.</param>
 /// <param name="Sockets">How many empty sockets can take a rune with a resistance.</param>
-public readonly record struct SetChange(double Damage, double HitPool, double Movement, double Fire, double Cold, double Lightning, double Chaos, double Attributes, double Spirit, double Score, double Price, int Empty, int Sockets)
+public readonly record struct SetChange(double Damage, double HitPool, double Movement, double Fire, double Cold, double Lightning, double Chaos, double Attributes, double Spirit, double Score, double Price, double Cost, int Sockets)
 {
     /// <summary>
     /// Gets the numbers of a character.
@@ -80,7 +80,7 @@ public readonly record struct SetChange(double Damage, double HitPool, double Mo
         one.Spirit + other.Spirit,
         one.Score + other.Score,
         one.Price + other.Price,
-        one.Empty + other.Empty,
+        one.Cost + other.Cost,
         one.Sockets + other.Sockets);
 
     /// <summary>

@@ -39,7 +39,7 @@ public sealed record SetRating(SetGoal Goal, SetRarity Rarity = SetRarity.None)
     /// <summary>
     /// What the guide wants counts a bit on its own. It has a reason for things that no calculation shows.
     /// </summary>
-    private const double GuideWeight = 0.12;
+    private const double GuideWeight = 0.08;
 
     /// <summary>
     /// What 1% of item rarity is worth.

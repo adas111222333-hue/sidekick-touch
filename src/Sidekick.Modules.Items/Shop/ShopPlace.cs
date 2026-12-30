@@ -43,9 +43,9 @@ public sealed class ShopPlace
     public Set.SetGoal SetGoal { get; set; }
 
     /// <summary>
-    /// The skill whose damage counts for the full set, or null for the strongest one of the guide.
+    /// The skills that count for the full set, or null to let the app choose.
     /// </summary>
-    public string? SetSkill { get; set; }
+    public Set.SetSkills? SetSkills { get; set; }
 
     /// <summary>
     /// How much item rarity the full set should have.
@@ -66,11 +66,6 @@ public sealed class ShopPlace
     /// Gets or sets a value indicating whether the full set is for the passives and gems of the guide, also when the played character has its own.
     /// </summary>
     public bool IsSetForGuide { get; set; }
-
-    /// <summary>
-    /// The items of the full set that the player bought, by their ids.
-    /// </summary>
-    public HashSet<string> Bought { get; } = [];
 
     /// <summary>
     /// Whether the settings of the last full set were taken over after the start of the app.

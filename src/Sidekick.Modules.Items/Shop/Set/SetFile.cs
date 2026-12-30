@@ -8,9 +8,9 @@ namespace Sidekick.Modules.Items.Shop.Set;
 public sealed record SetFile
 {
     /// <summary>
-    /// What the items were looked for. Only with the same settings they are of use again.
+    /// What the items were looked for. Null in files of older versions, where it was for exactly the level and the money below.
     /// </summary>
-    public required string Subject { get; init; }
+    public SetSubject? FoundFor { get; init; }
 
     /// <summary>
     /// The guide.
@@ -56,6 +56,11 @@ public sealed record SetFile
     /// The skill whose damage counts, or null for the strongest one.
     /// </summary>
     public string? MainSkill { get; init; }
+
+    /// <summary>
+    /// The skill of the other weapon set, empty for none, or null for the best one.
+    /// </summary>
+    public string? OtherSkill { get; init; }
 
     /// <summary>
     /// Whether it may use what the player has already.
@@ -113,9 +118,14 @@ public sealed record SetFile
     public IReadOnlyList<string> Gone { get; init; } = [];
 
     /// <summary>
-    /// The ids of the items the player bought.
+    /// The ids of the items the player bought, only in files of older versions.
     /// </summary>
     public IReadOnlyList<string> Bought { get; init; } = [];
+
+    /// <summary>
+    /// What the player bought, by the slot it is for.
+    /// </summary>
+    public IReadOnlyDictionary<GearSlot, SetBought> BoughtItems { get; init; } = new Dictionary<GearSlot, SetBought>();
 
     /// <summary>
     /// The uniques of the guide that cost too much.

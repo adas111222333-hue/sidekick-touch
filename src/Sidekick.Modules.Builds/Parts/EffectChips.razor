@@ -7,12 +7,12 @@
     <span class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium @GetColor(Change.Toughness)"><Icon Svg="Lucide.Shield" Size="UiIconSize.Small"/> @GetText(Change.Toughness) toughness</span>
     @foreach (var (text, isGood) in Change.GetDetails().Take(MostDetails))
     {
-        <span @key="text" class="whitespace-nowrap @(isGood ? "text-emerald-300" : "text-orange-300")">@text</span>
+        <span class="whitespace-nowrap @(isGood ? "text-emerald-300" : "text-orange-300")">@text</span>
     }
 </div>
 @foreach (var problem in Change.GetProblems())
 {
-    <div @key="problem" class="mt-1 text-sm text-amber-300">@problem</div>
+    <div class="mt-1 text-sm text-amber-300">@problem</div>
 }
 
 @code {

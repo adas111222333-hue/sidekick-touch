@@ -2,25 +2,26 @@
 
 @* The numbers of a planned character, like on the character page of the game. *@
 <div class="@Class rounded-xl border border-stone-700/60 bg-stone-950/70 p-3">
-    <div class="flex items-end gap-4">
-        <div class="grow min-w-0">
-            <div class="truncate text-xs text-stone-400">Damage per second@(Profile.Skill is { } skill ? $", {skill.Name}{(Profile.Other != null ? $" in set {DamageProfile.GetSetName(skill.Set)}" : "")}" : "")</div>
-            <div class="font-caps text-3xl leading-none text-white">@Numbers.Damage.ToString("#,0")</div>
-            @GetBefore(Before?.Damage, Numbers.Damage)
-        </div>
-        <div class="text-right">
-            <div class="text-xs text-stone-400">Toughness</div>
-            <div class="font-caps text-3xl leading-none text-white">@Numbers.HitPool.ToString("#,0")</div>
+    <div class="grid gap-1.5 text-center @(Sides.Count > 1 ? "grid-cols-3" : "grid-cols-2")">
+        @foreach (var side in Sides)
+        {
+            <div @key="side.Name" class="min-w-0 rounded-lg bg-stone-900 px-1 py-2">
+                <div class="truncate text-xs text-stone-400">@side.Label</div>
+                <div class="font-caps text-2xl leading-tight text-white">@side.Damage.ToString("#,0")</div>
+                <div class="truncate text-xs text-stone-300">@side.Name</div>
+                @GetBefore(side.Before, side.Damage)
+            </div>
+        }
+        <div class="min-w-0 rounded-lg bg-stone-900 px-1 py-2">
+            <div class="truncate text-xs text-stone-400">Toughness</div>
+            <div class="font-caps text-2xl leading-tight text-white">@Numbers.HitPool.ToString("#,0")</div>
+            <div class="truncate text-xs text-stone-300">to kill you@(Sides.Count > 1 ? ", either set" : "")</div>
             @GetBefore(Before?.HitPool, Numbers.HitPool)
         </div>
     </div>
     @if (Who != null)
     {
-        <div class="mt-1.5 text-xs text-stone-400">Worked out @Who, against a boss.</div>
-    }
-    @if (Profile is { Skill: { } main, Other: { } other })
-    {
-        <div class="mt-1.5 text-sm text-stone-300">With set @DamageProfile.GetSetName(other.Set): <span class="text-white">@((Numbers.OtherDamage ?? 0).ToString("#,0"))</span> with @other.Name. Both count, @main.Name twice as much.</div>
+        <div class="mt-1.5 text-xs text-stone-400">Damage per second, worked out @Who against a boss.@(Sides.Count > 1 ? " Both weapon sets count the same." : "")</div>
     }
     @if (Rarity > 0)
     {
@@ -73,12 +74,28 @@
 
     private CharacterNumbers Numbers => Profile.Numbers;
 
+    /// <summary>
+    /// The damage of each weapon set, in the order of the game.
+    /// </summary>
+    private IReadOnlyList<(int Set, string Label, string Name, double Damage, double? Before)> Sides => Profile switch
+    {
+        { Skill: { } main, Other: { } other } =>
+        [
+            .. new[]
+            {
+                (main.Set, $"Weapon set {DamageProfile.GetSetName(main.Set)}", main.Name, Numbers.Damage, Before?.Damage),
+                (other.Set, $"Weapon set {DamageProfile.GetSetName(other.Set)}", other.Name, Numbers.OtherDamage ?? 0, Before?.OtherDamage),
+            }.OrderBy(x => x.Set),
+        ],
+        _ => [(0, "Damage", Profile.Skill?.Name ?? "", Numbers.Damage, Before?.Damage)],
+    };
+
     private static RenderFragment? GetBefore(double? before, double after)
     {
         if (before is not > 0) return null;
 
         var change = 100 * ((after / before.Value) - 1);
-        return @<div class="mt-1 text-sm text-stone-300 whitespace-nowrap">Your gear: @before.Value.ToString("#,0") <span class="@(change >= 0.5 ? "text-emerald-300" : change <= -0.5 ? "text-red-300" : "text-stone-400")">@change.ToString("+0;-0;+0")%</span></div>;
+        return @<div class="mt-1 text-xs text-stone-300 whitespace-nowrap">now @before.Value.ToString("#,0") <span class="@(change >= 0.5 ? "text-emerald-300" : change <= -0.5 ? "text-red-300" : "text-stone-400")">@change.ToString("+0;-0;+0")%</span></div>;
     }
 
 }

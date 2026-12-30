@@ -36,28 +36,39 @@ namespace Sidekick.Modules.Items.Shop.Set;
 public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable, IBuildAdvisor advisor, IItemAdvisor items, IDamageEngine engine, ShopRunner runner, SetStore store, ShopPlace place, IBuildGameData gameData, MarketPrices market, ExtraAdviser extras, NoticeBoard notices, ILogger<SetBuilder> logger)
 {
     /// <summary>
-    /// The most of the money that goes into the main weapon, and into any other slot. One great item can't make up for ten bad ones.
+    /// The most of the money that goes into the main weapon of each set, and into any other slot. One great item can't make up for ten bad ones.
     /// </summary>
     private const double WeaponShare = 0.6;
 
     private const double OtherShare = 0.35;
 
+    private const double SecondShare = 0.2;
+
+    private const string SecondPart = "second";
+
     /// <summary>
     /// How often the numbers are worked out again with a better set. They only add up for a set that is close.
     /// </summary>
-    private const int Rounds = 7;
+    private const int Rounds = 8;
 
     /// <summary>
-    /// How many slots change when changing all of them made it worse. For one, the numbers are exact.
+    /// How often everything that was found is tried again.
     /// </summary>
-    private static readonly int[] FewerChanges = [3, 1];
+    private const int Passes = 2;
+
+    /// <summary>
+    /// How many slots change at most in the sets that are tried next. With all of them the numbers are only rough, and with one they are exact.
+    /// </summary>
+    private static readonly int[] MostChanges = [12, 3];
 
     /// <summary>
     /// How many items stay in a slot of each kind of good ones, after all of them were tried once.
     /// </summary>
-    private const int Finalists = 9;
+    private const int Finalists = 6;
 
     private const int MostOptions = 8;
+
+    private const int MostMade = 40;
 
     /// <summary>
     /// How often the trade site is asked for one kind of item. There are about twenty kinds, and it only allows thirty searches in five minutes.
@@ -173,7 +184,44 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
     private IReadOnlyList<ChaseUnique> chase = [];
 
-    private string? subject;
+    /// <summary>
+    /// What the items on sale were looked for.
+    /// </summary>
+    private SetSubject? subject;
+
+    /// <summary>
+    /// The same for what the player wants now, which can be a bit different.
+    /// </summary>
+    private SetSubject? wanted;
+
+    /// <summary>
+    /// Goes up when everything starts over, so that what is still on its way isn't mixed with it.
+    /// </summary>
+    private int generation;
+
+    /// <summary>
+    /// Goes up with every change of what is on sale.
+    /// </summary>
+    private int stock;
+
+    /// <summary>
+    /// What the player bought. It outlives everything else.
+    /// </summary>
+    private readonly Dictionary<GearSlot, SetBought> bought = [];
+
+    private bool isBoughtLoaded;
+
+    /// <summary>
+    /// How much of what the guide wants each item has, since reading an item takes a moment. Only used while a set is picked.
+    /// </summary>
+    private readonly Dictionary<string, double> scores = [];
+
+    /// <summary>
+    /// The sets that were picked from what is on sale now, by what they were picked for. The player can go back to them without waiting.
+    /// </summary>
+    private readonly Dictionary<string, GearSet> made = [];
+
+    private string? requestKey;
 
     /// <summary>
     /// Gets what the set is for, or null before that is known.
@@ -189,6 +237,11 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// Gets the best set so far, or null.
     /// </summary>
     public GearSet? Set { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the set was picked for something else than what the player wants now, like the money of before.
+    /// </summary>
+    public bool IsOutdated => Set is { } set && set.MadeFor != requestKey;
 
     /// <summary>
     /// Gets a value indicating whether it is putting the set together right now.
@@ -269,18 +322,18 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     public Task RunAsync() => WorkAsync(async start =>
     {
         await runner.RunAsync(Left, x => x.GetName(), (slot, token) => Task.Run(() => FindAsync(slot, token), token));
-        if (subject != start || !IsStarted) return;
+        if (generation != start || !IsStarted) return;
 
         await PlanAsync(CancellationToken.None);
 
         // Stopped by the player, so this is what there is.
-        if (subject != start || Left.Count > 0) return;
+        if (generation != start || Left.Count > 0) return;
 
         await FindUniquesAsync(start);
-        if (subject != start || Left.Count > 0) return;
+        if (generation != start || Left.Count > 0) return;
 
         await FindMoreResistancesAsync(start);
-        if (Set is { } done && subject == start) notices.Add(new Notice(NoticeKind.Done, "Your full set is ready", string.Create(CultureInfo.InvariantCulture, $"{done.Profile.Numbers.Damage:#,0} damage, {done.Profile.Numbers.HitPool:#,0} toughness, {done.Price:0} ex"), "/gear/set"));
+        if (Set is { } done && generation == start) notices.Add(new Notice(NoticeKind.Done, "Your full set is ready", string.Create(CultureInfo.InvariantCulture, $"{done.Profile.Numbers.Damage:#,0} damage, {done.Profile.Numbers.HitPool:#,0} toughness, {done.Price:0} ex"), "/gear/set"));
         if (Set != null && GetToBuy(Set).Any(x => DateTimeOffset.Now - x.Item.SeenAt > OldAge)) await CheckAsync(start, DateTimeOffset.Now - OldAge);
     });
 
@@ -300,30 +353,31 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         {
             outdated.UnionWith(found.Keys);
             searchedAgain.Clear();
+            subject = wanted;
         }
 
         return RunAsync();
     }
 
-    private async Task FindMoreResistancesAsync(string? start)
+    private async Task FindMoreResistancesAsync(int start)
     {
         if (GetExtraSlots() is not { Count: > 0 } extra) return;
 
         await runner.RunAsync(extra, x => $"{x.GetName()} with more resistance", (slot, token) => Task.Run(() => FindResistancesAsync(slot, token), token));
-        if (subject == start) await PlanAsync(CancellationToken.None);
+        if (generation == start) await PlanAsync(CancellationToken.None);
     }
 
     /// <summary>
     /// Goes on until everything in the set was on sale after a time.
     /// </summary>
-    private async Task CheckAsync(string? start, DateTimeOffset since)
+    private async Task CheckAsync(int start, DateTimeOffset since)
     {
         LastCheck = null;
         var (sold, changed) = (0, 0);
         var searched = new HashSet<string>();
         for (var i = 0; i < MostChecks; i++)
         {
-            if (subject != start || Set is not { } set) return;
+            if (generation != start || Set is not { } set) return;
 
             var old = GetToBuy(set).Where(x => x.Item.SeenAt < since).ToList();
             if (old.Count == 0) break;
@@ -331,7 +385,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             var (soldBefore, changedBefore) = (sold, changed);
             await runner.RunAsync(old, x => $"{x.Slot.GetName()} of your set, if it is still there", LookAgainAsync, requests: CheckRequests);
             var isStopped = runner.Done < runner.Total;
-            if (subject != start) return;
+            if (generation != start) return;
 
             if (sold > soldBefore && !isStopped)
             {
@@ -340,7 +394,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             }
 
             if (sold > soldBefore || changed > changedBefore) await PlanAsync(CancellationToken.None);
-            if (sold > soldBefore && !isStopped && subject == start) await FindMoreResistancesAsync(start);
+            if (sold > soldBefore && !isStopped && generation == start) await FindMoreResistancesAsync(start);
             if (isStopped) return;
         }
 
@@ -351,7 +405,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         {
             var (slot, item) = entry;
             var offer = await finder.LookAgainAsync(item.Offer!, token);
-            if (subject != start) return;
+            if (generation != start) return;
 
             if (offer == null)
             {
@@ -375,14 +429,18 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// <summary>
     /// What the player still has to buy.
     /// </summary>
-    private IEnumerable<(GearSlot Slot, SetItem Item)> GetToBuy(GearSet set) => set.Items.Where(x => x.Value is { Offer: not null } item && !place.Bought.Contains(item.Id)).Select(x => (x.Key, x.Value!));
+    private IEnumerable<(GearSlot Slot, SetItem Item)> GetToBuy(GearSet set) => set.Items.Where(x => x.Value is { IsMine: false }).Select(x => (x.Key, x.Value!));
 
     private void Replace(SetItem item)
     {
         lock (gate)
         {
+            // Another price can make another set the best.
+            if (found.Values.SelectMany(x => x).Any(x => x.Id == item.Id && Math.Abs(x.Price - item.Price) > 0.01)) stock++;
+
             foreach (var key in found.Keys.ToList()) found[key] = found[key].Select(x => x.Id == item.Id ? item : x).ToList();
-            if (Set is { } set) Set = set with { Items = set.Items.ToDictionary(x => x.Key, x => x.Value?.Id == item.Id ? item : x.Value) };
+            if (Set is { } set) Set = With(set, item);
+            foreach (var (key, other) in made.ToList()) made[key] = With(other, item);
         }
 
         Save();
@@ -390,9 +448,14 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     }
 
     /// <summary>
+    /// Gets the set with something new about one of its items.
+    /// </summary>
+    private static GearSet With(GearSet set, SetItem item) => set.Items.Values.All(x => x?.Id != item.Id) ? set : set with { Items = set.Items.ToDictionary(x => x.Key, x => x.Value?.Id == item.Id ? item : x.Value) };
+
+    /// <summary>
     /// Does something that takes minutes, and only one such thing at a time.
     /// </summary>
-    private async Task WorkAsync(Func<string?, Task> work)
+    private async Task WorkAsync(Func<int, Task> work)
     {
         if (IsBusy) return;
 
@@ -401,7 +464,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         runner.Changed += Raise;
         try
         {
-            await work(subject);
+            await work(generation);
         }
         catch (Exception e)
         {
@@ -465,45 +528,11 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     }
 
     /// <summary>
-    /// Says what the set is for. Another build, level or amount of money makes it start again, everything else only picks again.
+    /// Says what the set is for. Another build, or a level or money that is far from the last one, makes it start again. Everything else only picks again.
     /// </summary>
     /// <param name="request">What it is for.</param>
     public void Prepare(SetRequest request)
     {
-        var next = string.Create(CultureInfo.InvariantCulture, $"{request.Guide.Id}|{request.StageId}|{request.Level}|{(request.Money is { } money ? $"{money:0.##} {request.Currency}" : $"{request.Budget:0}")}");
-        var isOther = false;
-        lock (gate)
-        {
-            if (Request != null && next == subject && request.Goal == Request.Goal && request.Own.Count == Request.Own.Count && request.IsPlayed == Request.IsPlayed && request.Played?.Code == Request.Played?.Code && request.Played?.Passives.Count == Request.Played?.Passives.Count && request.MainSkill == Request.MainSkill && request.Rarity == Request.Rarity && request.IsTryingUniques == Request.IsTryingUniques && (request.Budget <= 0 || Math.Abs(request.Budget - Request.Budget) < 0.01)) return;
-
-            isOther = next != subject;
-            subject = next;
-
-            // What was searched without rarity has none, and a search for it finds other items. The old ones stay as choices.
-            if (!isOther && Request != null && request.Rarity > Request.Rarity) outdated.UnionWith(found.Keys.Where(IsForRarity));
-
-            // Without the rates of the currencies, the money is still worth what it was before.
-            if (request.Budget <= 0 && !isOther && Request != null) request = request with { Budget = Request.Budget };
-            if (isOther)
-            {
-                found.Clear();
-                searchedAgain.Clear();
-                outdated.Clear();
-                pins.Clear();
-                gone.Clear();
-                tooExpensive.Clear();
-                chase = [];
-                Set = null;
-                IsFailed = false;
-                LastCheck = null;
-                if (store.Current is { } saved && saved.Subject == next)
-                {
-                    Restore(saved);
-                    if (request.Budget <= 0) request = request with { Budget = saved.Budget };
-                }
-            }
-        }
-
         // Without any gear, since the set is all it wears.
         var character = new CharacterState
         {
@@ -515,11 +544,159 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             ReachedEndgame = request.Level >= 65,
             PinnedStageId = request.StageId,
         };
+        var stage = advisor.GetStage(request.Guide, character).Stage.Id;
+        var next = new SetSubject(request.Guide.Id, stage, request.Level, request.Budget, request.MoneyText);
+        var key = request.GetKey(stage);
+        bool isOther;
+        lock (gate)
+        {
+            if (Request != null && key == requestKey && (request.Budget <= 0 || Math.Abs(request.Budget - Request.Budget) < 0.01)) return;
+
+            isOther = subject?.Covers(next) != true || (found.Count == 0 && next with { Budget = subject.Budget } != subject);
+            if (isOther) subject = next;
+            else if (subject!.Budget <= 0 && subject.Money == next.Money) subject = subject with { Budget = next.Budget };
+
+            // What was searched without rarity has none, and a search for it finds other items. The old ones stay as choices.
+            if (!isOther && Request != null && request.Rarity > Request.Rarity) outdated.UnionWith(found.Keys.Where(IsForRarity));
+
+            // Without the rates of the currencies, the money is still worth what it was before.
+            if (request.Budget <= 0 && !isOther && Request != null) request = request with { Budget = Request.Budget };
+            LoadBought(request);
+            if (isOther)
+            {
+                generation++;
+                stock++;
+                found.Clear();
+                searchedAgain.Clear();
+                outdated.Clear();
+                pins.Clear();
+                gone.Clear();
+                tooExpensive.Clear();
+                made.Clear();
+                scores.Clear();
+                chase = [];
+                Set = null;
+                IsFailed = false;
+                LastCheck = null;
+                if (store.Current is { } saved && saved.GuideId == next.GuideId && GetSubject(saved, request, character) is { } old && old.Covers(next))
+                {
+                    subject = old;
+                    Restore(saved);
+                    if (request.Budget <= 0) request = request with { Budget = saved.Budget };
+                }
+
+                foreach (var (slot, item) in bought.Where(x => x.Value.GuideId == request.Guide.Id)) pins[slot] = item.Item.Id;
+            }
+
+            wanted = next;
+            requestKey = key;
+            if (Set is { } known && known.MadeFor == key) Remember(request, known);
+        }
+
         if (isOther) runner.Stop();
-        if (isOther) Advice = advisor.GetAdvice(request.Guide, character);
+        if (isOther || Advice?.Character.Level != request.Level) Advice = advisor.GetAdvice(request.Guide, character);
         Request = request;
         Changed?.Invoke();
     }
+
+    private SetSubject GetSubject(SetFile file, SetRequest request, CharacterState character) => file.FoundFor
+        ?? new SetSubject(file.GuideId, advisor.GetStage(request.Guide, character with { Level = file.Level, PinnedStageId = file.StageId }).Stage.Id, file.Level, file.Budget, (request with { Money = file.Money, Currency = file.Currency, Budget = file.Budget }).MoneyText);
+
+    /// <summary>
+    /// Gets what the player bought from the file, and forgets what the character wears by now. That is gear like any other.
+    /// </summary>
+    private void LoadBought(SetRequest request)
+    {
+        if (!isBoughtLoaded && store.Current is { } file)
+        {
+            foreach (var (slot, item) in file.BoughtItems) bought[slot] = item;
+
+            // Older versions only wrote down the ids.
+            var money = (request with { Money = file.Money, Currency = file.Currency, Budget = file.Budget }).MoneyText;
+            foreach (var (slot, id) in file.Pins.Where(x => file.Bought.Contains(x.Value) && !bought.ContainsKey(x.Key)))
+            {
+                if (file.Items.FirstOrDefault(x => x.Id == id) is { } item) bought[slot] = new SetBought(item with { IsBought = true }, file.GuideId, money);
+            }
+        }
+
+        isBoughtLoaded = true;
+        if (bought.Count == 0 || request.Own.Count == 0) return;
+
+        var worn = request.Own.Values.Select(items.Parse).OfType<CopiedItem>().ToList();
+        foreach (var (slot, item) in bought.Where(x => worn.Any(y => IsSame(y, x.Value.Item.Item))).ToList())
+        {
+            bought.Remove(slot);
+            if (pins.GetValueOrDefault(slot) == item.Item.Id) pins.Remove(slot);
+        }
+
+        // The game makes up a new name for every rare item, but all uniques of a kind have the same.
+        static bool IsSame(CopiedItem one, CopiedItem other) => one.Name == other.Name && one.BaseType == other.BaseType && (!one.IsUnique || one.Stats.Order().SequenceEqual(other.Stats.Order()));
+    }
+
+    /// <summary>
+    /// Says that the player bought an item of the set. It stays in there from now on, whatever else changes.
+    /// </summary>
+    /// <param name="slot">The slot it is for.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="isBought">False when that was a mistake.</param>
+    public void MarkBought(GearSlot slot, SetItem item, bool isBought)
+    {
+        if (Request is not { } request) return;
+
+        var changed = item with { IsBought = isBought };
+        lock (gate)
+        {
+            if (isBought)
+            {
+                bought[slot] = new SetBought(SetFileItem.From(changed), request.Guide.Id, request.MoneyText);
+                pins[slot] = item.Id;
+            }
+            else
+            {
+                bought.Remove(slot);
+                if (pins.GetValueOrDefault(slot) == item.Id) pins.Remove(slot);
+            }
+
+            if (Set is { } set)
+            {
+                Set = With(set, changed) with { Swaps = isBought ? set.Swaps?.Where(x => x.Slot != slot).ToList() : set.Swaps };
+
+                // It is what the set had anyway, so there is nothing to pick again.
+                if (isBought && !IsOutdated) Remember(request, Set);
+            }
+        }
+
+        Save();
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Whether the set for these skills was picked already, so that it is there without waiting.
+    /// </summary>
+    /// <param name="main">The skill that counts.</param>
+    /// <param name="other">The skill of the other weapon set, or empty.</param>
+    public bool Knows(string main, string other)
+    {
+        lock (gate)
+        {
+            return Request is { } request && wanted is { } subject && made.ContainsKey(GetMadeKey(request with { MainSkill = main, OtherSkill = other }, subject.StageId));
+        }
+    }
+
+    private void Remember(SetRequest request, GearSet set)
+    {
+        if (wanted is not { } now) return;
+
+        // More than anybody goes back to.
+        if (made.Count >= MostMade) made.Clear();
+
+        made[GetMadeKey(request, now.StageId)] = set;
+
+        // The player can also choose the skills that the app did.
+        if (set.Profile.Skill is { } main) made[GetMadeKey(request with { MainSkill = main.Name, OtherSkill = set.Profile.Other?.Name ?? "" }, now.StageId)] = set;
+    }
+
+    private string GetMadeKey(SetRequest request, string stageId) => $"{request.GetKey(stageId)}|{stock}|{string.Join(',', pins.OrderBy(x => x.Key).Select(x => $"{x.Key}:{x.Value}"))}";
 
     /// <summary>
     /// Looks for what is on sale for a slot.
@@ -530,9 +707,9 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     {
         if (Advice is not { } advice || Request is not { } request) return;
 
-        var start = subject;
+        var start = generation;
         var key = GetKey(slot);
-        var budget = GetBudget(slot, request);
+        var budget = GetBudget(slot, request, advice);
         var options = new UpgradeOptions { MostSearches = MostSearches, MinimumPrice = budget >= MuchMoney ? budget / CheapPart : null };
         if (!slot.IsWeapon())
         {
@@ -564,7 +741,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
         lock (gate)
         {
-            if (subject == start) tooExpensive[slot] = expensive;
+            if (generation == start) tooExpensive[slot] = expensive;
         }
 
         // Items that have a lot of one stat, whatever the others are. Next to the usual ones, the engine decides what is better.
@@ -598,7 +775,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// <summary>
     /// Lets the engine try every unique that the money is enough for, and looks for the best ones on the trade site.
     /// </summary>
-    private async Task FindUniquesAsync(string? start)
+    private async Task FindUniquesAsync(int start)
     {
         if (Request is not { IsTryingUniques: true } request || Advice is not { } advice || Set is not { } set || searchedAgain.Contains(UniquesKey)) return;
 
@@ -615,7 +792,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             Changed?.Invoke();
         }
 
-        if (subject != start) return;
+        if (generation != start) return;
 
         if (wanted.Count > 0)
         {
@@ -629,10 +806,10 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
         lock (gate)
         {
-            if (subject == start) searchedAgain.Add(UniquesKey);
+            if (generation == start) searchedAgain.Add(UniquesKey);
         }
 
-        if (wanted.Count > 0 && subject == start) await PlanAsync(CancellationToken.None);
+        if (wanted.Count > 0 && generation == start) await PlanAsync(CancellationToken.None);
         else Save();
     }
 
@@ -718,16 +895,16 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     {
         if (Advice is not { } advice || Request is not { } request) return;
 
-        var start = subject;
+        var start = generation;
         var options = GetResistanceOptions(slot, advice);
 
         // Nothing but resistances this time.
         foreach (var stat in finder.GetStats(slot, options, advice).Where(x => !IsElemental(x.Resistance))) options.Wishes[stat.Text] = UpgradeWish.Skip;
 
-        var offers = (await finder.FindAsync(slot, GetBudget(slot, request), options, advice, cancellationToken)).Offers;
+        var offers = (await finder.FindAsync(slot, GetBudget(slot, request, advice), options, advice, cancellationToken)).Offers;
         lock (gate)
         {
-            if (subject == start) searchedAgain.Add(GetKey(slot));
+            if (generation == start) searchedAgain.Add(GetKey(slot));
         }
 
         Keep(start, GetKey(slot), offers);
@@ -740,18 +917,40 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     public async Task PlanAsync(CancellationToken cancellationToken)
     {
         await planning.WaitAsync(cancellationToken);
-        var start = subject;
-        IsPlanning = true;
-        Changed?.Invoke();
+        var start = generation;
         try
         {
-            if (Advice is not { } advice || Request is not { } request) return;
+            if (Advice is not { } advice || Request is not { } request || requestKey is not { } key || wanted is not { } now) return;
 
-            var set = await Task.Run(() => CreateAsync(advice, request, cancellationToken), cancellationToken);
-            if (subject != start) return;
+            string madeKey;
+            lock (gate)
+            {
+                madeKey = GetMadeKey(request, now.StageId);
+                if (made.TryGetValue(madeKey, out var known))
+                {
+                    Set = known with { MadeFor = key };
+                    IsFailed = false;
+                }
+            }
 
-            IsFailed = set == null;
-            if (set != null) Set = set;
+            if (Set == null || IsOutdated || !made.ContainsKey(madeKey))
+            {
+                IsPlanning = true;
+                Changed?.Invoke();
+                var set = await Task.Run(() => CreateAsync(advice, request, cancellationToken), cancellationToken);
+                if (generation != start) return;
+
+                IsFailed = set == null;
+                if (set != null)
+                {
+                    lock (gate)
+                    {
+                        Set = set with { MadeFor = key };
+                        if (madeKey == GetMadeKey(request, now.StageId)) Remember(request, Set);
+                    }
+                }
+            }
+
             Save();
         }
         finally
@@ -799,13 +998,14 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         lock (gate)
         {
             gone.Add(id);
+            stock++;
             foreach (var slot in pins.Where(x => x.Value == id).Select(x => x.Key).ToList()) pins.Remove(slot);
         }
 
         Save();
     }
 
-    private void Keep(string? start, string key, IEnumerable<UpgradeOffer> offers, bool isExtra = false)
+    private void Keep(int start, string key, IEnumerable<UpgradeOffer> offers, bool isExtra = false)
     {
         var good = offers
             .Where(x => x is { Price: not null, Item: not null })
@@ -814,12 +1014,13 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         lock (gate)
         {
             // The player can have changed the money while this was on its way.
-            if (subject != start) return;
+            if (generation != start) return;
 
             // New ones first, they have the price of now.
             var before = found.GetValueOrDefault(key) ?? [];
-            if (!isExtra && outdated.Remove(key) && good.Count > 0) before = before.Where(x => x.IsExtra || pins.ContainsValue(x.Id) || place.Bought.Contains(x.Id) || Set?.Items.Values.Any(y => y?.Id == x.Id) == true).ToList();
+            if (!isExtra && outdated.Remove(key) && good.Count > 0) before = before.Where(x => x.IsExtra || pins.ContainsValue(x.Id) || Set?.Items.Values.Any(y => y?.Id == x.Id) == true).ToList();
             found[key] = good.Concat(before).DistinctBy(x => x.Id).ToList();
+            stock++;
         }
 
         Save();
@@ -839,7 +1040,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             var inSet = Set == null ? [] : Set.Items.Values.Concat(Set.Options.Values.SelectMany(x => x).Select(x => x.Item)).OfType<SetItem>();
             file = new SetFile
             {
-                Subject = subject,
+                FoundFor = subject,
                 GuideId = request.Guide.Id,
                 StageId = request.StageId,
                 Level = request.Level,
@@ -848,6 +1049,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
                 Currency = request.Currency,
                 Goal = request.Goal,
                 MainSkill = request.MainSkill,
+                OtherSkill = request.OtherSkill,
                 IsUsingOwnGear = place.IsUsingOwnGear,
                 IsForGuide = place.IsSetForGuide,
                 Rarity = request.Rarity,
@@ -859,7 +1061,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
                 SearchedAgain = [.. searchedAgain],
                 Pins = new Dictionary<GearSlot, string>(pins),
                 Gone = [.. gone],
-                Bought = [.. place.Bought],
+                BoughtItems = new Dictionary<GearSlot, SetBought>(bought),
                 TooExpensive = new Dictionary<GearSlot, string>(tooExpensive),
                 Pick = Set == null ? null : SetFilePick.From(Set),
             };
@@ -877,8 +1079,10 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         outdated.UnionWith(file.Outdated);
         searchedAgain.UnionWith(file.SearchedAgain);
         gone.UnionWith(file.Gone);
-        place.Bought.UnionWith(file.Bought);
         chase = file.Chase;
+
+        // What is on sale doesn't know that the player bought it.
+        foreach (var item in bought.Values.Where(x => all.ContainsKey(x.Item.Id))) all[item.Item.Id] = all[item.Item.Id] with { IsBought = true };
         Set = file.Pick?.ToSet(all);
     }
 
@@ -890,6 +1094,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         Level = request.Level,
         Stage = advice.Stage,
         MainSkill = request.MainSkill,
+        OtherSkill = request.OtherSkill,
         Played = request.Played,
         IsPlayed = request.IsPlayed,
     };
@@ -910,11 +1115,20 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     /// Finds the skill the build is about. Authors give it the most supports, and only between those with about as many the damage decides. The strongest
     /// number alone can be a skill that is only there to set something up.
     /// </summary>
-    private static EngineSkill? FindMain(BuildStage stage, DamageProfile profile)
+    private static EngineSkill? FindMain(BuildStage stage, DamageProfile profile) => FindBest(stage, profile.Skills) ?? profile.Skill;
+
+    /// <summary>
+    /// The same for the other weapon set, or null when the build does no damage with it.
+    /// </summary>
+    private static EngineSkill? FindOther(BuildStage stage, DamageProfile profile, EngineSkill? main) => main is not { Set: not 0 }
+        ? null
+        : FindBest(stage, profile.Skills.Where(x => x.Set != 0 && x.Set != main.Set)) ?? (profile.Skill?.Name == main.Name ? profile.Other : null);
+
+    private static EngineSkill? FindBest(BuildStage stage, IEnumerable<EngineSkill> skills)
     {
         var supports = stage.Skills.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Max(y => y.Supports.Count), StringComparer.OrdinalIgnoreCase);
-        var own = profile.Skills.Where(x => x.Damage > 0 && supports.ContainsKey(x.Name)).ToList();
-        if (own.Count == 0) return profile.Skill;
+        var own = skills.Where(x => x.Damage > 0 && supports.ContainsKey(x.Name)).ToList();
+        if (own.Count == 0) return null;
 
         var most = own.Max(x => supports[x.Name]);
         return own.Where(x => supports[x.Name] >= most - 1).MaxBy(x => x.Damage);
@@ -930,74 +1144,95 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         var rating = new SetRating(request.Goal, request.Rarity);
         var money = request.Budget * (1 - ExtraMoney);
         var solver = new SetSolver(rating, money);
+        var costs = new SetCosts(money);
 
         // A first guess from what is written on the items. Without a weapon, there is no damage that could get better.
-        var guess = slots.Select((slot, i) => (IReadOnlyList<SetOption>)choices[i].Select(x => new SetOption(slot, x, Guess(bare.Numbers, slot, x))).ToList()).ToList();
+        var guess = slots.Select((slot, i) => (IReadOnlyList<SetOption>)choices[i].Select(x => new SetOption(slot, x, Guess(bare.Numbers, slot, x)) { Cost = GetCost(i, x) }).ToList()).ToList();
         var picks = solver.Solve(bare.Numbers, choices.Select(x => x.Count - 1).ToArray(), guess, slots.Count);
+
+        // The set of before is a good start as well. Then what is still right stays, and the player doesn't get another set for every little change.
+        var isSide = new bool[slots.Count];
+        var earlier = Set is { } old ? slots.Select((slot, i) => choices[i].FindIndex(x => x?.Id == old.Items.GetValueOrDefault(slot)?.Id)).ToArray() : [];
+        if (earlier.Length > 0 && earlier.All(x => x >= 0) && !earlier.SequenceEqual(picks) && earlier.Select((x, i) => choices[i][x]?.Price ?? 0).Sum() <= money
+            && await MeasureAsync(earlier) is { } worn && await MeasureAsync(picks) is { } guessed && Rate(worn, earlier) > Rate(guessed, picks)) picks = earlier;
 
         // The strongest skill can be another one with other gear, and then the numbers can't be compared. So the first real set decides, for both weapon sets.
         if (await WearAsync(picks) is { } first)
         {
-            var own = advice.Stage.Skills.Select(x => x.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var main = request.MainSkill == null ? FindMain(advice.Stage, first) : first.Skill;
-            var other = first.Skills.Where(x => own.Contains(x.Name) && x.Set != 0 && main is { Set: not 0 } && x.Set != main.Set).MaxBy(x => x.Damage);
-            character = character with { MainSkill = main?.Name ?? request.MainSkill, OtherSkill = other?.Name ?? "" };
+            character = character with { MainSkill = request.MainSkill ?? main?.Name, OtherSkill = request.OtherSkill ?? FindOther(advice.Stage, first, main)?.Name ?? "" };
         }
 
-        (int[] Picks, DamageProfile Profile, double Value, List<IReadOnlyList<SetOption>> Options)? best = null;
-        var isSide = new bool[slots.Count];
-        for (var round = 0; round < Rounds; round++)
+        // Only the weapons the skill is used with change its damage. That stays the same for all sets.
+        await FindSidesAsync(picks);
+        if (await MeasureAsync(picks) is not { } start) return null;
+
+        (int[] Picks, CharacterNumbers Numbers, double Value) best = (picks, start, Rate(start, picks));
+        var seen = new HashSet<string> { string.Join(',', picks) };
+        var active = choices.Select(x => Enumerable.Range(0, x.Count).ToList()).ToList();
+        List<IReadOnlyList<SetOption>> options = [];
+        for (var pass = 0; pass < Passes; pass++)
         {
-            if (await WearAsync(picks) is not { } profile) break;
+            // Every item once, in the best set so far. What is good depends on the rest of the set, so the last look is another one than the first.
+            active = choices.Select(x => Enumerable.Range(0, x.Count).ToList()).ToList();
+            if (await TryAllAsync(best.Picks) is not { } all) return null;
 
-            // Only the weapons the skill is used with change its damage. That stays the same for all sets.
-            if (round == 0) await FindSidesAsync(picks);
-
-            var value = Rate(profile, picks);
-            if (best is { } last && value <= last.Value + 1e-6)
+            options = Narrow(best.Picks, all);
+            var before = best.Value;
+            for (var round = 0; round < Rounds; round++)
             {
-                if (picks.SequenceEqual(last.Picks)) break;
+                if (!await ImproveAsync()) break;
 
-                // Too much at once. The numbers of the last set are right for a few changes.
-                var isFound = false;
-                foreach (var changes in FewerChanges)
-                {
-                    picks = solver.Solve(last.Profile.Numbers, last.Picks, last.Options, changes);
-                    if (picks.SequenceEqual(last.Picks) || await WearAsync(picks) is not { } smaller) break;
+                if (await TryAllAsync(best.Picks) is not { } next) return null;
 
-                    (profile, value) = (smaller, Rate(smaller, picks));
-                    isFound = value > last.Value + 1e-6;
-                    if (isFound) break;
-                }
-
-                if (!isFound) break;
+                options = next;
             }
 
-            if (await TryAllAsync(picks) is not { } options) break;
-
-            if (round == 0) (picks, options) = Narrow(picks, options);
-
-            best = (picks, profile, value, options);
-            picks = solver.Solve(profile.Numbers, picks, options, slots.Count);
-            if (picks.SequenceEqual(best.Value.Picks)) break;
+            if (pass > 0 && best.Value <= before) break;
         }
 
-        if (best is not { } final) return null;
+        if (await WearAsync(best.Picks) is not { } profile) return null;
 
+        var final = (best.Picks, Profile: profile, best.Value, Options: options);
         logger.LogInformation("[Set] {Damage:0} damage, {HitPool:0} toughness, {Fire:0}/{Cold:0}/{Lightning:0} resistances.", final.Profile.Numbers.Damage, final.Profile.Numbers.HitPool, final.Profile.Numbers.FireTotal, final.Profile.Numbers.ColdTotal, final.Profile.Numbers.LightningTotal);
         var chosen = slots.Select((x, i) => (Slot: x, Item: choices[i][final.Picks[i]])).ToDictionary(x => x.Slot, x => x.Item);
         var price = chosen.Values.Sum(x => x?.Price ?? 0);
         var (finished, plan) = await FinishAsync();
         return new GearSet(chosen, finished, final.Value, slots.Select((slot, i) => (slot, Options: (IReadOnlyList<SetOption>)final.Options[i]
                 .Where(x => x.Item != null && x.Item != chosen[slot] && price - (chosen[slot]?.Price ?? 0) + x.Item.Price <= request.Budget)
-                .OrderByDescending(x => rating.Get(x.Numbers, x.Points))
+                .OrderByDescending(x => x.Item!.IsMine)
+                .ThenByDescending(x => rating.Get(x.Numbers, x.Points))
                 .Take(MostOptions)
                 .ToList()))
-            .ToDictionary(x => x.slot, x => x.Options)) { Extras = plan, Bare = final.Profile.Numbers, Before = await GetBeforeAsync(), IsPlayed = request.IsPlayed };
+            .ToDictionary(x => x.slot, x => x.Options)) { Extras = plan, Bare = final.Profile.Numbers, Before = await GetBeforeAsync(), Swaps = await GetSwapsAsync(), IsPlayed = request.IsPlayed };
 
         // The gear of now on the same character, or nobody could tell whether the set is better.
         async Task<CharacterNumbers?> GetBeforeAsync() =>
             request.Played?.Equipment is { Count: > 0 } worn && await engine.PlanAsync(character, worn, cancellationToken) is { Numbers.Damage: > 0 } now ? now.Numbers : null;
+
+        // What each new item is worth on its own, so the player can leave out what isn't enough for the price.
+        async Task<IReadOnlyList<SetSwap>?> GetSwapsAsync()
+        {
+            if (request.Own.Count == 0) return null;
+
+            var gear = GetGear(final.Picks);
+            var result = new List<SetSwap>();
+            for (var i = 0; i < slots.Count; i++)
+            {
+                if (choices[i][final.Picks[i]] is not { IsMine: false } bought) continue;
+
+                var own = request.Own.GetValueOrDefault(slots[i]) ?? string.Empty;
+                if (await engine.TryInPlaceAsync(character, gear, slots[i], [own, string.Empty], cancellationToken) is not [var with, var empty] || (with ?? empty) is not { } without) continue;
+
+                // The points and the sockets of the others are the same with both.
+                var before = choices[i].FirstOrDefault(x => x is { Offer: null });
+                var others = final.Picks.Select((x, j) => j == i ? 0 : choices[j][x]?.RuneSockets ?? 0).Sum();
+                var gain = rating.Get(final.Profile.Numbers, GetPoints(i, bought), others + bought.RuneSockets) - rating.Get(without, GetPoints(i, before), others + (before?.RuneSockets ?? 0));
+                result.Add(new SetSwap(slots[i], without, gain, own.Length == 0));
+            }
+
+            return result.OrderByDescending(x => x.Gain).ToList();
+        }
 
         // Runes and the anoint come last, since they fit any item.
         async Task<(DamageProfile Profile, ExtraPlan? Plan)> FinishAsync()
@@ -1015,31 +1250,62 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
 
         Task<DamageProfile?> WearAsync(int[] numbers) => engine.PlanAsync(character, GetGear(numbers), cancellationToken);
 
-        double Rate(DamageProfile profile, int[] numbers) => rating.Get(profile.Numbers, numbers.Select((x, i) => GetPoints(i, choices[i][x])).Sum(), numbers.Select((x, i) => choices[i][x]?.RuneSockets ?? 0).Sum());
+        // The same as wearing it, but only the numbers, which is much faster.
+        async Task<CharacterNumbers?> MeasureAsync(int[] numbers)
+        {
+            var gear = GetGear(numbers);
+            return await engine.TryInPlaceAsync(character, gear, slots[0], [gear.GetValueOrDefault(slots[0]) ?? string.Empty], cancellationToken) is [{ } result] ? result : null;
+        }
+
+        // The numbers of the options only add up roughly, so several sets that could be better are really tried.
+        async Task<bool> ImproveAsync()
+        {
+            var now = best.Picks.Select((x, i) => active[i].IndexOf(x)).ToArray();
+            var found = best;
+            foreach (var changes in MostChanges)
+            {
+                foreach (var proposal in solver.Propose(best.Numbers, now, options, changes))
+                {
+                    var next = proposal.Select((x, i) => active[i][x]).ToArray();
+                    if (!seen.Add(string.Join(',', next)) || await MeasureAsync(next) is not { } measured) continue;
+
+                    var value = Rate(measured, next);
+                    if (value > found.Value + 1e-6) found = (next, measured, value);
+                }
+            }
+
+            if (found.Value <= best.Value) return false;
+
+            best = found;
+            return true;
+        }
+
+        double Rate(CharacterNumbers measured, int[] numbers) => rating.Get(measured, numbers.Select((x, i) => GetPoints(i, choices[i][x])).Sum(), numbers.Select((x, i) => choices[i][x]?.RuneSockets ?? 0).Sum()) - numbers.Select((x, i) => GetCost(i, choices[i][x])).Sum();
+
+        double GetCost(int slot, SetItem? item) => costs.Get(item, choices[slot].Any(x => x is { IsMine: true }));
 
         // Trying takes time, and most items will never be in the set. The good ones are those that are strong, those that are strong for their price, and
         // those that have what others lack.
-        (int[] Picks, List<IReadOnlyList<SetOption>> Options) Narrow(int[] numbers, List<IReadOnlyList<SetOption>> options)
+        List<IReadOnlyList<SetOption>> Narrow(int[] numbers, List<IReadOnlyList<SetOption>> tried)
         {
-            var next = new int[numbers.Length];
+            var result = new List<IReadOnlyList<SetOption>>();
             for (var i = 0; i < numbers.Length; i++)
             {
-                var all = options[i];
+                var all = tried[i];
                 var kept = new HashSet<int> { numbers[i], all.Count - 1 };
+                kept.UnionWith(Enumerable.Range(0, all.Count).Where(x => all[x].Item is { IsMine: true }));
                 Take(x => rating.Get(x.Numbers, x.Points));
                 Take(x => rating.GetWithoutShortage(x.Numbers, x.Points));
                 Take(x => rating.GetWithoutShortage(x.Numbers, x.Points) - (0.3 * Math.Log10(Math.Max(1, x.Item?.Price ?? 0))));
                 Take(x => x.Numbers.FireTotal + x.Numbers.ColdTotal + x.Numbers.LightningTotal);
                 Take(x => x.Numbers.HitPool);
-                var order = kept.Order().ToList();
-                next[i] = order.IndexOf(numbers[i]);
-                options[i] = order.Select(x => all[x]).ToList();
-                choices[i] = order.Select(x => choices[i][x]).ToList();
+                active[i] = kept.Order().ToList();
+                result.Add(active[i].Select(x => all[x]).ToList());
 
                 void Take(Func<SetOption, double> value) => kept.UnionWith(Enumerable.Range(0, all.Count).OrderByDescending(x => value(all[x])).Take(Finalists));
             }
 
-            return (next, options);
+            return result;
         }
 
         double GetPoints(int slot, SetItem? item) => item == null ? 0 : item.Score + rating.GetRarityScore(item.Rarity) + (isSide[slot] && item.Item.Numbers.DamagePerSecond > 1 ? SidePoints * Math.Log(item.Item.Numbers.DamagePerSecond / 100) : 0);
@@ -1062,10 +1328,10 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             var result = new List<IReadOnlyList<SetOption>>();
             for (var i = 0; i < slots.Count; i++)
             {
-                if (await engine.TryInPlaceAsync(character, gear, slots[i], choices[i].Select(x => x?.Text ?? string.Empty).ToList(), cancellationToken) is not { } tried) return null;
+                if (await engine.TryInPlaceAsync(character, gear, slots[i], active[i].Select(x => choices[i][x]?.Text ?? string.Empty).ToList(), cancellationToken) is not { } tried) return null;
 
                 // What can't be put on stays an option that is never chosen, so that the numbers of the options stay the same.
-                result.Add(choices[i].Select((x, j) => new SetOption(slots[i], x, tried[j] ?? new CharacterNumbers { FireTotal = -500, FreeSpirit = -500 }) { Points = GetPoints(i, x) }).ToList());
+                result.Add(active[i].Select(x => choices[i][x]).Select((x, j) => new SetOption(slots[i], x, tried[j] ?? new CharacterNumbers { FireTotal = -500, FreeSpirit = -500 }) { Points = GetPoints(i, x), Cost = GetCost(i, x) }).ToList());
             }
 
             return result;
@@ -1079,15 +1345,27 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
     {
         List<SetItem?> result;
         string? pin;
+        SetBought? paid;
         lock (gate)
         {
             pin = pins.GetValueOrDefault(slot);
-            result = [.. (found.GetValueOrDefault(GetKey(slot)) ?? []).Where(x => !gone.Contains(x.Id) && x.Price <= request.Budget && (request.IsTryingUniques || !x.IsExtra) && x.Item.RequiredLevel <= request.Level)];
+            paid = bought.GetValueOrDefault(slot);
+            var ids = bought.Values.Select(x => x.Item.Id).ToHashSet();
+            var key = GetKey(slot);
+            result = [.. found.Where(x => x.Key == key || (slot.IsWeapon() && IsSameSearch(x.Key, key))).SelectMany(x => x.Value).DistinctBy(x => x.Id).Where(x => !gone.Contains(x.Id) && !ids.Contains(x.Id) && x.Price <= request.Budget && (request.IsTryingUniques || !x.IsExtra) && x.Item.RequiredLevel <= request.Level)];
         }
 
+        // Each search has its own idea of what 100 points are, and none of them knows the gear of the player. So here all are measured the same way.
+        result = result.Select(x => x is { Item.IsUnique: false } ? x with { Score = GetScore(x.Id, x.Text) } : x).ToList();
         if (request.Own.GetValueOrDefault(slot) is { } text && items.Evaluate(text, advice.Guide, advice.Character, advice.Stage) is { Item: { } own } verdict && own.RequiredLevel <= request.Level && Fits(own))
         {
             result.Add(new SetItem($"own {slot}", text, own, 0, verdict.Slots.FirstOrDefault(x => x.Slot == slot)?.Score ?? 0, null));
+        }
+
+        // As long as the player has the same money typed in as before, a part of it is gone for this.
+        if (paid?.Item.ToItem() is { } mine && mine.Item.RequiredLevel <= request.Level && (pin == mine.Id || Fits(mine.Item)))
+        {
+            result.Add(mine with { Price = paid.Money == request.MoneyText ? mine.Price : 0, Score = mine.Item.IsUnique ? mine.Score : GetScore(mine.Id, mine.Text) });
         }
 
         if (pin != null && result.FirstOrDefault(x => x?.Id == pin) is { } pinned) return [pinned];
@@ -1095,7 +1373,16 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         result.Add(null);
         return result;
 
-        bool Fits(CopiedItem item) => advice.Needs.GetValueOrDefault(slot)?.GetMisfit(item) == null;
+        double GetScore(string id, string itemText)
+        {
+            var key = $"{id}|{slot}|{advice.Stage.Id}|{advice.Character.Level}";
+            if (!scores.TryGetValue(key, out var score)) scores[key] = score = items.Evaluate(itemText, advice.Guide, advice.Character, advice.Stage)?.Slots.FirstOrDefault(x => x.Slot == slot)?.Score ?? 0;
+            return score;
+        }
+
+        // What the player wears works well enough to play with. The engine knows what it lacks, like spirit, and only can't tell when a skill needs another
+        // kind of weapon.
+        bool Fits(CopiedItem item) => advice.Needs.GetValueOrDefault(slot)?.GetMisfit(item, [GearNeedKind.Base, GearNeedKind.Defence, GearNeedKind.Spirit]) == null;
     }
 
     private static CharacterNumbers Guess(CharacterNumbers bare, GearSlot slot, SetItem? item)
@@ -1132,7 +1419,7 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
         return options;
     }
 
-    private static int GetBudget(GearSlot slot, SetRequest request) => (int)Math.Clamp(Math.Ceiling(request.Budget * (slot == GearSlot.Weapon1 ? WeaponShare : OtherShare)), 1, 1_000_000);
+    private static int GetBudget(GearSlot slot, SetRequest request, BuildAdvice advice) => (int)Math.Clamp(Math.Ceiling(request.Budget * (IsSecond(slot, advice) ? SecondShare : slot is GearSlot.Weapon1 or GearSlot.Weapon2 ? WeaponShare : OtherShare)), 1, 1_000_000);
 
     /// <summary>
     /// The guide says which hands are used. Everything else is always worn.
@@ -1154,9 +1441,32 @@ public sealed class SetBuilder(UpgradeFinder finder, AffordableChoice affordable
             _ when slot.IsWeapon() => GearSlot.Offhand1,
             _ => slot,
         };
-        var wanted = advice.Stage.GetGear(slot).ToList();
-        if (wanted.Count == 0 && kind == GearSlot.Ring1) wanted = advice.Stage.GetGear(GearSlot.Ring1).Where(x => x.UniqueName == null).ToList();
-        var budget = slot == GearSlot.Weapon1 && wanted.Count > 0 && !advice.Stage.GetGear(GearSlot.Offhand1).Any(x => x.ItemClass == wanted[0].ItemClass) ? "main" : string.Empty;
-        return $"{kind}|{budget}|{string.Join('|', wanted.Select(x => $"{x.GetTitle()}:{string.Join(',', x.Stats.Select(y => y.Text))}"))}";
+
+        // The same weapons for both sets need twice as many to choose from, so the second search is for cheaper ones. Each set can take from both.
+        var wanted = GetWanted(slot, advice);
+        var offhand = slot switch { GearSlot.Weapon1 => GearSlot.Offhand1, GearSlot.Weapon2 => GearSlot.Offhand2, _ => slot };
+        var part = IsSecond(slot, advice) ? SecondPart
+            : offhand != slot && advice.Stage.GetGear(slot).FirstOrDefault() is { } main && !advice.Stage.GetGear(offhand).Any(x => x.ItemClass == main.ItemClass) ? "main"
+            : string.Empty;
+        return $"{kind}|{part}|{wanted}";
     }
+
+    private static bool IsSecond(GearSlot slot, BuildAdvice advice) => slot switch
+    {
+        GearSlot.Weapon2 => GetWanted(slot, advice) is { Length: > 0 } wanted && wanted == GetWanted(GearSlot.Weapon1, advice),
+        GearSlot.Offhand2 => GetWanted(slot, advice) is { Length: > 0 } wanted && (wanted == GetWanted(GearSlot.Offhand1, advice) || wanted == GetWanted(GearSlot.Weapon1, advice)),
+        _ => false,
+    };
+
+    private static string GetWanted(GearSlot slot, BuildAdvice advice)
+    {
+        var wanted = advice.Stage.GetGear(slot).ToList();
+        if (wanted.Count == 0 && slot is GearSlot.Ring2 or GearSlot.Ring3) wanted = advice.Stage.GetGear(GearSlot.Ring1).Where(x => x.UniqueName == null).ToList();
+        return string.Join('|', wanted.Select(x => $"{x.GetTitle()}:{string.Join(',', x.Stats.Select(y => y.Text))}"));
+    }
+
+    /// <summary>
+    /// Whether two searches were for the same, and only the money for it was different.
+    /// </summary>
+    private static bool IsSameSearch(string one, string other) => one.Split('|', 3) is [var kind, _, var wanted] && other.Split('|', 3) is [var otherKind, _, var otherWanted] && kind == otherKind && wanted == otherWanted;
 }

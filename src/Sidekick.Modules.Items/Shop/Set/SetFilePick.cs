@@ -34,6 +34,16 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
     public bool IsPlayed { get; init; }
 
     /// <summary>
+    /// The slots where the set has something else than the player.
+    /// </summary>
+    public IReadOnlyList<SetSwap>? Swaps { get; init; }
+
+    /// <summary>
+    /// What it was picked for.
+    /// </summary>
+    public string? MadeFor { get; init; }
+
+    /// <summary>
     /// Creates it from a set.
     /// </summary>
     /// <param name="set">The set.</param>
@@ -41,7 +51,7 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
         set.Items.ToDictionary(x => x.Key, x => x.Value?.Id),
         set.Profile,
         set.Rating,
-        set.Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetFileOption>)x.Value.Where(y => y.Item != null).Select(y => new SetFileOption(y.Item!.Id, y.Numbers, y.Points)).ToList())) { Extras = set.Extras, Bare = set.Bare, Before = set.Before, IsPlayed = set.IsPlayed };
+        set.Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetFileOption>)x.Value.Where(y => y.Item != null).Select(y => new SetFileOption(y.Item!.Id, y.Numbers, y.Points)).ToList())) { Extras = set.Extras, Bare = set.Bare, Before = set.Before, IsPlayed = set.IsPlayed, Swaps = set.Swaps, MadeFor = set.MadeFor };
 
     /// <summary>
     /// Gets the set again.
@@ -51,5 +61,5 @@ public sealed record SetFilePick(IReadOnlyDictionary<GearSlot, string?> Items, D
         Items.ToDictionary(x => x.Key, x => x.Value == null ? null : items.GetValueOrDefault(x.Value)),
         Profile,
         Rating,
-        Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetOption>)x.Value.Where(y => items.ContainsKey(y.Id)).Select(y => new SetOption(x.Key, items[y.Id], y.Numbers) { Points = y.Points }).ToList())) { Extras = Extras, Bare = Bare, Before = Before, IsPlayed = IsPlayed };
+        Options.ToDictionary(x => x.Key, x => (IReadOnlyList<SetOption>)x.Value.Where(y => items.ContainsKey(y.Id)).Select(y => new SetOption(x.Key, items[y.Id], y.Numbers) { Points = y.Points }).ToList())) { Extras = Extras, Bare = Bare, Before = Before, IsPlayed = IsPlayed, Swaps = Swaps, MadeFor = MadeFor };
 }

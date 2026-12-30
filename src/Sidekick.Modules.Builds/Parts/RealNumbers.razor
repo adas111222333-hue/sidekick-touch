@@ -29,7 +29,7 @@
         <EffectChips Change="best.Change"/>
         @foreach (var other in effects.Skip(1).Where(x => !x.Change.IsNothing).Take(MostOthers))
         {
-            <div @key="other.Place" class="mt-1 text-xs text-stone-400">@GetPlace(other): @other.Change.Summary</div>
+            <div class="mt-1 text-xs text-stone-400">@GetPlace(other): @other.Change.Summary</div>
         }
         <SkillPicker Class="mt-1" OnChosen="LoadAsync"/>
     }

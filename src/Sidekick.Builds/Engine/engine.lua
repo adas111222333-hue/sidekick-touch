@@ -150,8 +150,16 @@ end
 -- its gems and the weapon set it is used with, because that set decides which weapons and which passives work.
 local focus = { }
 
--- Below this part of the main damage, a skill of the other set is only there for its effect.
-local otherShare = 0.03
+-- Below this part of the main damage, a skill of the other set is only there for its effect. That is little, because a skill that clears a map can look
+-- weak next to one for bosses.
+local otherShare = 0.01
+
+-- The weapon set the guide uses each skill with, by its name. The code of a played character often doesn't say it. Then the better set would count, and
+-- that can be another one with every item that is tried.
+local wantedSets = { }
+
+-- When a skill does less than this part with the weapon set of the guide, the player has the sets the other way round.
+local wantedShare = 0.7
 
 local function indexOf(group)
 	for index, other in ipairs(build.skillsTab.socketGroupList) do
@@ -280,6 +288,7 @@ local function getSkills()
 			sets = { 1 }
 		end
 		local best, bestSet, worst = 0, nil, nil
+		local damages = { }
 		for _, set in ipairs(sets) do
 			local isFine, damage = pcall(function()
 				useSkill({ group = group, set = set })
@@ -288,6 +297,7 @@ local function getSkills()
 				return getNumbers(env.player.output).damage
 			end)
 			damage = isFine and damage or 0
+			damages[set] = damage
 			if not bestSet or damage > best then
 				best, bestSet = damage, set
 			end
@@ -296,12 +306,13 @@ local function getSkills()
 		local index = indexOf(group)
 		local name = index and getGroupName(group)
 		if name and best > 0 then
-			table.insert(skills, {
-				index = index,
-				name = (tostring(name):gsub("%^%d", "")),
-				damage = best,
-				set = isFree and worst > 0.995 * best and 0 or bestSet,
-			})
+			name = tostring(name):gsub("%^%d", "")
+			local set = isFree and worst > 0.995 * best and 0 or bestSet
+			local wanted = isFree and hasSets and isOwn(group) and wantedSets[name:lower()]
+			if wanted and (damages[wanted] or 0) >= wantedShare * best then
+				best, set = damages[wanted], wanted
+			end
+			table.insert(skills, { index = index, name = name, damage = best, set = set, isGranted = not isOwn(group) })
 		end
 	end
 	build.itemsTab.activeItemSet.weaponSet = setBefore
@@ -389,6 +400,7 @@ local function openBuild(xml)
 	wornTexts = { }
 	focus = { }
 	knownSkills = { }
+	wantedSets = { }
 	keepWeaponSets()
 	launcher.main:SetMode("BUILD", false, "Sidekick", xml)
 	keepWeaponSets()
@@ -426,6 +438,28 @@ local function choose(main, isOutdated)
 	}
 end
 
+local function rememberSets(sets)
+	wantedSets = { }
+	for name, set in pairs(sets or { }) do
+		wantedSets[name:lower()] = set
+	end
+end
+
+-- Ties each skill to the weapon set it is used with now. Only then the numbers with other gear can be compared.
+local function fixSets()
+	if not usesSets() then
+		return
+	end
+	for _, skill in ipairs(getSkills()) do
+		local group = build.skillsTab.socketGroupList[skill.index]
+		if skill.set ~= 0 and isOwn(group) then
+			for set = 1, 3 do
+				group["set" .. set] = set == skill.set
+			end
+		end
+	end
+end
+
 local function setLevel(level)
 	if level and level ~= build.characterLevel then
 		build.characterLevel = level
@@ -461,15 +495,9 @@ local function forgetMarks()
 	end
 end
 
--- Loads a character: its code as XML, and what changed since the code was made.
-function questions.load(question)
-	local message, isOutdated = openBuild(question.xml)
-	if message then
-		return { error = message }
-	end
-
-	setLevel(question.level)
-	for slotName, text in pairs(question.items or { }) do
+-- Puts on what the player changed since the code was made.
+local function putOn(items)
+	for slotName, text in pairs(items or { }) do
 		local slot = build.itemsTab.slots[slotName]
 		local item = slot and createItem(text)
 		if item then
@@ -477,6 +505,18 @@ function questions.load(question)
 			slot:SetSelItemId(item.id)
 		end
 	end
+end
+
+-- Loads a character: its code as XML, and what changed since the code was made.
+function questions.load(question)
+	local message, isOutdated = openBuild(question.xml)
+	if message then
+		return { error = message }
+	end
+
+	rememberSets(question.sets)
+	setLevel(question.level)
+	putOn(question.items)
 	takePassives(question.passives)
 	build.itemsTab:PopulateSlots()
 	message = calculate()
@@ -591,12 +631,16 @@ function questions.replan(question)
 		end
 	end
 	setLevel(question.level)
+	putOn(question.items)
 	takePassives(question.passives)
+	build.itemsTab:PopulateSlots()
 	forgetMarks()
 	message = calculate()
 	if message then
 		return { error = message }
 	end
+	rememberSets(question.sets)
+	fixSets()
 	hasCharacter = true
 	isPlanned = true
 	isReplanned = true

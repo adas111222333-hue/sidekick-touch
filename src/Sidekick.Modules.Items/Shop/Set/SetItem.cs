@@ -28,6 +28,16 @@ public sealed partial record SetItem(string Id, string Text, CopiedItem Item, do
     public bool IsExtra { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the player bought it for the set.
+    /// </summary>
+    public bool IsBought { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the player has it already.
+    /// </summary>
+    public bool IsMine => Offer == null || IsBought;
+
+    /// <summary>
     /// Gets how many empty sockets it has for runes with resistances. Runes in weapons are about damage, and jewellery has none.
     /// </summary>
     public int RuneSockets { get; } = Item.Numbers.DamagePerSecond > 0 || Text.Contains("(rune)", StringComparison.Ordinal) || Text.Contains("\nCorrupted", StringComparison.Ordinal) ? 0 : Item.Sockets + SocketRoom.Get(Item.ItemClass, Item.Sockets, Text);

@@ -15,4 +15,9 @@ public sealed record SetOption(GearSlot Slot, SetItem? Item, CharacterNumbers Nu
     /// How much of what the guide wants it has, and for a weapon that the main skill isn't used with also how strong it is.
     /// </summary>
     public double Points { get; init; } = Item?.Score ?? 0;
+
+    /// <summary>
+    /// Gets what speaks against it, see <see cref="SetCosts"/>.
+    /// </summary>
+    public double Cost { get; init; }
 }

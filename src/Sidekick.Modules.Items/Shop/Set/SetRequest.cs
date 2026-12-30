@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Sidekick.Builds.Characters;
 using Sidekick.Builds.Guides;
 using Sidekick.Builds.Models;
@@ -31,6 +34,11 @@ public sealed record SetRequest(BuildGuide Guide, string? StageId, int Level, do
     public string? MainSkill { get; init; }
 
     /// <summary>
+    /// The skill of the other weapon set that counts as well. Empty for none, null for the best one.
+    /// </summary>
+    public string? OtherSkill { get; init; }
+
+    /// <summary>
     /// Gets how much item rarity is wanted.
     /// </summary>
     public SetRarity Rarity { get; init; }
@@ -49,4 +57,24 @@ public sealed record SetRequest(BuildGuide Guide, string? StageId, int Level, do
     /// Gets the currency of the money.
     /// </summary>
     public string? Currency { get; init; }
+
+    /// <summary>
+    /// Gets the money as a text, to see whether the player typed in something else.
+    /// </summary>
+    public string MoneyText => Money is { } money ? string.Create(CultureInfo.InvariantCulture, $"{money:0.##} {Currency}") : string.Create(CultureInfo.InvariantCulture, $"{Budget:0}");
+
+    /// <summary>
+    /// Gets a short text that is another one as soon as anything changed that can lead to another set. It is the same after a restart.
+    /// </summary>
+    /// <param name="stageId">The stage that is used.</param>
+    public string GetKey(string stageId)
+    {
+        var text = new StringBuilder();
+        text.AppendJoin('|', Guide.Id, stageId, Level, MoneyText, Goal, Rarity, IsTryingUniques, IsPlayed, Played?.Code, Played?.Passives.Count);
+
+        // Which of the two skills is the main one makes no difference for what is good.
+        text.AppendJoin('|', new[] { MainSkill ?? "auto", OtherSkill ?? "auto" }.Order(StringComparer.Ordinal));
+        foreach (var (slot, item) in Own.OrderBy(x => x.Key).Concat((Played?.Equipment ?? new Dictionary<GearSlot, string>()).OrderBy(x => x.Key))) text.Append('|').Append(slot).Append(item);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
+    }
 }

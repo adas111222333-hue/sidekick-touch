@@ -166,6 +166,7 @@ public sealed class ExtraAdviser(IDamageEngine engine, IItemAdvisor items, Marke
             // The author has a reason that no calculation may show, so the guide's own stays first as long as it isn't far behind.
             .OrderByDescending(x => x.Gain + (x.IsWanted ? GuideHead : 0) - (PriceWeight * (costs[x.Extra.Name] ?? 0) / Math.Max(1, money)))
             .Where(x => x.Gain > SmallGain || (x.IsWanted && all.Current == null))
+            .DistinctBy(x => x.Extra.Name, StringComparer.OrdinalIgnoreCase)
             .Take(MostOthers + 1)
             .Select(x => new ExtraPick(GearSlot.Amulet, ExtraKind.Anoint, x.Extra.Name, x.Extra.Text, 1, costs[x.Extra.Name], new NumbersChange(without, x.Extra.Numbers!)) { Needs = x.Extra.Needs.Select(EmotionNames.Get).ToList(), IsFromGuide = x.IsWanted })
             .ToList();

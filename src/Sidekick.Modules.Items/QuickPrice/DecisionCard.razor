@@ -25,7 +25,7 @@
     }
     @foreach (var problem in Verdict?.Problems ?? [])
     {
-        <div @key="problem" class="mt-1 text-sm text-amber-300">@problem</div>
+        <div class="mt-1 text-sm text-amber-300">@problem</div>
     }
     @if (NeedsCharacter)
     {
@@ -56,7 +56,7 @@
             }
             @foreach (var other in Effects.Skip(1).Where(x => !x.Change.IsNothing).Take(1))
             {
-                <div @key="other.Place" class="mt-1 text-sm text-stone-300">In @(other.Slot?.GetName() ?? "another jewel socket"): @other.Change.Summary</div>
+                <div class="mt-1 text-sm text-stone-300">In @(other.Slot?.GetName() ?? "another jewel socket"): @other.Change.Summary</div>
             }
             @if (Engine.HasCharacter)
             {

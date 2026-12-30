@@ -5,6 +5,7 @@ using Sidekick.Builds.Characters;
 using Sidekick.Builds.Engine;
 using Sidekick.Builds.Games;
 using Sidekick.Builds.Import;
+using Sidekick.Builds.Storage;
 
 namespace Sidekick.Builds.Tests;
 
@@ -28,10 +29,13 @@ internal sealed class EngineFixture : IDisposable
         };
         Tracker = new CharacterTracker(options, new GameFolders(options), Fakes.GameData, Fakes.Campaign, NullLogger<CharacterTracker>.Instance);
         var parser = new PobParser(Fakes.GameData, Fakes.Campaign, new RewardMatcher(Fakes.Campaign));
-        Engine = new DamageEngine(new EngineFiles(folder), Tracker, parser, Fakes.GameData, Fakes.Campaign, logger ?? NullLogger<DamageEngine>.Instance);
+        Library = new BuildLibrary(options, NullLogger<BuildLibrary>.Instance);
+        Engine = new DamageEngine(new EngineFiles(folder), Tracker, parser, Fakes.GameData, Fakes.Campaign, Library, logger ?? NullLogger<DamageEngine>.Instance);
     }
 
     public CharacterTracker Tracker { get; }
+
+    public BuildLibrary Library { get; }
 
     public DamageEngine Engine { get; }
 

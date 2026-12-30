@@ -1,0 +1,122 @@
+@using Sidekick.Builds.Engine
+
+@* What every skill does with this set, by its weapon set. Choosing others changes nothing yet, since another set needs a moment. *@
+@if (Rows.Count > 0)
+{
+    <div class="@Class rounded-xl border border-stone-700/60 bg-stone-950/70 p-3">
+        <div class="font-caps text-lg leading-tight text-white">Your skills with this set</div>
+        <div class="text-xs text-stone-400">Tap one to have the gear picked for it. Tap a lit one to leave it out.</div>
+        @foreach (var (label, skills) in Rows)
+        {
+            <div @key="label" class="mt-2 flex flex-wrap items-center gap-1.5">
+                @if (Rows.Count > 1)
+                {
+                    <span class="w-14 shrink-0 text-sm text-stone-400">@label</span>
+                }
+                @foreach (var skill in skills)
+                {
+                    <button type="button" @key="skill.Name" disabled="@IsBusy" class="min-h-11 rounded-lg px-3 py-1 text-left text-sm leading-tight disabled:opacity-60 @(IsChosen(skill.Name) ? "bg-violet-700 text-white" : "bg-stone-800 text-stone-300")" aria-pressed="@(IsChosen(skill.Name) ? "true" : "false")" @onclick="() => TapAsync(skill)"><span class="block">@skill.Name</span><span class="block text-xs opacity-80">@skill.Damage.ToString("#,0")</span></button>
+                }
+            </div>
+        }
+        @if (Wanted is { } wanted)
+        {
+            <button type="button" disabled="@IsBusy" class="page-in mt-2 w-full min-h-12 rounded-xl bg-violet-700 px-4 py-2 text-white inline-flex items-center justify-center gap-2 disabled:opacity-60" @onclick="() => ApplyAsync(wanted)"><Icon Svg="Lucide.Sparkles"/> Pick the gear for @(wanted.Other.Length > 0 ? $"{wanted.Main} and {wanted.Other}" : $"{wanted.Main} only")</button>
+            <div class="mt-1 text-center text-xs text-stone-400">From what was found already, no new searches. You can always come back to this one.</div>
+        }
+    </div>
+}
+
+@code {
+
+    private const int MostSkills = 5;
+
+    /// <summary>
+    /// The character with the set.
+    /// </summary>
+    [Parameter]
+    public required DamageProfile Profile { get; set; }
+
+    /// <summary>
+    /// The skills to choose from. Path of Building also knows plain attacks, which nobody uses.
+    /// </summary>
+    [Parameter]
+    public required IReadOnlyList<EngineSkill> Skills { get; set; }
+
+    [Parameter]
+    public bool IsBusy { get; set; }
+
+    /// <summary>
+    /// Says whether the set for two skills is there already. Then it is shown right away.
+    /// </summary>
+    [Parameter]
+    public required Func<string, string, bool> Knows { get; set; }
+
+    /// <summary>
+    /// Raised with the skills to pick a set for.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(string Main, string Other)> Chosen { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private (string Main, string Other)? Wanted { get; set; }
+
+    private DamageProfile? shown;
+
+    private (string Main, string Other) Now => Wanted ?? (Profile.Skill?.Name ?? "", Profile.Other?.Name ?? "");
+
+    private IReadOnlyList<(string Label, IReadOnlyList<EngineSkill> Skills)> Rows => Skills
+        .GroupBy(x => x.Set)
+        .OrderBy(x => x.Key == 0 ? int.MaxValue : x.Key)
+        .Select(x => (x.Key == 0 ? "Both" : $"Set {DamageProfile.GetSetName(x.Key)}", (IReadOnlyList<EngineSkill>)x.DistinctBy(y => y.Name).Take(MostSkills).ToList()))
+        .ToList();
+
+    protected override void OnParametersSet()
+    {
+        // Another set, so what was tapped before is done or doesn't matter any more.
+        if (!ReferenceEquals(shown, Profile)) Wanted = null;
+        shown = Profile;
+    }
+
+    private bool IsChosen(string name) => name == Now.Main || name == Now.Other;
+
+    private Task TapAsync(EngineSkill skill)
+    {
+        var (main, other) = Now;
+        if (IsChosen(skill.Name))
+        {
+            // One of them has to stay.
+            if (other.Length == 0) return Task.CompletedTask;
+
+            (main, other) = (skill.Name == main ? other : main, "");
+        }
+        else if (skill.Set == 0 || GetSet(main) == 0 || GetSet(main) == skill.Set)
+        {
+            // It takes the place of the one from the same weapon set.
+            if (skill.Set == 0) other = "";
+            main = skill.Name;
+        }
+        else
+        {
+            other = skill.Name;
+        }
+
+        if (Has(Profile.Skill?.Name, Profile.Other?.Name))
+        {
+            Wanted = null;
+            return Task.CompletedTask;
+        }
+
+        Wanted = (main, other);
+        return Knows(main, other) ? ApplyAsync((main, other)) : Task.CompletedTask;
+
+        bool Has(string? one, string? two) => (main == one && other == (two ?? "")) || (main == two && other == one);
+    }
+
+    private int GetSet(string name) => Profile.Skills.FirstOrDefault(x => x.Name == name)?.Set ?? 0;
+
+    private Task ApplyAsync((string Main, string Other) skills) => Chosen.InvokeAsync(skills);
+
+}

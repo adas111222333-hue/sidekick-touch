@@ -1,0 +1,88 @@
+@using Sidekick.Builds.Engine
+@using Sidekick.Builds.Models
+@using Sidekick.Modules.Builds
+@using Sidekick.Modules.Builds.Parts
+@using Sidekick.Modules.Items.Components
+@using Sidekick.Modules.Items.Shop.Prices
+@using Sidekick.Modules.Items.Upgrades
+
+@* What to change about the own gear, and what each change brings. The rest stays. *@
+@if (Set.Swaps is { } swaps)
+{
+    <div class="@Class rounded-xl border border-stone-700/60 bg-stone-950/70 p-3">
+        @if (swaps.Count == 0)
+        {
+            <div class="font-caps text-lg leading-tight text-emerald-300">Your gear is good for this money</div>
+            <div class="text-sm text-stone-300">@(Set.Items.Values.Any(x => x is { IsBought: true }) ? "With what you bought, nothing" : "Nothing") else on sale is enough better to be worth the price.</div>
+        }
+        else
+        {
+            <div class="font-caps text-lg leading-tight text-white">@(Kept == 0 ? "What to buy" : swaps.Count == 1 ? "Change only this one" : $"Change only these {swaps.Count}")</div>
+            <div class="text-xs text-stone-400">The most important first, with what each one adds.@(Kept > 0 ? $" You keep the other {Kept}." : "")</div>
+            <div class="mt-1.5 space-y-1.5">
+                @foreach (var swap in swaps)
+                {
+                    if (Set.Items.GetValueOrDefault(swap.Slot) is not { } item) continue;
+
+                    <button type="button" @key="swap.Slot" class="w-full min-h-14 flex items-center gap-3 rounded-lg bg-stone-800 px-2 py-1.5 text-left" @onclick="() => Selected.InvokeAsync(swap.Slot)">
+                        <ItemTile UniqueName="@(item.Item.IsUnique ? item.Item.Name : null)" BaseType="@item.Item.BaseType" Rarity="@item.Item.Rarity" Fallback="BuildStyles.GetSlotIcon(swap.Slot)" Class="size-11"/>
+                        <span class="grow min-w-0 leading-snug">
+                            <span class="block truncate text-sm text-white">@swap.Slot.GetName()@(swap.IsNew ? ", empty now" : "")</span>
+                            <span class="block text-xs text-emerald-300">@GetGain(swap)</span>
+                        </span>
+                        <Money Exalted="(decimal)item.Price" Rates="Rates" Class="shrink-0 text-white"/>
+                    </button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+
+    private const int MostDetails = 4;
+
+    [Parameter]
+    public required GearSet Set { get; set; }
+
+    [Parameter]
+    public required ShopRates Rates { get; set; }
+
+    /// <summary>
+    /// Raised with the slot that was tapped.
+    /// </summary>
+    [Parameter]
+    public EventCallback<GearSlot> Selected { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    private int Kept => Set.Items.Values.Count(x => x is { IsMine: true });
+
+    private string GetGain(SetSwap swap)
+    {
+        var change = new NumbersChange(swap.Without, Set.Bare ?? Set.Profile.Numbers);
+        var texts = new List<string>();
+
+        // First what the player can't do without.
+        if (GetMissing(change.Before) - GetMissing(change.After) is >= 2 and var points) texts.Add($"+{points:0} attributes you lack");
+        if (change.Before.FreeSpirit < 0 && Math.Min(0, change.After.FreeSpirit) - change.Before.FreeSpirit is >= 1 and var spirit) texts.Add($"+{spirit:0} spirit you lack");
+        var details = change.GetDetails().Where(x => x.IsGood).Select(x => x.Text).ToList();
+        texts.AddRange(details.Where(x => x.EndsWith(" res", StringComparison.Ordinal)).Take(MostDetails / 2));
+        if (Set.Profile is { Skill: { } main, Other: { } other } && change is { MainDamage: { } one, OtherDamage: { } two })
+        {
+            foreach (var (set, percent) in new[] { (main.Set, one), (other.Set, two) }.Where(x => Math.Abs(x.Item2) >= 0.5).OrderBy(x => x.Item1)) texts.Add($"{percent:+0;-0}% damage in set {DamageProfile.GetSetName(set)}");
+        }
+        else if (change.Damage is { } damage && Math.Abs(damage) >= 0.5)
+        {
+            texts.Add($"{damage:+0;-0}% damage");
+        }
+
+        if (Math.Abs(change.Toughness) >= 0.5) texts.Add($"{change.Toughness:+0;-0}% toughness");
+        texts.AddRange(details.Where(x => !texts.Contains(x) && !(texts.Any(y => y.EndsWith("spirit you lack", StringComparison.Ordinal)) && x.EndsWith(" spirit", StringComparison.Ordinal))).Take(Math.Max(0, MostDetails - texts.Count)));
+        return texts.Count > 0 ? string.Join(", ", texts) : "Fits the guide better";
+    }
+
+    private static double GetMissing(CharacterNumbers numbers) => numbers.Strength + numbers.Dexterity + numbers.Intelligence;
+
+}

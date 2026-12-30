@@ -34,6 +34,22 @@ public sealed record GearSet(IReadOnlyDictionary<GearSlot, SetItem?> Items, Dama
     public bool IsPlayed { get; init; }
 
     /// <summary>
+    /// Gets the slots where the set has something else than the player, the most important first. Null when the gear of the player isn't used, or for sets of
+    /// older versions.
+    /// </summary>
+    public IReadOnlyList<SetSwap>? Swaps { get; init; }
+
+    /// <summary>
+    /// Gets a text that says what it was picked for, to notice when something changed. Null for sets of older versions.
+    /// </summary>
+    public string? MadeFor { get; init; }
+
+    /// <summary>
+    /// Gets what is still to buy in Exalted Orbs, with its runes and the anoint.
+    /// </summary>
+    public double PriceLeft => Items.Values.Sum(x => x is { IsMine: false } ? x.Price : 0) + (Extras?.Price ?? 0);
+
+    /// <summary>
     /// Gets what the set costs in Exalted Orbs, with its runes and the anoint.
     /// </summary>
     public double Price => Items.Values.Sum(x => x?.Price ?? 0) + (Extras?.Price ?? 0);
